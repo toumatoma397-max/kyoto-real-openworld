@@ -21,10 +21,10 @@ app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
 app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
 app.scene.ambientLight = new pc.Color(0.55, 0.6, 0.68);
-app.scene.fog = pc.FOG_LINEAR;
-app.scene.fogColor = new pc.Color(0.53, 0.66, 0.78);
-app.scene.fogStart = 400;
-app.scene.fogEnd = 1400;
+app.scene.fog.type = pc.FOG_LINEAR;
+app.scene.fog.color = new pc.Color(0.53, 0.66, 0.78);
+app.scene.fog.start = 400;
+app.scene.fog.end = 1400;
 app.start();
 
 const camera = new pc.Entity('camera');
