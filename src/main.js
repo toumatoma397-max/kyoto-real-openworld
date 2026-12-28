@@ -25,7 +25,6 @@ app.scene.fog.type = pc.FOG_LINEAR;
 app.scene.fog.color = new pc.Color(0.53, 0.66, 0.78);
 app.scene.fog.start = 400;
 app.scene.fog.end = 1400;
-app.start();
 
 const camera = new pc.Entity('camera');
 camera.addComponent('camera', { clearColor: new pc.Color(0.53, 0.66, 0.78), farClip: 3000, fov: 62 });
@@ -190,3 +189,6 @@ app.on('update', (dt) => {
 });
 
 updateChunks(pos.x, pos.z);
+camera.setPosition(camPos);
+camera.lookAt(0, 1, 2);
+app.start();
