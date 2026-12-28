@@ -15,6 +15,8 @@
   #padL{left:16px}#padR{right:16px}
   .pad button{width:68px;height:68px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:15px}
   .pad button:active{background:#000b}
+  #errbox{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:10px;right:10px;z-index:10;display:none;background:#300d0df2;color:#ffd7d7;border:1px solid #ff7b7b;border-radius:10px;padding:10px 36px 10px 12px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:45vh;overflow:auto}
+  #errclose{position:absolute;top:4px;right:6px;border:0;background:none;color:#fff;font-size:18px;padding:4px 8px}
 </style>
 </head>
 <body>
@@ -24,6 +26,37 @@
 <div class="pad" id="padL"><button id="left">◀</button><button id="right">▶</button></div>
 <div class="pad" id="padR"><button id="brake">ブレーキ</button><button id="gas">アクセル</button></div>
 <div id="credit">© OpenStreetMap contributors / 標高: GSJシームレス標高タイル（京都府・林野庁）</div>
+<div id="errbox"><button id="errclose" aria-label="閉じる">×</button><span id="errtext"></span></div>
+<script>
+(function () {
+  var box = document.getElementById('errbox');
+  var text = document.getElementById('errtext');
+  var items = [];
+  function show(msg) {
+    var time = new Date().toLocaleTimeString('ja-JP');
+    items.unshift('[' + time + '] ' + msg);
+    items = items.slice(0, 5);
+    text.textContent = 'エラー:\n' + items.join('\n');
+    box.style.display = 'block';
+  }
+  window.__showError = show;
+  document.getElementById('errclose').addEventListener('click', function () { box.style.display = 'none'; });
+  window.addEventListener('error', function (e) {
+    if (e.target && e.target !== window && (e.target.src || e.target.href)) {
+      show('読み込み失敗: ' + (e.target.src || e.target.href));
+    } else {
+      show((e.message || '不明なエラー') + (e.filename ? '\n' + e.filename + ':' + e.lineno + ':' + e.colno : ''));
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    show('Promiseエラー: ' + (r && r.message ? r.message : String(r)));
+  });
+  if (new URLSearchParams(location.search).has('errtest')) {
+    setTimeout(function () { throw new Error('エラー表示テスト'); }, 300);
+  }
+})();
+</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
