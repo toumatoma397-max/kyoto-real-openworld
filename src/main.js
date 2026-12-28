@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK } from './world.js?v=stage2b';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage3';
 
 
 const canvas = document.getElementById('app');
@@ -174,6 +174,8 @@ let heading = 0;        // 度。0=北(-Z)
 let speed = 0;          // m/s
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
+let lastHitKind = null, hitTimer = 0;
+const HIT_LABEL = { building: '建物', rail: '線路', water: '水路', bridge_edge: '橋欄干' };
 const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
 const camPos = new pc.Vec3(0, 3, 16);
@@ -197,10 +199,23 @@ app.on('update', (dt) => {
   heading += steer * steerRate * dt;
   const rad = heading * pc.math.DEG_TO_RAD;
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
-  pos.add(fwd.clone().scale(speed * dt));
-  pos.x = pc.math.clamp(pos.x, -740, 740);
-  pos.z = pc.math.clamp(pos.z, -740, 740);
-  pos.y = world.heightAt(pos.x, pos.z, pos.y);
+  const nextX = pos.x + fwd.x * speed * dt;
+  const nextZ = pos.z + fwd.z * speed * dt;
+  const res = world.resolveMove(pos.x, pos.z, nextX, nextZ, pos.y, BIKE_RADIUS);
+  pos.set(res.x, res.y, res.z);
+  if (res.hit) {
+    const vn = fwd.x * res.nx + fwd.z * res.nz;
+    if (speed * vn < 0) {
+      const impact = Math.abs(vn);
+      speed *= impact > 0.7 ? 0.15 : Math.max(0.25, 1 - impact * 0.7);
+      if (Math.abs(speed) < 0.3) speed = 0;
+    }
+    lastHitKind = res.kind;
+    hitTimer = 0.6;
+  } else if (hitTimer > 0) {
+    hitTimer -= rawDt;
+    if (hitTimer <= 0) lastHitKind = null;
+  }
 
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
@@ -218,7 +233,8 @@ app.on('update', (dt) => {
   if (hudTimer > 0.25) {
     if (fpsAcc < 2) { speedEl.textContent = Math.round(Math.abs(speed) * 3.6); hudTimer = 0; return; }
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
-    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}`;
+    const hitLabel = lastHitKind ? ` / 衝突:${HIT_LABEL[lastHitKind] || lastHitKind}` : '';
+    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}${hitLabel}`;
     fpsAcc = 0; fpsN = 0; slowN = 0; hudTimer = 0;
   }
 });
