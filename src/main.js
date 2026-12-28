@@ -8,10 +8,6 @@ const LOAD_R = 1;           // 周囲3x3
 const UNLOAD_R = 2;         // 外へ1列離れてから解放（ヒステリシス）
 
 const canvas = document.getElementById('app');
-if (!canvas.getContext('webgl2')) {
-  window.__showError?.('WebGL2が使えません。このブラウザでは3D表示できません。');
-  throw new Error('WebGL2 unavailable');
-}
 const app = new pc.Application(canvas, {
   keyboard: new pc.Keyboard(window),
   mouse: new pc.Mouse(canvas),
