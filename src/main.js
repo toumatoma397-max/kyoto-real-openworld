@@ -183,7 +183,7 @@ app.on('update', (dt) => {
   fpsAcc += dt; fpsN++; hudTimer += dt;
   if (hudTimer > 0.25) {
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
-    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 区画 ${cx},${cz} / 読込 ${chunks.size}区画`;
+    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 区画 ${cx},${cz} / 読込 ${chunks.size}区画 / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}`;
     fpsAcc = 0; fpsN = 0; hudTimer = 0;
   }
 });
