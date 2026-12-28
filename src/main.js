@@ -59,15 +59,121 @@ function box(parent, material, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
   return e;
 }
 
-// ---- 区画（段階1で実データに差し替える。いまは地面の区画管理だけ） ----
+// ---- 区画（段階2: DEM地形 + OSM道路。実データ） ----
 const chunks = new Map();
+const demCache = new Map(); // "cx,cz" -> {bounds, rows, step}
+const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5, service: 3.5, living_street: 4, pedestrian: 4, footway: 2, path: 1.8, cycleway: 2, steps: 2, track: 3 };
+const roadMat = mat(0.16, 0.16, 0.17);
+const railMat = mat(0.35, 0.3, 0.26);
+const waterMat = mat(0.2, 0.38, 0.52);
+
+function tileName(cx, cz) {
+  const f = (n) => (n < 0 ? 'm' + (-n) : 'p' + n);
+  return `tile_${f(cx)}_${f(cz)}.json`;
+}
+function demHeight(cx, cz, x, z) {
+  const d = demCache.get(`${cx},${cz}`);
+  if (!d) return 0;
+  const [xmin, zmin, xmax, zmax] = d.bounds;
+  const fx = pc.math.clamp((x - xmin) / (xmax - xmin), 0, 1) * (d.rows[0].length - 1);
+  const fz = pc.math.clamp((z - zmin) / (zmax - zmin), 0, 1) * (d.rows.length - 1);
+  const ix = Math.floor(fx), iz = Math.floor(fz);
+  const jx = Math.min(ix + 1, d.rows[0].length - 1), jz = Math.min(iz + 1, d.rows.length - 1);
+  const tx = fx - ix, tz = fz - iz;
+  const a = d.rows[iz][ix] * (1 - tx) + d.rows[iz][jx] * tx;
+  const b = d.rows[jz][ix] * (1 - tx) + d.rows[jz][jx] * tx;
+  return a * (1 - tz) + b * tz;
+}
+function groundY(x, z) {
+  const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK);
+  return demHeight(cx, cz, x, z);
+}
+function meshEntity(positions, normals, indices, material) {
+  const mesh = new pc.Mesh(app.graphicsDevice);
+  mesh.setPositions(positions);
+  mesh.setNormals(normals);
+  mesh.setIndices(indices);
+  mesh.update();
+  const e = new pc.Entity();
+  e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)] });
+  return e;
+}
+function buildTerrain(cx, cz, data) {
+  const rows = data.dem.rows_z_asc;
+  const [xmin, zmin, xmax, zmax] = data.bounds_xz;
+  const step = 2; // 10m間隔
+  const nx = Math.floor((rows[0].length - 1) / step) + 1;
+  const nz = Math.floor((rows.length - 1) / step) + 1;
+  const positions = [], normals = [], indices = [];
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const gx = i * step, gz = j * step;
+      const x = xmin + (xmax - xmin) * gx / (rows[0].length - 1);
+      const z = zmin + (zmax - zmin) * gz / (rows.length - 1);
+      positions.push(x - cx * CHUNK, rows[gz][gx], z - cz * CHUNK);
+      normals.push(0, 1, 0);
+    }
+  }
+  for (let j = 0; j < nz - 1; j++) {
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  return meshEntity(positions, normals, indices, (cx + cz) % 2 === 0 ? MAT.groundA : MAT.groundB);
+}
+function buildRibbon(cx, cz, pts, width, material, yOff) {
+  const positions = [], normals = [], indices = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x, z] = pts[i];
+    const [px, pz] = pts[Math.max(0, i - 1)];
+    const [qx, qz] = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = qx - px, dz = qz - pz;
+    const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+    const hw = width / 2;
+    const y = demHeight(cx, cz, x, z) + yOff;
+    positions.push(x - dz * hw - cx * CHUNK, y, z + dx * hw - cz * CHUNK);
+    positions.push(x + dz * hw - cx * CHUNK, y, z - dx * hw - cz * CHUNK);
+    normals.push(0, 1, 0, 0, 1, 0);
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  return meshEntity(positions, normals, indices, material);
+}
+async function loadChunk(cx, cz, e) {
+  try {
+    const res = await fetch(`./data/tiles/${tileName(cx, cz)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    demCache.set(`${cx},${cz}`, { bounds: data.bounds_xz, rows: data.dem.rows_z_asc, step: data.dem.step_m });
+    if (!chunks.has(`${cx},${cz}`)) return;
+    e.addChild(buildTerrain(cx, cz, data));
+    for (const f of data.features) {
+      if (!f.pts || f.pts.length < 2) continue;
+      const mid = f.pts[Math.floor(f.pts.length / 2)];
+      if (Math.round(mid[0] / CHUNK) !== cx || Math.round(mid[1] / CHUNK) !== cz) continue; // 重複防止
+      if (f.kind === 'highway') {
+        const w = ROAD_W[f.tags?.highway] || 5;
+        e.addChild(buildRibbon(cx, cz, f.pts, w, roadMat, 0.06));
+      } else if (f.kind === 'railway') {
+        e.addChild(buildRibbon(cx, cz, f.pts, 3.6, railMat, 0.08));
+      } else if (f.kind === 'waterway') {
+        e.addChild(buildRibbon(cx, cz, f.pts, 4, waterMat, 0.04));
+      }
+    }
+  } catch (err) {
+    window.__showError?.(`区画データ読込失敗 ${cx},${cz}: ${err.message}`);
+  }
+}
 function makeChunk(cx, cz) {
   const e = new pc.Entity(`chunk_${cx}_${cz}`);
-  box(e, (cx + cz) % 2 === 0 ? MAT.groundA : MAT.groundB, CHUNK, 0.1, CHUNK, 0, -0.05, 0);
   if (cx === 0 && cz === 0) box(e, MAT.marker, 2, 6, 2, 0, 3, 0); // 原点=亀岡駅南口T字路中心
   e.setPosition(cx * CHUNK, 0, cz * CHUNK);
   app.root.addChild(e);
   chunks.set(`${cx},${cz}`, e);
+  loadChunk(cx, cz, e);
 }
 function updateChunks(x, z) {
   const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK);
@@ -165,6 +271,7 @@ app.on('update', (dt) => {
   const rad = heading * pc.math.DEG_TO_RAD;
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
   pos.add(fwd.clone().scale(speed * dt));
+  pos.y = groundY(pos.x, pos.z);
 
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
