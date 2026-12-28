@@ -38,6 +38,7 @@ app.root.addChild(sun);
 function mat(r, g, b, opts = {}) {
   const m = new pc.StandardMaterial();
   m.diffuse = new pc.Color(r, g, b);
+  m.emissive = new pc.Color(r * 0.35, g * 0.35, b * 0.35);
   if (opts.metalness !== undefined) m.metalness = opts.metalness;
   if (opts.gloss !== undefined) m.gloss = opts.gloss;
   if (opts.opacity !== undefined) { m.opacity = opts.opacity; m.blendType = pc.BLEND_NORMAL; }
