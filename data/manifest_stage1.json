@@ -1,0 +1,274 @@
+{
+ "stage": 1,
+ "generated": "2026-12-28T11:41:06+0000",
+ "spec": "500m tiles, 3x3 around Kameoka station, EPSG:6674, X east+, Z south+, Y = height - H0",
+ "origin": {
+  "lat": 35.0162453,
+  "lon": 135.5823578,
+  "E0": -38114.56,
+  "N0": -109056.878,
+  "H0": 90.46
+ },
+ "osm_bbox_latlon": "35.0085506,135.5730043,35.0239393,135.5917096",
+ "dem_height_at_origin_m": 90.46000000000001,
+ "dem_sampled": 91810,
+ "dem_invalid": 0,
+ "sources": [
+  {
+   "name": "OpenStreetMap (Overpass API)",
+   "license": "ODbL 1.0, (c) OpenStreetMap contributors",
+   "url": "https://www.openstreetmap.org/copyright"
+  },
+  {
+   "name": "GSJ seamless elevation tiles Ver.2 'kyoto' z16",
+   "license": "CC BY (source data: Kyoto Prefecture / Forestry Agency, via GSJ/AIST)",
+   "url": "https://tiles.gsj.jp/tiles/elev2/index.html"
+  }
+ ],
+ "osm_nodes": 11364,
+ "osm_ways_tagged": 1325,
+ "osm_relations_kept": 5,
+ "features_total_unique": 1330,
+ "tiles": [
+  {
+   "file": "tile_m1_m1.json",
+   "tile": [
+    -1,
+    -1
+   ],
+   "bounds_xz": [
+    -750.0,
+    -750.0,
+    -250.0,
+    -250.0
+   ],
+   "bytes": 130089,
+   "gzip_bytes": 37106,
+   "sha256": "0365c082155831f94659050bca9b13009614063ad2ea0e4a91f7c553d6e559c1",
+   "feature_counts": {
+    "railway": 6,
+    "waterway": 3,
+    "highway": 28,
+    "landuse": 2,
+    "building": 3,
+    "leisure": 1
+   },
+   "dem_min_rel_m": -4.1,
+   "dem_max_rel_m": 3.4
+  },
+  {
+   "file": "tile_p0_m1.json",
+   "tile": [
+    0,
+    -1
+   ],
+   "bounds_xz": [
+    -250.0,
+    -750.0,
+    250.0,
+    -250.0
+   ],
+   "bytes": 135514,
+   "gzip_bytes": 40249,
+   "sha256": "5a7fe8bc1594fb722cfd45c70e9c57e4c518d2e866665dcaddb55433126cfa81",
+   "feature_counts": {
+    "waterway": 4,
+    "highway": 22,
+    "building": 3,
+    "landuse": 4,
+    "natural": 2,
+    "leisure": 1
+   },
+   "dem_min_rel_m": -5.0,
+   "dem_max_rel_m": 1.55
+  },
+  {
+   "file": "tile_p1_m1.json",
+   "tile": [
+    1,
+    -1
+   ],
+   "bounds_xz": [
+    250.0,
+    -750.0,
+    750.0,
+    -250.0
+   ],
+   "bytes": 162369,
+   "gzip_bytes": 49343,
+   "sha256": "2a037ee949b5317260c0d42f03119f22a037018bdec26f2284be5a5277e539b8",
+   "feature_counts": {
+    "highway": 98,
+    "waterway": 3,
+    "landuse": 3,
+    "building": 74,
+    "railway": 1,
+    "natural": 6,
+    "leisure": 1
+   },
+   "dem_min_rel_m": -7.7,
+   "dem_max_rel_m": 11.89
+  },
+  {
+   "file": "tile_m1_p0.json",
+   "tile": [
+    -1,
+    0
+   ],
+   "bounds_xz": [
+    -750.0,
+    -250.0,
+    -250.0,
+    250.0
+   ],
+   "bytes": 149489,
+   "gzip_bytes": 46980,
+   "sha256": "51d5a9c2637399ef926862412764a9f38e9068c1a97cb87e037c4dbf3039ca3f",
+   "feature_counts": {
+    "highway": 89,
+    "waterway": 14,
+    "landuse": 5,
+    "building": 50,
+    "railway": 6,
+    "leisure": 1
+   },
+   "dem_min_rel_m": -7.7,
+   "dem_max_rel_m": 11.2
+  },
+  {
+   "file": "tile_p0_p0.json",
+   "tile": [
+    0,
+    0
+   ],
+   "bounds_xz": [
+    -250.0,
+    -250.0,
+    250.0,
+    250.0
+   ],
+   "bytes": 163833,
+   "gzip_bytes": 47996,
+   "sha256": "df1d4404723b461a1be2db165ae7f3943a7c618555e73167a520b014e6b89ff5",
+   "feature_counts": {
+    "highway": 87,
+    "waterway": 9,
+    "building": 85,
+    "landuse": 1,
+    "natural": 2,
+    "railway": 12,
+    "leisure": 4
+   },
+   "dem_min_rel_m": -4.01,
+   "dem_max_rel_m": 6.79
+  },
+  {
+   "file": "tile_p1_p0.json",
+   "tile": [
+    1,
+    0
+   ],
+   "bounds_xz": [
+    250.0,
+    -250.0,
+    750.0,
+    250.0
+   ],
+   "bytes": 160332,
+   "gzip_bytes": 47885,
+   "sha256": "da0fe21e3cd54143f3c130c320f280ff2f2fabc263be0efc28062f08b713895e",
+   "feature_counts": {
+    "highway": 63,
+    "waterway": 4,
+    "landuse": 2,
+    "building": 85,
+    "railway": 7,
+    "natural": 3,
+    "leisure": 3
+   },
+   "dem_min_rel_m": -8.4,
+   "dem_max_rel_m": 2.0
+  },
+  {
+   "file": "tile_m1_p1.json",
+   "tile": [
+    -1,
+    1
+   ],
+   "bounds_xz": [
+    -750.0,
+    250.0,
+    -250.0,
+    750.0
+   ],
+   "bytes": 159482,
+   "gzip_bytes": 48452,
+   "sha256": "2dacd3a139b9b3d7fd37c005309a88582a460d8671e34786504e28fe5ff11780",
+   "feature_counts": {
+    "highway": 54,
+    "waterway": 6,
+    "building": 101,
+    "landuse": 8,
+    "leisure": 2,
+    "natural": 1
+   },
+   "dem_min_rel_m": -2.19,
+   "dem_max_rel_m": 19.0
+  },
+  {
+   "file": "tile_p0_p1.json",
+   "tile": [
+    0,
+    1
+   ],
+   "bounds_xz": [
+    -250.0,
+    250.0,
+    250.0,
+    750.0
+   ],
+   "bytes": 156970,
+   "gzip_bytes": 48531,
+   "sha256": "406d3a048f3f110cb441acb376d3291a2e950fded871c59f8105b6f227ff5b26",
+   "feature_counts": {
+    "highway": 56,
+    "waterway": 7,
+    "landuse": 2,
+    "building": 87,
+    "natural": 2,
+    "leisure": 6
+   },
+   "dem_min_rel_m": -3.3,
+   "dem_max_rel_m": 25.3
+  },
+  {
+   "file": "tile_p1_p1.json",
+   "tile": [
+    1,
+    1
+   ],
+   "bounds_xz": [
+    250.0,
+    250.0,
+    750.0,
+    750.0
+   ],
+   "bytes": 150441,
+   "gzip_bytes": 45610,
+   "sha256": "08ca68a921bb1cf2c12b9b30daea0db212ecea86508d4e47e8aaa45b00d66b67",
+   "feature_counts": {
+    "railway": 6,
+    "highway": 66,
+    "waterway": 6,
+    "landuse": 3,
+    "building": 105,
+    "leisure": 1,
+    "natural": 2
+   },
+   "dem_min_rel_m": -5.8,
+   "dem_max_rel_m": 13.1
+  }
+ ],
+ "tiles_bytes": 1368519,
+ "tiles_gzip_bytes": 412152
+}
