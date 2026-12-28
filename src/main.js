@@ -2,10 +2,8 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
+import { buildWorld, CHUNK } from './world.js?v=stage2b';
 
-const CHUNK = 500;          // 区画サイズ(m)。中央区画の中心が原点
-const LOAD_R = 1;           // 周囲3x3
-const UNLOAD_R = 2;         // 外へ1列離れてから解放（ヒステリシス）
 
 const canvas = document.getElementById('app');
 const app = new pc.Application(canvas, {
@@ -19,11 +17,11 @@ app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
 app.scene.ambientLight = new pc.Color(0.55, 0.6, 0.68);
 app.scene.fog.type = pc.FOG_LINEAR;
 app.scene.fog.color = new pc.Color(0.53, 0.66, 0.78);
-app.scene.fog.start = 400;
-app.scene.fog.end = 1400;
+app.scene.fog.start = 90;
+app.scene.fog.end = 600;
 
 const camera = new pc.Entity('camera');
-camera.addComponent('camera', { clearColor: new pc.Color(0.53, 0.66, 0.78), farClip: 3000, fov: 62 });
+camera.addComponent('camera', { clearColor: new pc.Color(0.53, 0.66, 0.78), nearClip: 0.5, farClip: 800, fov: 62 });
 app.root.addChild(camera);
 
 const sun = new pc.Entity('sun');
@@ -60,132 +58,59 @@ function box(parent, material, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
 }
 
 // ---- 区画（段階2: DEM地形 + OSM道路。実データ） ----
-const chunks = new Map();
-const demCache = new Map(); // "cx,cz" -> {bounds, rows, step}
-const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5, service: 3.5, living_street: 4, pedestrian: 4, footway: 2, path: 1.8, cycleway: 2, steps: 2, track: 3 };
-const roadMat = mat(0.16, 0.16, 0.17);
-const railMat = mat(0.35, 0.3, 0.26);
-const waterMat = mat(0.2, 0.38, 0.52);
+function asphaltTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a4b4e'; g.fillRect(0, 0, 256, 256);
+  let seed = 7; // 毎回同じ模様
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 9000; i++) {
+    const v = 50 + Math.floor(rnd() * 60);
+    g.fillStyle = `rgb(${v},${v},${v + 3})`;
+    g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+  }
+  const t = new pc.Texture(app.graphicsDevice, { format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
+  t.setSource(c);
+  return t;
+}
+const roadMat = mat(1, 1, 1, { gloss: 0.2 });
+roadMat.diffuseMap = roadMat.emissiveMap = asphaltTexture();
+roadMat.update();
+const MATS = { terrain: MAT.groundA, skirt: Object.assign(mat(0.3, 0.31, 0.27), { cull: pc.CULLFACE_NONE }), road: roadMat, rail: mat(0.35, 0.3, 0.26), water: mat(0.2, 0.38, 0.52) };
 
-function tileName(cx, cz) {
-  const f = (n) => (n < 0 ? 'm' + (-n) : 'p' + n);
-  return `tile_${f(cx)}_${f(cz)}.json`;
-}
-function demHeight(cx, cz, x, z) {
-  const d = demCache.get(`${cx},${cz}`);
-  if (!d) return 0;
-  const [xmin, zmin, xmax, zmax] = d.bounds;
-  const fx = pc.math.clamp((x - xmin) / (xmax - xmin), 0, 1) * (d.rows[0].length - 1);
-  const fz = pc.math.clamp((z - zmin) / (zmax - zmin), 0, 1) * (d.rows.length - 1);
-  const ix = Math.floor(fx), iz = Math.floor(fz);
-  const jx = Math.min(ix + 1, d.rows[0].length - 1), jz = Math.min(iz + 1, d.rows.length - 1);
-  const tx = fx - ix, tz = fz - iz;
-  const a = d.rows[iz][ix] * (1 - tx) + d.rows[iz][jx] * tx;
-  const b = d.rows[jz][ix] * (1 - tx) + d.rows[jz][jx] * tx;
-  return a * (1 - tz) + b * tz;
-}
-function groundY(x, z) {
-  const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK);
-  return demHeight(cx, cz, x, z);
-}
-function meshEntity(positions, normals, indices, material) {
+let world = null;
+function addMesh(data, material, name) {
+  if (!data.indices.length) return;
   const mesh = new pc.Mesh(app.graphicsDevice);
-  mesh.setPositions(positions);
-  mesh.setNormals(normals);
-  mesh.setIndices(indices);
+  mesh.setPositions(data.positions);
+  mesh.setNormals(data.normals);
+  mesh.setUvs(0, data.uvs);
+  mesh.setIndices(data.indices);
   mesh.update();
-  const e = new pc.Entity();
-  e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)] });
-  return e;
-}
-function buildTerrain(cx, cz, data) {
-  const rows = data.dem.rows_z_asc;
-  const [xmin, zmin, xmax, zmax] = data.bounds_xz;
-  const step = 2; // 10m間隔
-  const nx = Math.floor((rows[0].length - 1) / step) + 1;
-  const nz = Math.floor((rows.length - 1) / step) + 1;
-  const positions = [], normals = [], indices = [];
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      const gx = i * step, gz = j * step;
-      const x = xmin + (xmax - xmin) * gx / (rows[0].length - 1);
-      const z = zmin + (zmax - zmin) * gz / (rows.length - 1);
-      positions.push(x - cx * CHUNK, rows[gz][gx], z - cz * CHUNK);
-      normals.push(0, 1, 0);
-    }
-  }
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-  return meshEntity(positions, normals, indices, (cx + cz) % 2 === 0 ? MAT.groundA : MAT.groundB);
-}
-function buildRibbon(cx, cz, pts, width, material, yOff) {
-  const positions = [], normals = [], indices = [];
-  for (let i = 0; i < pts.length; i++) {
-    const [x, z] = pts[i];
-    const [px, pz] = pts[Math.max(0, i - 1)];
-    const [qx, qz] = pts[Math.min(pts.length - 1, i + 1)];
-    let dx = qx - px, dz = qz - pz;
-    const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
-    const hw = width / 2;
-    const y = demHeight(cx, cz, x, z) + yOff;
-    positions.push(x - dz * hw - cx * CHUNK, y, z + dx * hw - cz * CHUNK);
-    positions.push(x + dz * hw - cx * CHUNK, y, z - dx * hw - cz * CHUNK);
-    normals.push(0, 1, 0, 0, 1, 0);
-    if (i > 0) {
-      const a = (i - 1) * 2;
-      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-  }
-  return meshEntity(positions, normals, indices, material);
-}
-async function loadChunk(cx, cz, e) {
-  try {
-    const res = await fetch(`./data/tiles/${tileName(cx, cz)}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    demCache.set(`${cx},${cz}`, { bounds: data.bounds_xz, rows: data.dem.rows_z_asc, step: data.dem.step_m });
-    if (!chunks.has(`${cx},${cz}`)) return;
-    e.addChild(buildTerrain(cx, cz, data));
-    for (const f of data.features) {
-      if (!f.pts || f.pts.length < 2) continue;
-      const mid = f.pts[Math.floor(f.pts.length / 2)];
-      if (Math.round(mid[0] / CHUNK) !== cx || Math.round(mid[1] / CHUNK) !== cz) continue; // 重複防止
-      if (f.kind === 'highway') {
-        const w = ROAD_W[f.tags?.highway] || 5;
-        e.addChild(buildRibbon(cx, cz, f.pts, w, roadMat, 0.06));
-      } else if (f.kind === 'railway') {
-        e.addChild(buildRibbon(cx, cz, f.pts, 3.6, railMat, 0.08));
-      } else if (f.kind === 'waterway') {
-        e.addChild(buildRibbon(cx, cz, f.pts, 4, waterMat, 0.04));
-      }
-    }
-  } catch (err) {
-    window.__showError?.(`区画データ読込失敗 ${cx},${cz}: ${err.message}`);
-  }
-}
-function makeChunk(cx, cz) {
-  const e = new pc.Entity(`chunk_${cx}_${cz}`);
-  if (cx === 0 && cz === 0) box(e, MAT.marker, 2, 6, 2, 0, 3, 0); // 原点=亀岡駅南口T字路中心
-  e.setPosition(cx * CHUNK, 0, cz * CHUNK);
+  const e = new pc.Entity(name);
+  e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)], castShadows: false });
   app.root.addChild(e);
-  chunks.set(`${cx},${cz}`, e);
-  loadChunk(cx, cz, e);
 }
-function updateChunks(x, z) {
-  const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK);
-  for (let dx = -LOAD_R; dx <= LOAD_R; dx++)
-    for (let dz = -LOAD_R; dz <= LOAD_R; dz++)
-      if (!chunks.has(`${cx + dx},${cz + dz}`)) makeChunk(cx + dx, cz + dz);
-  for (const [key, e] of chunks) {
-    const [kx, kz] = key.split(',').map(Number);
-    if (Math.max(Math.abs(kx - cx), Math.abs(kz - cz)) > UNLOAD_R) { e.destroy(); chunks.delete(key); }
+async function loadWorld() {
+  try {
+    const f = (n) => (n < 0 ? 'm' + -n : 'p' + n);
+    const names = [];
+    for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) names.push(`tile_${f(x)}_${f(z)}.json`);
+    const tiles = await Promise.all(names.map(async (n) => {
+      const res = await fetch(`./data/tiles/${n}`);
+      if (!res.ok) throw new Error(`${n} ${res.status}`);
+      return res.json();
+    }));
+    world = buildWorld(tiles);
+    for (const [key, c] of world.chunks)
+      for (const kind of Object.keys(MATS)) addMesh(c[kind], MATS[kind], `${kind}_${key}`);
+    pos.y = world.heightAt(pos.x, pos.z);
+  } catch (err) {
+    window.__showError?.(`区画データ読込失敗: ${err.message}`);
   }
-  return [cx, cz];
 }
+box(app.root, MAT.marker, 0.5, 6, 0.5, 8, 3, 0); // 原点の目印（走行線から外す）
 
 // ---- バイク（黒い250ccフルカウル風。ロゴなし・人は乗せない） ----
 const bike = new pc.Entity('bike');
@@ -248,13 +173,15 @@ document.getElementById('quality').addEventListener('click', (e) => {
 let heading = 0;        // 度。0=北(-Z)
 let speed = 0;          // m/s
 const pos = new pc.Vec3(0, 0, 8);
-let fpsAcc = 0, fpsN = 0, hudTimer = 0;
+let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
 const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
 const camPos = new pc.Vec3(0, 3, 16);
 
 app.on('update', (dt) => {
+  const rawDt = dt;
   dt = Math.min(dt, 0.05);
+  if (!world) return;
   const k = app.keyboard;
   const gas = input.gas || k.isPressed(pc.KEY_W) || k.isPressed(pc.KEY_UP);
   const brake = input.brake || k.isPressed(pc.KEY_S) || k.isPressed(pc.KEY_DOWN);
@@ -271,28 +198,32 @@ app.on('update', (dt) => {
   const rad = heading * pc.math.DEG_TO_RAD;
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
   pos.add(fwd.clone().scale(speed * dt));
-  pos.y = groundY(pos.x, pos.z);
+  pos.x = pc.math.clamp(pos.x, -740, 740);
+  pos.z = pc.math.clamp(pos.z, -740, 740);
+  pos.y = world.heightAt(pos.x, pos.z, pos.y);
 
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
   body.setLocalEulerAngles(0, 0, steer * pc.math.clamp(Math.abs(speed) / 38, 0, 1) * 28);
 
-  const [cx, cz] = updateChunks(pos.x, pos.z);
+  const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
 
   const want = pos.clone().sub(fwd.clone().scale(7.5)).add(new pc.Vec3(0, 3.1, 0));
   camPos.lerp(camPos, want, 1 - Math.pow(0.001, dt));
+  camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.2);
   camera.setPosition(camPos);
   camera.lookAt(pos.clone().add(fwd.clone().scale(6)).add(new pc.Vec3(0, 1, 0)));
 
-  fpsAcc += dt; fpsN++; hudTimer += dt;
+  fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
+    if (fpsAcc < 2) { speedEl.textContent = Math.round(Math.abs(speed) * 3.6); hudTimer = 0; return; }
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
-    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 区画 ${cx},${cz} / 読込 ${chunks.size}区画 / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}`;
-    fpsAcc = 0; fpsN = 0; hudTimer = 0;
+    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}`;
+    fpsAcc = 0; fpsN = 0; slowN = 0; hudTimer = 0;
   }
 });
 
-updateChunks(pos.x, pos.z);
+loadWorld();
 camera.setPosition(camPos);
 camera.lookAt(0, 1, 2);
 app.start();
