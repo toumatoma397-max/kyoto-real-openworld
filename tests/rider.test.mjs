@@ -126,3 +126,42 @@ const chestWidth = (body) => { // 肩より上（固定の手・前腕を除く�
 };
 assert(chestWidth({ build: 1.32, shoulder: 1.22 }) > chestWidth({ build: 0.78, shoulder: 0.82 }) + 0.05, 'build width');
 console.log('rider customize PASS (body/colors/store/presets)');
+
+// ---- ③ 顔・髪・ヘルメット ----
+import { RIDER_HEAD_OPTIONS } from '../src/rider.js';
+// 不正な選択は既定値へ、旧保存（headなし）は既定値で補う
+assert.deepEqual(normalizeRiderConfig({ head: { helmet: 'x', hair: 3 } }).head,
+  { helmet: 'full', hair: 'none', face: 'standard' });
+assert.deepEqual(normalizeRiderConfig({ body: { height: 1.1 } }).head, DEFAULT_RIDER_CONFIG.head);
+assert.equal(normalizeRiderConfig({ colors: { skin: '#ABCDEF', hair: 'red' } }).colors.skin, '#abcdef');
+assert.equal(normalizeRiderConfig({}).colors.hair, DEFAULT_RIDER_CONFIG.colors.hair);
+// 全組合せで予算内（暫定目標9,000三角形・14描画回数）。不要パーツは作らない
+const riderTotals = (g) => {
+  let t = 0, d = 0;
+  for (const n of Object.keys(expect)) for (const m of Object.values(g[n])) { t += m.indices.length / 3; d++; }
+  return [t, d];
+};
+let maxTris = 0, maxDraws = 0;
+for (const helmet of RIDER_HEAD_OPTIONS.helmet)
+  for (const hair of RIDER_HEAD_OPTIONS.hair)
+    for (const face of RIDER_HEAD_OPTIONS.face) {
+      const g = riderGeometry({ head: { helmet, hair, face } });
+      const [t, d] = riderTotals(g);
+      maxTris = Math.max(maxTris, t); maxDraws = Math.max(maxDraws, d);
+      assert(t <= 9000 && d <= 14, `budget ${helmet}/${hair}/${face} ${t}tris ${d}draws`);
+      const headMats = Object.keys(g.riderHead);
+      if (helmet === 'full') assert(!headMats.includes('skin') && !headMats.includes('eye'), 'full hides face');
+      else assert(headMats.includes('skin') && headMats.includes('eye'), `${helmet} shows face`);
+      if (helmet === 'none') assert(!headMats.includes('helmet'), 'no helmet geometry');
+      const hairDrawn = hair !== 'none' && (helmet !== 'full' || ['long', 'ponytail', 'bun'].includes(hair));
+      assert.equal(headMats.includes('hair'), hairDrawn, `hair drawn ${helmet}/${hair}`);
+    }
+// 極端体格＋ロングでも予算内、接続点（ブーツ）は不変
+const gLong = riderGeometry({ body: { height: 1.12, build: 1.32, shoulder: 1.22, hips: 1.22 }, head: { helmet: 'open', hair: 'long', face: 'round' } });
+assert(riderTotals(gLong)[0] <= 9000, 'extreme long budget');
+// ランダムの顔・髪・ヘルメット・肌髪色が有効
+for (let i = 0; i < 50; i++) {
+  const c = randomRiderConfig(rnd);
+  for (const [k, options] of Object.entries(RIDER_HEAD_OPTIONS)) assert(options.includes(c.head[k]), `random head ${k}`);
+}
+console.log(`rider head PASS (max ${maxTris} tris, ${maxDraws} draws)`);

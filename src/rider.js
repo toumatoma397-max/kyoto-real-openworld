@@ -4,7 +4,7 @@
 // 構造: 下半身は sprung（車体固定）、上半身は腰支点、頭は首支点で曲がる。
 // 接続点（体格変更でも固定する）: グローブ [±0.34, 0.93, -0.35]（グリップ上）、
 // ブーツ [±0.21, 0.385, 0.16]（ステップ上）、腰はシート上。
-import { createGeometryKit } from './geometry.js?v=rider2';
+import { createGeometryKit } from './geometry.js?v=rider3';
 
 export const RIDER_HIP = [0, 0.88, 0.34];   // 上体の支点（シート上）
 export const RIDER_NECK = [0, 1.31, -0.07]; // 頭の支点
@@ -20,11 +20,23 @@ export const RIDER_BODY_RANGES = {
   shoulder: [0.82, 1.22], // 肩幅
   hips: [0.82, 1.22],     // 腰幅
 };
+// 顔・髪・ヘルメット（実装順序③）。性別・体型とは結びつけず独立に選ぶ。
+// フルフェイスでは顔・短髪は隠れるため作らない（不要パーツを描画しない）。
+// ロング／ポニーテール／お団子はフルフェイスでも後ろへ出る。
+export const RIDER_HEAD_OPTIONS = {
+  helmet: ['full', 'open', 'half', 'none'],       // フルフェイス／ジェット／半キャップ／なし
+  hair: ['none', 'short', 'long', 'ponytail', 'bun', 'mohawk'],
+  face: ['standard', 'round', 'slim'],            // 顔の形
+};
 export const DEFAULT_RIDER_CONFIG = {
   version: RIDER_CONFIG_VERSION,
   name: 'ライダー',
   body: { height: 1, build: 1, shoulder: 1, hips: 1 },
-  colors: { suit: '#36383d', accent: '#969aa0', helmet: '#2b2e36', visor: '#415162', boot: '#303030' },
+  head: { helmet: 'full', hair: 'none', face: 'standard' },
+  colors: {
+    suit: '#36383d', accent: '#969aa0', helmet: '#2b2e36', visor: '#415162', boot: '#303030',
+    skin: '#e8b48f', hair: '#2a211c',
+  },
 };
 const clampNum = (v, [lo, hi], fallback) => {
   const n = Number(v);
@@ -37,14 +49,17 @@ export function normalizeRiderConfig(input) {
   const src = (input && typeof input === 'object') ? input : {};
   const bodySrc = (src.body && typeof src.body === 'object') ? src.body : src;
   const colorSrc = (src.colors && typeof src.colors === 'object') ? src.colors : {};
-  const body = {}, colors = {};
+  const headSrc = (src.head && typeof src.head === 'object') ? src.head : {};
+  const body = {}, colors = {}, head = {};
   for (const [k, range] of Object.entries(RIDER_BODY_RANGES))
     body[k] = clampNum(bodySrc[k], range, DEFAULT_RIDER_CONFIG.body[k]);
   for (const k of Object.keys(DEFAULT_RIDER_CONFIG.colors))
     colors[k] = normColor(colorSrc[k], DEFAULT_RIDER_CONFIG.colors[k]);
+  for (const [k, options] of Object.entries(RIDER_HEAD_OPTIONS))
+    head[k] = options.includes(headSrc[k]) ? headSrc[k] : DEFAULT_RIDER_CONFIG.head[k];
   const name = typeof src.name === 'string' && src.name.trim()
     ? src.name.trim().slice(0, 16) : DEFAULT_RIDER_CONFIG.name;
-  return { version: RIDER_CONFIG_VERSION, name, body, colors };
+  return { version: RIDER_CONFIG_VERSION, name, body, head, colors };
 }
 export function defaultRiderStore() {
   return {
@@ -79,6 +94,8 @@ const RIDER_PALETTES = [
   ['#b85c1e', '#26262a', '#26262a', '#51351f', '#26262a'],
   ['#175e63', '#e8e3d8', '#f0f0ee', '#274b52', '#22242a'],
 ];
+const RIDER_SKIN_TONES = ['#f2c9a4', '#e8b48f', '#d99a6c', '#b87a4e', '#8a5a38'];
+const RIDER_HAIR_COLORS = ['#1c1a18', '#2a211c', '#4a3220', '#7a5a34', '#b8b0a4', '#8c2f2f', '#2f4a8c', '#c96a9a'];
 export function randomRiderConfig(rng = Math.random) {
   const pick = (arr) => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
   const inRange = ([lo, hi]) => lo + rng() * (hi - lo);
@@ -86,7 +103,12 @@ export function randomRiderConfig(rng = Math.random) {
   return normalizeRiderConfig({
     name: DEFAULT_RIDER_CONFIG.name,
     body: Object.fromEntries(Object.entries(RIDER_BODY_RANGES).map(([k, r]) => [k, inRange(r)])),
-    colors: { suit, accent, helmet, visor, boot },
+    head: {
+      helmet: pick(['full', 'full', 'open', 'half', 'none']),
+      hair: pick(RIDER_HEAD_OPTIONS.hair),
+      face: pick(RIDER_HEAD_OPTIONS.face),
+    },
+    colors: { suit, accent, helmet, visor, boot, skin: pick(RIDER_SKIN_TONES), hair: pick(RIDER_HAIR_COLORS) },
   });
 }
 // 体格で動く支点。腰はシート上から大きく離さず、首は身長で上下・前後する
@@ -161,10 +183,53 @@ export function riderGeometry(cfgInput = DEFAULT_RIDER_CONFIG) {
   const hd = {}; // 頭（首支点で曲げる）
   const headC = [0, 1.45 + (h - 1) * 0.58, -0.09 - (h - 1) * 0.08];
   const headR = 0.145 * (0.93 + 0.07 * h) * (0.97 + 0.03 * b);
-  ball(hd, 'helmet', headC, headR, [0.92, 1.04, 1.14]);                                                          // フルフェイス
-  tube(hd, 'helmet', [[0, headC[1] - 0.09, headC[2] - 0.07], [0, headC[1] - 0.11, headC[2] - 0.15]], 0.075, 0.06); // チンバー
-  boxX(hd, 'visor', [0, headC[1] + 0.025, headC[2] - 0.135], 0.2, 0.085, 0.05, -0.32);                            // シールド
-  tube(hd, 'suitAccent', [[0, headC[1] + 0.14, headC[2] - 0.07], [0, headC[1] + 0.15, headC[2] + 0.11]], 0.02);   // ヘルメットのライン
+  const { helmet: helmetType, hair: hairType, face: faceType } = cfg.head;
+  if (helmetType === 'full') {
+    ball(hd, 'helmet', headC, headR, [0.92, 1.04, 1.14]);                                                          // フルフェイス
+    tube(hd, 'helmet', [[0, headC[1] - 0.09, headC[2] - 0.07], [0, headC[1] - 0.11, headC[2] - 0.15]], 0.075, 0.06); // チンバー
+    boxX(hd, 'visor', [0, headC[1] + 0.025, headC[2] - 0.135], 0.2, 0.085, 0.05, -0.32);                            // シールド
+    tube(hd, 'suitAccent', [[0, headC[1] + 0.14, headC[2] - 0.07], [0, headC[1] + 0.15, headC[2] + 0.11]], 0.02);   // ヘルメットのライン
+  } else {
+    // 顔（ジェット／半キャップ／なしで見える。形は独立選択）
+    const faceScale = { standard: [0.86, 1.02, 0.92], round: [0.98, 0.94, 0.9], slim: [0.74, 1.08, 0.88] }[faceType];
+    const faceC = [0, headC[1] - 0.015, headC[2] - 0.055], faceR = headR * 0.82;
+    ball(hd, 'skin', faceC, faceR, faceScale);
+    const eyeY = faceC[1] + 0.02, eyeZ = faceC[2] - faceR * faceScale[2] * 0.94;
+    for (const k of [-1, 1]) {
+      ball(hd, 'eye', [k * 0.045 * faceScale[0] / 0.86, eyeY, eyeZ], 0.011, [1, 1.35, 0.5]);                       // 目
+      ball(hd, 'skin', [k * faceR * faceScale[0] * 0.98, faceC[1] - 0.01, faceC[2] + 0.01], 0.026, [0.45, 0.8, 0.65]); // 耳
+    }
+    ball(hd, 'skin', [0, faceC[1] - 0.025, faceC[2] - faceR * faceScale[2] * 0.98], 0.016, [0.7, 1, 0.7]);         // 鼻
+    boxX(hd, 'eye', [0, faceC[1] - 0.062, faceC[2] - faceR * faceScale[2] * 0.9], 0.034, 0.009, 0.014, 0.2);       // 口
+    if (helmetType === 'open') {
+      ball(hd, 'helmet', [0, headC[1] + 0.02, headC[2] + 0.03], headR * 1.02, [0.95, 1.02, 1.1]);                  // ジェットの殻
+      boxX(hd, 'visor', [0, headC[1] + 0.065, headC[2] - 0.14], 0.19, 0.07, 0.04, -0.25);                          // 短いシールド
+      tube(hd, 'suitAccent', [[0, headC[1] + 0.165, headC[2] - 0.05], [0, headC[1] + 0.17, headC[2] + 0.12]], 0.018); // ライン
+    } else if (helmetType === 'half') {
+      ball(hd, 'helmet', [0, headC[1] + 0.075, headC[2] + 0.01], headR, [0.97, 0.72, 1.12]);                       // 半キャップ
+      for (const k of [-1, 1])
+        tube(hd, 'boot', [[k * 0.115, headC[1] + 0.03, headC[2] + 0.01], [k * 0.055, headC[1] - 0.115, headC[2] - 0.03]], 0.011); // あご紐
+    } else {
+      boxX(hd, 'visor', [0, eyeY, eyeZ - 0.008], 0.155, 0.036, 0.02, -0.08);                                       // サングラス
+    }
+  }
+  // 髪（フルフェイスでは後ろへ出る形だけ作る。短髪・モヒカンは隠れるので作らない）
+  const hairVisible = helmetType !== 'full' || ['long', 'ponytail', 'bun'].includes(hairType);
+  if (hairVisible && hairType !== 'none') {
+    if (helmetType !== 'full' && hairType !== 'mohawk')
+      ball(hd, 'hair', [0, headC[1] + 0.035, headC[2] + 0.028], headR * 0.94, [0.95, 1.0, 1.05]);                  // 髪の土台
+    if (hairType === 'long') {
+      hull(hd, 'hair', [[headC[2] + 0.05, headC[1] - 0.3, headC[1] + 0.1, 0.1],
+        [headC[2] + 0.13, 1.16, headC[1] + 0.02, 0.115], [headC[2] + 0.18, 1.06, 1.22, 0.098]], 2.2);               // 背中へ流れる髪
+    } else if (hairType === 'ponytail') {
+      tube(hd, 'hair', [[0, headC[1] + 0.09, headC[2] + 0.11], [0, headC[1] - 0.04, headC[2] + 0.2]], 0.046, 0.04);
+      tube(hd, 'hair', [[0, headC[1] - 0.04, headC[2] + 0.2], [0, 1.13, headC[2] + 0.23]], 0.04, 0.026);
+    } else if (hairType === 'bun') {
+      ball(hd, 'hair', [0, headC[1] + 0.115, headC[2] + 0.11], 0.06);                                               // お団子
+    } else if (hairType === 'mohawk') {
+      boxX(hd, 'hair', [0, headC[1] + 0.155, headC[2] + 0.01], 0.026, 0.11, 0.26, 0.15);                            // モヒカン
+    }
+  }
   tube(hd, 'suit', [[0, neck[1] - 0.03, neck[2] + 0.02], [0, headC[1] - 0.09, headC[2] + 0.02]], 0.06 * thick);  // 首まわり
 
   return { riderLower: rl, riderUpper: ru, riderHead: hd, parts, hip, neck, config: cfg };
@@ -177,12 +242,14 @@ export function riderMaterials(std, cfgInput = DEFAULT_RIDER_CONFIG) {
     suit: std(...hexToLinear(c.suit), 0.05, 0.5), suitAccent: std(...hexToLinear(c.accent), 0.1, 0.55),
     boot: std(...hexToLinear(c.boot), 0.1, 0.65), helmet: std(...hexToLinear(c.helmet), 0.2, 0.96),
     visor: std(...hexToLinear(c.visor), 0.6, 0.98),
+    skin: std(...hexToLinear(c.skin), 0, 0.35), hair: std(...hexToLinear(c.hair), 0.05, 0.45),
+    eye: std(0.015, 0.013, 0.012, 0.2, 0.8),
   };
 }
 // 既存素材の色だけを差し替える（色変更で形状を作り直さない）
 export function applyRiderColors(mats, cfgInput) {
   const c = normalizeRiderConfig(cfgInput).colors;
-  const map = { suit: c.suit, suitAccent: c.accent, boot: c.boot, helmet: c.helmet, visor: c.visor };
+  const map = { suit: c.suit, suitAccent: c.accent, boot: c.boot, helmet: c.helmet, visor: c.visor, skin: c.skin, hair: c.hair };
   for (const [k, hex] of Object.entries(map)) {
     if (!mats[k]) continue;
     mats[k].diffuse.set(...hexToLinear(hex));

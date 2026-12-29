@@ -8,8 +8,8 @@ import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landus
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1';
 import { buildBuildings } from './buildings.js?v=landscape1';
-import { createBike } from './bike.js?v=rider2';
-import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES } from './rider.js?v=rider2';
+import { createBike } from './bike.js?v=rider3';
+import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES, RIDER_HEAD_OPTIONS } from './rider.js?v=rider3';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from './timeweather.js?v=timeweather1';
@@ -568,7 +568,7 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   refreshTimeWeather();
 });
 
-// ---- ライダーカスタマイズ（体格・色・保存。画面は簡易版、360度プレビューは次段階） ----
+// ---- ライダーカスタマイズ（体格・色・保存・顔髪ヘルメット。画面は簡易版、360度プレビューは次段階） ----
 {
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;z-index:30;top:calc(env(safe-area-inset-top) + 56px);'
@@ -598,7 +598,24 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
     sliders[key] = input;
     panel.appendChild(row(BODY_LABELS[key], input));
   }
-  const COLOR_LABELS = { suit: 'スーツ', accent: 'ライン', helmet: 'ヘルメット', visor: 'シールド', boot: 'ブーツ' };
+  const HEAD_LABELS = {
+    helmet: ['ヘルメット', { full: 'フルフェイス', open: 'ジェット', half: '半キャップ', none: 'なし' }],
+    hair: ['髪型', { none: 'なし', short: 'ショート', long: 'ロング', ponytail: 'ポニーテール', bun: 'お団子', mohawk: 'モヒカン' }],
+    face: ['顔', { standard: '標準', round: '丸顔', slim: '細顔' }],
+  };
+  const headSelects = {};
+  for (const [key, [label, labels]] of Object.entries(HEAD_LABELS)) {
+    const select = document.createElement('select');
+    select.style.cssText = 'flex:1;min-width:0;padding:7px;border:0;border-radius:8px;background:#fff2;color:#fff';
+    for (const value of RIDER_HEAD_OPTIONS[key]) {
+      const opt = document.createElement('option');
+      opt.value = value; opt.textContent = labels[value]; opt.style.color = '#111';
+      select.appendChild(opt);
+    }
+    headSelects[key] = select;
+    panel.appendChild(row(label, select));
+  }
+  const COLOR_LABELS = { suit: 'スーツ', accent: 'ライン', helmet: 'ヘルメット色', visor: 'シールド', boot: 'ブーツ', skin: '肌', hair: '髪色' };
   for (const key of Object.keys(COLOR_LABELS)) {
     const input = document.createElement('input');
     input.type = 'color';
@@ -641,6 +658,7 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   };
   const syncInputs = () => {
     nameInput.value = riderStore.current.name;
+    for (const [k, el] of Object.entries(headSelects)) el.value = riderStore.current.head[k];
     for (const [k, el] of Object.entries(sliders)) el.value = riderStore.current.body[k];
     for (const [k, el] of Object.entries(colorInputs)) el.value = riderStore.current.colors[k];
     paintSlots();
@@ -650,6 +668,8 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
     el.addEventListener('input', () => { riderStore.current.body[k] = Number(el.value); applyCurrent(); });
   for (const [k, el] of Object.entries(colorInputs))
     el.addEventListener('input', () => { riderStore.current.colors[k] = el.value; applyCurrent(false); });
+  for (const [k, el] of Object.entries(headSelects))
+    el.addEventListener('change', () => { riderStore.current.head[k] = el.value; applyCurrent(false); });
   mkBtn('枠に保存', () => {
     riderStore.presets[selectedSlot] = normalizeRiderConfig(riderStore.current);
     saveRiderStore(localStorage, riderStore); paintSlots();
@@ -670,7 +690,8 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   });
   panel.appendChild(btnRow);
   const note = document.createElement('div');
-  note.textContent = '変更は自動保存。手と足はグリップ・ステップに固定したまま体格が変わる。';
+  note.textContent = '変更は自動保存。手と足はグリップ・ステップに固定したまま体格が変わる。'
+    + 'フルフェイスでは顔・短髪は隠れ、ロング／ポニーテール／お団子だけ後ろに出る。';
   note.style.cssText = 'opacity:.75;margin-top:10px;line-height:1.5';
   panel.appendChild(note);
   document.body.appendChild(panel);

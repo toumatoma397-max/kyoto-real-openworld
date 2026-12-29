@@ -4,9 +4,9 @@
 // 構造: sprung（車体・タンク・シート・排気・フォーク上部。サスペンションで沈む）
 //       steerUpper / steerLower（操舵軸まわりに前輪・フォーク・ハンドル・ミラーが連動）
 //       swing（スイングアーム・チェーン）/ wheels（回転）/ 接地影（車体ルート直下）
-import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=rider2';
-import { createRider, riderGeometry, riderMaterials, applyRiderColors, normalizeRiderConfig, DEFAULT_RIDER_CONFIG } from './rider.js?v=rider2';
-export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=rider2';
+import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=rider3';
+import { createRider, riderGeometry, riderMaterials, applyRiderColors, normalizeRiderConfig, DEFAULT_RIDER_CONFIG } from './rider.js?v=rider3';
+export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=rider3';
 // 操舵軸: トップブリッジ付近を通り、キャスター角約22度で前輪接地点の少し前へ抜ける
 export const STEER_PIVOT = [0, 0.92, -0.43];
 export const STEER_AXIS = unit([0, 0.62, 0.25]); // 上向き（正の回転で左へ切れる）
@@ -262,7 +262,8 @@ export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDE
     setRiderConfig(cfgInput) {
       const cfg = normalizeRiderConfig(cfgInput);
       applyRiderColors(mats, cfg);
-      const bodyChanged = Object.keys(cfg.body).some((k) => cfg.body[k] !== currentRiderConfig.body[k]);
+      const bodyChanged = Object.keys(cfg.body).some((k) => cfg.body[k] !== currentRiderConfig.body[k])
+        || Object.keys(cfg.head).some((k) => cfg.head[k] !== currentRiderConfig.head[k]);
       currentRiderConfig = cfg;
       if (!bodyChanged) return cfg;
       rider.destroy();
