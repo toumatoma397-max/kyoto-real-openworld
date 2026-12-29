@@ -169,9 +169,10 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
       const d = [0];
       for (let k = 1; k < p.length; k++) d.push(d[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
       y = p.map((_, k) => h[0] + (h[h.length - 1] - h[0]) * d[k] / (d[d.length - 1] || 1));
-    } else { // 縦断の平滑化: 拡散を繰り返して舗装路らしい滑らかな勾配にする（端点は交差点整合のため固定）
+    } else { // 縦断の平滑化: 拡散で舗装路らしい滑らかな勾配にする（端点は交差点整合のため固定）。
+      // 32回だと登りの勾配変化まで均されて一定勾配の直線ランプに見えたため12回に抑える
       y = h.slice();
-      for (let iter = 0; iter < 32; iter++) {
+      for (let iter = 0; iter < 12; iter++) {
         const prev = y.slice();
         for (let k = 1; k < y.length - 1; k++) y[k] += 0.35 * ((prev[k - 1] + prev[k + 1]) / 2 - prev[k]);
       }
@@ -183,6 +184,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
   // 以前は近傍の最低値をそのまま入れていたため5m格子ごとに段差ができた。
   // 距離重み付き平均を目標にし、路肩から7mかけて元の地形へ滑らかに戻す
   const wSum = new Float32Array(N * N), ySum = new Float32Array(N * N);
+  const wMax = new Float32Array(N * N); // 整地の効き具合は合計でなく最大重みで決める
   const capY = new Float32Array(N * N).fill(Infinity); // 路面を地形が突き抜けない上限
   for (const l of lines) {
     if (l.bridge || l.kind === 'water') continue; // 川は整地しない（岸が削れて道が浮くため）
@@ -196,6 +198,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
           const t = clamp((R - d) / (R - core), 0, 1);
           const w = t * t * (3 - 2 * t);
           wSum[idx] += w; ySum[idx] += w * l.y[k];
+          if (w > wMax[idx]) wMax[idx] = w;
           if (d <= hw + CELL) capY[idx] = Math.min(capY[idx], l.y[k]);
         }
     });
@@ -203,7 +206,10 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
   const grid = raw.map((v, k) => {
     let g = v;
     if (wSum[k] > 0) {
-      const alpha = Math.min(1, wSum[k]); // 路面上は1、路肩の外で徐々に0
+      // 以前は重みの合計を1で頭打ちにしていたため、路肩から7m先でも
+      // 沿道の点の重みが積み上がって整地が全開になり、登り道の両脇まで
+      // 真っ直ぐな台地（ベンチ）になっていた。最大重みなら路面上1→路肩外0へ素直に落ちる
+      const alpha = wMax[k];
       g = v + (ySum[k] / wSum[k] - v) * alpha;
     }
     if (capY[k] !== Infinity) g = Math.min(g, capY[k]);

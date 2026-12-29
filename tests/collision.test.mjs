@@ -54,7 +54,7 @@ test('Stage 2 chunks and road/terrain parity preserved', () => {
     }
   }
   console.log(`  tris=${totalTris}, roadChecked=${checked}, buriedKnown=${buried}, maxRoadDiff=${maxDiff.toFixed(6)}m`);
-  assert.equal(totalTris, 269010);
+  assert.equal(totalTris, 255586); // 路肩整地を狭めた分、浮いた路肩のスカートが増えた
   assert.ok(maxDiff < 0.02, `road height diff exceeded 2cm: ${maxDiff}`);
 });
 

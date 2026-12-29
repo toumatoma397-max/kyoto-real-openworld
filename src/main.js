@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=city1smooth';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=city2slope';
 import { createCityLoader } from './city.js?v=city1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=stage5';
@@ -314,6 +314,7 @@ document.getElementById('perfreset').addEventListener('click', () => { perf.rese
 // ---- 走行 ----
 let heading = 0;        // 度。0=北(-Z)
 let speed = 0;          // m/s
+let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
 let lastHitKind = null, hitTimer = 0;
@@ -364,7 +365,13 @@ app.on('update', (dt) => {
   fx.update(dt, speed);
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
-  body.setLocalEulerAngles(0, 0, steer * pc.math.clamp(Math.abs(speed) / 38, 0, 1) * 28);
+  // 登りで車体が水平のままだと坂が真っ直ぐな平坦路に見えるため、
+  // 前後輪位置の高さ差からピッチを付ける（ホイールベース約1.44m）
+  const yAhead = world.heightAt(pos.x + fwd.x * 0.72, pos.z + fwd.z * 0.72, pos.y);
+  const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
+  const wantPitch = Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG;
+  pitchDeg += (pc.math.clamp(wantPitch, -18, 18) - pitchDeg) * (1 - Math.pow(0.001, dt));
+  body.setLocalEulerAngles(pitchDeg, 0, steer * pc.math.clamp(Math.abs(speed) / 38, 0, 1) * 28);
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
@@ -374,7 +381,9 @@ app.on('update', (dt) => {
   camPos.lerp(camPos, want, 1 - Math.pow(0.001, dt));
   camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.2);
   camera.setPosition(camPos);
-  camera.lookAt(pos.clone().add(fwd.clone().scale(6)).add(new pc.Vec3(0, 1, 0)));
+  // 注視点も勾配に沿わせる（登りで路面の先が下に逃げて平らに見えるのを防ぐ）
+  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * 6 + 1;
+  camera.lookAt(pos.x + fwd.x * 6, lookY, pos.z + fwd.z * 6);
 
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
