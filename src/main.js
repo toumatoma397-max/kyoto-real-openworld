@@ -12,7 +12,8 @@ import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=phys1';
 import { createExhaust } from './exhaust.js?v=phys1';
-import { createSpeedFx, createEngineAudio } from './speedfx.js?v=speed1';
+import { createSpeedFx, createEngineAudio } from './speedfx.js?v=blur1';
+import { createMotionBlur } from './motionblur.js?v=blur1';
 
 
 const canvas = document.getElementById('app');
@@ -322,7 +323,8 @@ let gasNow = false;
 createExhaust(pc, app, body, camera, () => ({ v: speed, gas: gasNow })); // 前作の排気粒子
 const speedFx = createSpeedFx(); // 疾走感: FOV/カメラ追従/ロール/微振動
 const engineAudio = createEngineAudio(); // エンジン+風切り音（初回タップで開始）
-// 高速時の周辺ビネット（モーションブラーの軽量代替。操作は邪魔しない）
+const motionBlur = createMotionBlur(pc, app, camera.camera); // 高速時の周辺モーションブラー
+// 高速時の周辺ビネット（ブラーと併用。操作は邪魔しない）
 const vignetteEl = document.createElement('div');
 vignetteEl.style.cssText = 'position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;'
   + 'background:radial-gradient(ellipse at center,transparent 52%,rgba(10,18,28,.55) 100%)';
@@ -336,6 +338,15 @@ soundEl.addEventListener('pointerdown', (e) => {
   soundEl.textContent = engineAudio.toggleMute() ? '音：切' : '音：入';
 });
 document.body.appendChild(soundEl);
+const blurEl = document.createElement('button');
+blurEl.textContent = 'ブラー：入';
+blurEl.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 148px);right:12px;'
+  + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
+blurEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  blurEl.textContent = motionBlur.toggle() ? 'ブラー：入' : 'ブラー：切';
+});
+document.body.appendChild(blurEl);
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
@@ -406,6 +417,7 @@ app.on('update', (dt) => {
   const sf = speedFx.update(dt, { speed, accel: phys.state.accel, leanDeg: pr.leanDeg, heading });
   camera.camera.fov = sf.fov;
   vignetteEl.style.opacity = sf.vignette.toFixed(3);
+  motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
   engineAudio.update(speed, gas);
   app.scene.fog.end = 600 - Math.min(Math.abs(speed) / 40, 1) * 140; // 高速ほど遠景が流れて消える
   body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 高速時の微振動

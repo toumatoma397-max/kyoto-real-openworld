@@ -1,4 +1,4 @@
-// 疾走感: 速度連動FOV / 低いチェイスカメラ / 追従遅れ / ロール / 微振動 / エンジン+風切り音。
+// 疾走感: 速度連動FOV / 低いチェイスカメラ / 追従遅れ / ロール / 微振動 / モーションブラー強さ / エンジン+風切り音。
 // 音はWebAudio合成のみ（音声ファイルなし・無料）。iPhone Safari対策で初回タップ/キーで開始。
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
@@ -17,6 +17,11 @@ const curve = (kmh, points) => {
 export const fovForKmh = (kmh) => curve(Math.abs(kmh), [[0, 65], [40, 67], [60, 70], [100, 78], [140, 85], [170, 86]]);
 export const camDistForKmh = (kmh) => curve(Math.abs(kmh), [[0, 6.4], [60, 7.6], [100, 8.8], [150, 10.2]]);
 export const camHeightForKmh = (kmh) => curve(Math.abs(kmh), [[0, 2.15], [60, 2.35], [100, 2.6], [150, 2.9]]);
+// モーションブラーの強さ 0..1。55km/h以下は0、100km/hで約0.53、140km/hで約0.87（高速だけ弱く）
+export const blurForKmh = (kmh) => {
+  const v = Math.abs(kmh);
+  return v <= 55 ? 0 : clamp((v - 55) / 100, 0, 1) ** 0.8;
+};
 // 疑似ギアで回転数(0..1)。アクセルで少し跳ね、オフで落ちる
 export function rpmNorm(kmh, gas) {
   const v = Math.abs(kmh);
@@ -28,7 +33,7 @@ export function rpmNorm(kmh, gas) {
 }
 
 export function createSpeedFx() {
-  const s = { fov: 65, dist: 6.4, height: 2.15, camHeading: null, kick: 0, t: 0, vignette: 0 };
+  const s = { fov: 65, dist: 6.4, height: 2.15, camHeading: null, kick: 0, t: 0, vignette: 0, blur: 0 };
   return {
     state: s,
     // input {speed m/s, accel m/s2, leanDeg, heading deg}
@@ -50,13 +55,15 @@ export function createSpeedFx() {
       const vib = clamp((kmh - 70) / 90, 0, 1);
       const shakeY = vib * 0.028 * Math.sin(s.t * 47) * Math.sin(s.t * 13.7);
       const shakeX = vib * 0.018 * Math.sin(s.t * 39 + 1.3);
-      // 周辺の速度感（モーションブラーの軽量代替: ビネットを高速で弱く強める）
-      s.vignette = damp(s.vignette, clamp((kmh - 75) / 85, 0, 1) * 0.42, 2.2, dt);
+      // 周辺ビネット（ブラーと併用するので少し弱める）
+      s.vignette = damp(s.vignette, clamp((kmh - 75) / 85, 0, 1) * 0.28, 2.2, dt);
+      // モーションブラー強さ（急に切り替わらないよう滑らかに）
+      s.blur = damp(s.blur, blurForKmh(kmh), 2.4, dt);
       return {
         fov: s.fov, dist: s.dist, height: s.height, camHeading: s.camHeading,
         lookAhead: 5 + clamp(kmh / 22, 0, 6), // 高速ほど遠くを見る
         rollDeg: clamp(leanDeg * 0.35, -15, 15), // 車体の傾きにカメラも自然に追従
-        shakeX, shakeY, vignette: s.vignette, kmh,
+        shakeX, shakeY, vignette: s.vignette, blur: s.blur, kmh,
       };
     },
   };
