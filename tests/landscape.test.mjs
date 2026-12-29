@@ -30,6 +30,9 @@ assert.ok(water[2] > water[0], 'water blue');
 const rock = terrainColor(1, 100, 100, 50, 1.6);
 assert.ok(Math.abs(rock[0] - rock[1]) < Math.abs(forest[0] - forest[1]), 'steep -> rock');
 for (const c of [forest, water, rock]) for (const v of c) assert.ok(v >= 0 && v <= 1);
+// 頂点色はリニア値。住宅地の地面が白一面にならない明るさに収まること
+const urban = terrainColor(7, 100, 100, 0, 0);
+assert.ok(Math.max(...urban) < 0.32, `urban ground too bright ${urban}`);
 
 // 遠景地形: 亀岡駅中心でリングが組め、山の高さが出る
 const horizon = decodeHorizon(readJson('data/horizon.json'));

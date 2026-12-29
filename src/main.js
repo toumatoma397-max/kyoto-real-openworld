@@ -2,13 +2,13 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=landscape1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=shadowwhite1';
 import { buildRoadside, createRoadsideLoader } from './roadside.js?v=landscape1';
-import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=landscape1';
+import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=north2';
 import { buildBuildings } from './buildings.js?v=landscape1';
-import { createBike } from './bike.js?v=rider1';
+import { createBike } from './bike.js?v=shadowwhite1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=whitefix1';
 import { createMinimap } from './minimap.js?v=minimap2';
@@ -43,10 +43,10 @@ app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
 // 白飛び対策: 既定の線形トーンマップは明部が白へ張り付くため、
 // 露出を少し落として中立トーンマップでハイライトを丸める
 app.scene.exposure = 0.82;
-app.scene.ambientLight = new pc.Color(0.36, 0.41, 0.5);
+app.scene.ambientLight = new pc.Color(0.28, 0.33, 0.42);
 app.scene.fog.type = pc.FOG_LINEAR;
-app.scene.fog.color = new pc.Color(0.5, 0.64, 0.78);
-app.scene.fog.start = 220; // 空気遠近法: 遠景の山並みを霞ませる
+app.scene.fog.color = new pc.Color(0.30, 0.43, 0.60); // 明るすぎると遠景の山が雪山みたいに白くなる
+app.scene.fog.start = 500; // 空気遠近法: 遠景の山並みを霞ませる
 app.scene.fog.end = 6500;
 
 const camera = new pc.Entity('camera');
@@ -111,11 +111,11 @@ function groundTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#e8e8e2'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#c9c9c0'; // 白に近いと頂点色まで洗われる g.fillRect(0, 0, 256, 256);
   let seed = 23;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 14000; i++) {
-    const v = 185 + Math.floor(rnd() * 65);
+    const v = 140 + Math.floor(rnd() * 70);
     g.fillStyle = `rgb(${v},${v},${v - 6})`;
     g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
   }
@@ -123,11 +123,11 @@ function groundTexture() {
   t.setSource(c);
   return t;
 }
-const terrainMat = mat(1, 1, 1);
+const terrainMat = mat(1, 1, 1, { gloss: 0.03 }); // 地面は艶なし（環境反射で白くならない）
 terrainMat.diffuseMap = groundTexture();
 terrainMat.vertexColors = true;
 terrainMat.update();
-const horizonMat = mat(1, 1, 1);
+const horizonMat = mat(1, 1, 1, { gloss: 0.03 });
 horizonMat.vertexColors = true;
 horizonMat.update();
 const MATS = {
@@ -377,6 +377,7 @@ function applyQuality(next) {
   const rich = mode !== 'lite';
   gd.maxPixelRatio = DPR[mode];
   sun.light.castShadows = rich;
+  bikeModel.setContactShadowVisible(!rich); // 実影がある画質では丸い接地影を消して二重影を防ぐ
   sun.light.shadowResolution = mode === 'high' ? 2048 : 1024;
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');

@@ -48,8 +48,9 @@ export function terrainColor(code, x, z, y, slope) {
   }
   const mottle = 0.92 + hash2(x, z) * 0.16;             // 5m格子のムラ
   const patch = 0.95 + hash2(Math.floor(x / 30), Math.floor(z / 30)) * 0.1;
-  return [clamp(c[0] * mottle * patch, 0, 1), clamp(c[1] * mottle * patch, 0, 1),
-    clamp(c[2] * mottle * patch, 0, 1)];
+  // パレットは見た目(sRGB)で決めた値。頂点色はリニアとして扱われるため
+  // そのまま渡すと地面全体が白っぽく洗われる（2026-12-29実機で白一面）。
+  return c.map((v) => Math.pow(clamp(v * mottle * patch, 0, 1), 2.2));
 }
 
 // ---- 土地利用ラスタの遅延読み込み（roadside.jsと同じ方式） ----
@@ -168,7 +169,7 @@ export function buildHorizon(data, centerX, centerZ, { holeHalf = 700, radius = 
     idx = positions.length / 3;
     positions.push(x, y - 1.5, z); // 窓地形との重なり部で下に潜らせる
     normals.push(-dx / len, 1 / len, -dz / len);
-    colors.push(c[0], c[1], c[2], 1);
+    colors.push(Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2), 1); // sRGB→リニア（白飛び防止）
     uvs.push(x / 40, z / 40);
     indexOf.set(key, idx);
     return idx;

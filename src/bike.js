@@ -340,7 +340,8 @@ export function createBike(pc, app, leanParent, root) {
     (i === 0 ? steerLower : leanParent).addChild(pivot);
     return { pivot, spinE: attach(g, pivot) };
   });
-  // 接地影: 軽量モード（影なし）でも浮いて見えないよう、路面に薄い楕円を落とす
+  // 接地影: 軽量モード（実影なし）専用。標準・高画質では実影と二重になるため消す
+  let contactShadow = null;
   if (root) {
     const pos = [0, 0, 0], idx = [];
     for (let i = 0; i <= 24; i++) {
@@ -362,11 +363,13 @@ export function createBike(pc, app, leanParent, root) {
     shadow.addComponent('render', { meshInstances: [inst], castShadows: false, receiveShadows: false });
     shadow.setLocalPosition(0, 0.025, 0);
     root.addChild(shadow);
+    contactShadow = shadow;
   }
   const axis = new pc.Vec3(...STEER_AXIS);
   const q = new pc.Quat();
   return {
     sprung,
+    setContactShadowVisible(v) { if (contactShadow) contactShadow.enabled = !!v; },
     spin(dist, rearSlip = 0) {
       wheels[0].spinE.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
       wheels[1].spinE.rotateLocal(-dist * (1 + rearSlip) / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
