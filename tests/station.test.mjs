@@ -7,7 +7,7 @@ const w = buildWorld(tiles);
 // 南口前の地上の歩道・車道を走り抜けられる（階段wayは除く）
 const near = new Map();
 for (const t of tiles) for (const f of t.features)
-  if (f.kind === 'highway' && f.pts && f.tags.highway !== 'steps' && !f.tags.layer && f.pts.some(([x, z]) => Math.abs(x) < 50 && z > -52 && z < 20)) near.set(f.id, f.pts);
+  if (f.kind === 'highway' && f.pts && f.tags.highway !== 'steps' && !f.tags.layer && f.pts.some(([x, z]) => Math.abs(x) < 50 && z > -80 && z < 20)) near.set(f.id, f.pts);
 const hits = [];
 for (const [id, pts] of near) for (let k = 1; k < pts.length; k++) {
   const [ax, az] = pts[k - 1], [bx, bz] = pts[k], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25);

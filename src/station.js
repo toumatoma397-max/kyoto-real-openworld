@@ -13,7 +13,7 @@ export const STATION_COLORS = { // r, g, b, metalness, gloss
   brown: [0.52, 0.34, 0.21, 0, 0.3], glass: [0.22, 0.52, 0.52, 0.65, 0.92], white: [0.85, 0.86, 0.86, 0, 0.45],
   stone: [0.55, 0.56, 0.57, 0, 0.3], dark: [0.09, 0.1, 0.11, 0.3, 0.5], bronze: [0.36, 0.24, 0.12, 0.75, 0.6],
   rust: [0.4, 0.17, 0.1, 0.35, 0.3], brass: [0.82, 0.62, 0.22, 0.85, 0.7], green: [0.62, 0.82, 0.68, 0.2, 0.75],
-  beige: [0.82, 0.63, 0.53, 0, 0.3], brick: [0.48, 0.24, 0.17, 0, 0.15], pale: [0.76, 0.73, 0.68, 0, 0.2],
+  brick: [0.48, 0.24, 0.17, 0, 0.15], pale: [0.76, 0.73, 0.68, 0, 0.2], leaf: [0.2, 0.34, 0.16, 0, 0.1],
 };
 // 鐘の周り（鎖の内側）。見た目の鎖と衝突で同じ頂点を使う
 const RING = Array.from({ length: 12 }, (_, i) => {
@@ -21,8 +21,8 @@ const RING = Array.from({ length: 12 }, (_, i) => {
   return [BELL[0] + D[0] * u - D[1] * v, BELL[1] + D[1] * u + D[0] * v];
 });
 const POSTS = [-5.6, -2.8, 2.8, 5.6].map((u) => rect(u - 0.08, u + 0.08, 1.62, 1.78));
-// 屋根: 山並み・川を連想する一続きの曲線（2階床からの高さ。寸法は推定）
-const ROOF = [[-14, 3.0], [-11, 2.5], [-6, 3.3], [-1, 4.6], [4, 6.0], [9, 4.9], [14, 4.4], [19, 5.3], [23, 6.1], [25, 6.8]];
+// 屋根: 川に浮かぶ船を連想する一続きの曲線（2階床からの高さ。寸法は推定）
+const ROOF = [[-14, 3.8], [-9, 3.1], [-3, 3.0], [3, 3.5], [9, 4.2], [15, 5.1], [20, 6.0], [25, 7.2]]; // 船の舷側のような一続きの反り（推定）
 const roofH = (u) => { // Catmull-Romで滑らかに補間
   let i = 0;
   while (i < ROOF.length - 2 && u > ROOF[i + 1][0]) i++;
@@ -31,6 +31,13 @@ const roofH = (u) => { // Catmull-Romで滑らかに補間
   return 0.5 * (2 * p1[1] + (p2[1] - p0[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t * t + (3 * p1[1] - p0[1] - 3 * p2[1] + p3[1]) * t ** 3);
 };
 const NORTH = -35; // 北側の壁の位置（推定）
+const crown = (v) => 0.9 * Math.sin(Math.PI * Math.min(1, Math.max(0, (v - NORTH) / -NORTH))); // 奥行き方向の丸み
+// 橋上部分の支柱（位置は推定。道路を避けた点だけ）
+const COLUMNS = [-11, -3, 6, 14].flatMap((u) => [-12, -32].map((v) => [u, v]));
+const ngon = ([x, z], r, n = 8) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / n), z + r * Math.sin(i * 2 * Math.PI / n)]);
+const ISLAND = ngon([28, -16], 2.4, 16); // OSMの一方通行ループ(way/881270910)内の中央島
+// 駅名の文字板（位置・大きさ・色・書体は実物未確認の仮置き）: 左下, 右下, 右上, 左上, 下端y, 上端y（地面からの高さ）
+export const SIGN = { a: P(-2, 1.97), b: P(2, 1.97), y0: 3.46, y1: 4.36, base: rect(-12, 23, -7, 0) };
 const bulge = (u) => (u > -4 && u < 6 ? 1.3 * Math.sin(Math.PI * (u + 4) / 10) : 0); // 曲面ガラスの張り出し
 const STAIRS = { // [下端u, 上端u, v0, v1]。OSMの階段2本の位置に合わせる
   west: [-34.2, -12, -3.2, -0.8], escalator: [-34.2, -12, -4.8, -3.4], east: [38.6, 23, -3.3, -0.9],
@@ -42,6 +49,7 @@ export function stationSolids() {
     ...Object.entries(STAIRS).map(([k, [a, b, v0, v1]]) => s(k, rect(Math.min(a, b), Math.max(a, b), v0, v1))),
     s('horse', xrect(...HORSE, 2.6, 1.4)), s('bell', RING),
     ...POSTS.map((r, i) => s(`post${i}`, r)),
+    ...COLUMNS.map((c, i) => s(`column${i}`, ngon(P(...c), 0.35))), s('island', ISLAND),
   ];
 }
 const area = (r) => r.reduce((a, [x, z], i) => { const [u, v] = r[(i + 1) % r.length]; return a + x * v - u * z; }, 0) / 2;
@@ -98,23 +106,23 @@ export function buildStation(world) {
   }
   // 2階ガラス帯＋方立（正面中央は曲面に張り出す）
   const strip = (u0, u1, a0, a1, b0, b1) => [P(u0, a0), P(u1, a1), P(u1, b1), P(u0, b0)];
-  for (let u = -12; u < 22.99; u += 1) {
+  for (let u = -13; u < 23.99; u += 1) {
     const f0 = bulge(u), f1 = bulge(u + 1), h0 = deck + roofH(u), h1 = deck + roofH(u + 1);
     loft(M.glass, strip(u, u + 1, -7, -7, f0, f1), deck, [h0, h1, h1, h0]);
     loft(M.white, rect(u - 0.04, u + 0.04, f0, f0 + 0.09), deck, h0);
     for (let y = 1.4; y < Math.min(roofH(u), roofH(u + 1)); y += 1.4) loft(M.white, strip(u, u + 1, f0, f1, f0 + 0.07, f1 + 0.07), deck + y, deck + y + 0.07);
     loft(M.white, strip(u, u + 1, f0, f1, f0 + 0.1, f1 + 0.1), deck - 0.2, deck + 0.15);
   }
-  loft(M.beige, rect(6, 15, 0.1, 0.18), deck + 0.15, [deck + 4.3, deck + 0.2, deck + 0.2, deck + 4.3]);
-  // 南北一体の屋根。端と軒先は薄くして反らせる
-  const rows = [[NORTH - 1.2, 0.35, 0.1], [NORTH, 0, 0.35], [-7, 0, 0.35], [-0.2, 0, 0.35], [null, 0.3, 0.1]];
+  // 船型の屋根: 幅・奥行きの両方向が曲面。正面の軒は丸く張り出し、両端は薄い
+  const frontV = (u) => Math.max(bulge(u) + 0.8, 0.8 + 1.8 * Math.sin(Math.PI * (u + 14) / 39));
+  const rows = [NORTH - 1.2, NORTH, -28, -21, -14, -7, -3, 0, null];
   for (let u = -14; u < 24.99; u += 0.75) {
-    const at = (w, [v, lift, th], front) => {
-      const thick = Math.min(th, 0.1 + 0.07 * Math.min(w + 14, 25 - w));
-      const y = deck + roofH(w) + lift;
-      return { p: P(w, v ?? bulge(w) + 1.1), y, t: y + Math.max(0.08, thick) };
-    };
     const u1 = Math.min(25, u + 0.75);
+    const at = (w, r) => {
+      const v = r ?? frontV(w), taper = Math.max(0, Math.min(1, (w + 14) / 5, (25 - w) / 5));
+      const y = deck + roofH(w) + crown(v);
+      return { p: P(w, v), y, t: y + (r === null || r < NORTH ? 0.12 + 0.55 * taper : 0.25) };
+    };
     for (let k = 1; k < rows.length; k++) {
       const q = [at(u, rows[k - 1]), at(u1, rows[k - 1]), at(u1, rows[k]), at(u, rows[k])];
       loft(M.stone, q.map((a) => a.p), q.map((a) => a.y), q.map((a) => a.t));
@@ -123,19 +131,38 @@ export function buildStation(world) {
   // 北側: 自由通路の床（OSM輪郭）、北面のガラス、側壁
   loft(M.stone, UPPER, deck - 0.6, deck);
   for (let u = -13; u < 23.99; u += 1) {
+    loft(M.white, rect(u, u + 1, NORTH - 0.08, NORTH), deck + 1.4, deck + 1.47);
     const h = [deck + roofH(u), deck + roofH(u + 1)];
     loft(M.glass, rect(u, u + 1, NORTH, NORTH + 0.2), deck, [h[0], h[1], h[1], h[0]]);
     if ((u + 13) % 2 === 0) loft(M.white, rect(u - 0.04, u + 0.04, NORTH - 0.08, NORTH), deck, h[0]);
   }
-  for (const u of [-13, 23.8]) for (let v = NORTH; v < -7.01; v += 7) loft(M.beige, rect(u, u + 0.2, v, v + 7), deck, deck + roofH(u));
+  // 側面: ガラス帯と方立（屋根の丸みに合わせる）
+  for (const u of [-13, 23.8]) for (let v = NORTH; v < -0.01; v += 2.5) {
+    const v1 = Math.min(0, v + 2.5), h = (w) => deck + roofH(u) + crown(w), top = [h(v), h(v), h(v1), h(v1)];
+    loft(M.glass, rect(u, u + 0.2, v, v1), deck, top);
+    loft(M.white, rect(u - 0.04, u + 0.24, v - 0.05, v + 0.05), deck, h(v));
+    loft(M.white, rect(u - 0.04, u + 0.24, v, v1), deck + 1.4, deck + 1.47);
+    loft(M.white, rect(u - 0.06, u + 0.26, v, v1), deck - 0.2, deck + 0.15);
+  }
+  // 1階の側面と背面の小窓
+  for (let v = -5.8; v < -1; v += 2.4) for (const u of [-12.05, 23]) loft(M.dark, rect(u, u + 0.05, v, v + 1.2), g + 1.5, g + 2.35);
+  for (let u = -11; u < 21.5; u += 2.6) loft(M.dark, rect(u, u + 1.2, -7.05, -7), g + 1.5, g + 2.35);
+  // 橋上部分の支柱と梁
+  for (const c of COLUMNS) { const r = ngon(P(...c), 0.35); loft(M.pale, r, low(r) - 0.3, deck - 0.6); }
+  for (const v of [-12, -32]) loft(M.pale, rect(-11.5, 14.5, v - 0.3, v + 0.3), deck - 1, deck - 0.6);
+  // ロータリー中央島（車両は置かない）
+  const iy = Math.max(...ISLAND.map(([x, z]) => world.tri(x, z)));
+  loft(M.pale, ISLAND, low(ISLAND) - 0.3, iy + 0.25);
+  loft(M.leaf, ngon([28, -16], 2.0, 16), iy + 0.25, iy + 0.4);
   // 展望デッキの手すり（床の輪郭のうち北壁より北側）
   const north = (p) => -D[1] * (p[0] - O[0]) + D[0] * (p[1] - O[1]) < NORTH;
   UPPER.forEach((a, i) => {
     const b = UPPER[(i + 1) % UPPER.length];
     if (!north(a) || !north(b)) return;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 2);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(len / 1.5);
     const ox = -(b[1] - a[1]) / len * 0.04, oz = (b[0] - a[0]) / len * 0.04;
     loft(M.white, [[a[0] - ox, a[1] - oz], [b[0] - ox, b[1] - oz], [b[0] + ox, b[1] + oz], [a[0] + ox, a[1] + oz]], deck + 1, deck + 1.1);
+    loft(M.white, [[a[0] - ox, a[1] - oz], [b[0] - ox, b[1] - oz], [b[0] + ox, b[1] + oz], [a[0] + ox, a[1] + oz]], deck + 0.5, deck + 0.55);
     for (let k = 0; k <= n; k++) loft(M.white, xrect(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, 0.08, 0.08), deck, deck + 1);
   });
   // 駅前広場の赤茶色舗装（地形に沿わせる。道路面より下）

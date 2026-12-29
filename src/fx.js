@@ -30,16 +30,30 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
   [...walls, roof].forEach((m) => m.update());
 
   // 空のグラデーションから環境光と反射を作る（HDRIの軽量代替。画像ファイルなし）
-  try {
-    const sky = tex(canvas(256, 128, (g) => {
-      const gr = g.createLinearGradient(0, 0, 0, 128);
+  // 高画質は解像度を上げ、太陽を描き足す（実景の映り込みではない）
+  const envs = new Map();
+  const makeEnv = (w, h, withSun) => {
+    const sky = tex(canvas(w, h, (g) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
       gr.addColorStop(0, '#5f8fd0'); gr.addColorStop(0.49, '#dbe6ee'); gr.addColorStop(0.51, '#8b8a7a'); gr.addColorStop(1, '#55564a');
-      g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      if (!withSun) return;
+      const x = w * 0.3, y = h * 0.22, sg = g.createRadialGradient(x, y, 0, x, y, h * 0.09);
+      sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.3, '#fff6dc'); sg.addColorStop(1, 'rgba(255,240,200,0)');
+      g.fillStyle = sg; g.fillRect(0, 0, w, h);
     }), true, { projection: pc.TEXTUREPROJECTION_EQUIRECT });
-    const src = pc.EnvLighting.generateLightingSource(sky);
-    app.scene.envAtlas = pc.EnvLighting.generateAtlas(src);
-    src.destroy();
-  } catch (err) { window.__showError?.(`環境光の生成失敗: ${err.message}`); }
+    const src = pc.EnvLighting.generateLightingSource(sky, { size: withSun ? 256 : 128 });
+    const atlas = pc.EnvLighting.generateAtlas(src);
+    src.destroy(); sky.destroy();
+    return atlas;
+  };
+  const setEnv = (hq) => {
+    try {
+      if (!envs.has(hq)) envs.set(hq, hq ? makeEnv(1024, 512, true) : makeEnv(256, 128, false));
+      app.scene.envAtlas = envs.get(hq);
+    } catch (err) { window.__showError?.(`環境光の生成失敗: ${err.message}`); }
+  };
+  setEnv(false);
 
   sun.light.shadowType = pc.SHADOW_PCF5_32F;
   sun.light.shadowDistance = 60; sun.light.shadowBias = 0.25; sun.light.normalOffsetBias = 0.08;
@@ -53,7 +67,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
   });
   let high = false;
   return {
-    walls, roof,
+    walls, roof, setEnv,
     setQuality(v, roadMat) {
       high = v;
       roadMat.normalMap = v ? normal : null; roadMat.bumpiness = 0.5; roadMat.update();

@@ -2,11 +2,12 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage5e';
-import { buildStation, STATION_COLORS } from './station.js?v=stage5e';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage6';
+import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=stage5';
 import { createBike } from './bike.js?v=stage5b';
-import { createFx } from './fx.js?v=stage4';
+import { createPerf } from './perf.js?v=stage6q';
+import { createFx } from './fx.js?v=stage6q';
 
 
 const canvas = document.getElementById('app');
@@ -96,6 +97,24 @@ function addMesh(data, material, name, castShadows = false) {
   e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)], castShadows });
   app.root.addChild(e);
 }
+// 駅名の文字表示（ロゴなし）。書体・色・大きさは実物未確認の仮置き
+function addStationName() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 115;
+  const g2 = c.getContext('2d');
+  g2.fillStyle = '#f4f4f0'; g2.fillRect(0, 0, 512, 115);
+  g2.fillStyle = '#1c1c1c'; g2.font = 'bold 84px "Hiragino Sans", sans-serif';
+  g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('亀岡駅', 256, 60);
+  const t = new pc.Texture(app.graphicsDevice, { width: 512, height: 115, format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
+  t.flipY = true; // uv(0,1)を画像の左上にする
+  t.setSource(c);
+  const m = Object.assign(new pc.StandardMaterial(), { useLighting: false, diffuse: new pc.Color(0, 0, 0), emissive: new pc.Color(1, 1, 1), emissiveMap: t });
+  m.update();
+  const g = Math.max(...SIGN.base.map(([x, z]) => world.tri(x, z)));
+  const [ax, az] = SIGN.a, [bx, bz] = SIGN.b, y0 = g + SIGN.y0, y1 = g + SIGN.y1;
+  addMesh({ positions: [ax, y0, az, bx, y0, bz, ax, y1, az, bx, y1, bz], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 0, 0, 1, 1, 1], indices: [0, 1, 2, 1, 3, 2] }, m, 'station_name');
+}
+
 async function loadWorld() {
   try {
     const f = (n) => (n < 0 ? 'm' + -n : 'p' + n);
@@ -119,6 +138,7 @@ async function loadWorld() {
     };
     const sm = Object.fromEntries(Object.entries(STATION_COLORS).map(([k, c]) => [k, std(...c)]));
     for (const [kind, data] of Object.entries(buildStation(world))) addMesh(data, sm[kind], `station_${kind}`, kind !== 'brick');
+    addStationName();
     pos.y = world.heightAt(pos.x, pos.z);
   } catch (err) {
     window.__showError?.(`区画データ読込失敗: ${err.message}`);
@@ -148,16 +168,66 @@ for (const [id, key] of [['gas', 'gas'], ['brake', 'brake'], ['left', 'left'], [
   el.addEventListener('pointercancel', off);
 }
 
-// ---- 画質切替（軽量 / 標準） ----
-let standard = false;
-document.getElementById('quality').addEventListener('click', (e) => {
-  standard = !standard;
-  app.graphicsDevice.maxPixelRatio = standard ? 1.25 : 1.0;
-  sun.light.castShadows = standard;
-  e.target.textContent = standard ? '画質：標準' : '画質：軽量';
-  fx.setQuality(standard, roadMat);
+// ---- 画質切替（軽量 / 標準 / 高画質）とFPS計測 ----
+const MODES = ['lite', 'standard', 'high'];
+const LABEL = { lite: '軽量', standard: '標準', high: '高画質' };
+const DPR = { lite: 1.0, standard: 1.25, high: 1.5 };
+const gd = app.graphicsDevice;
+// 高画質はWebGL2とHDR描画先が必要。使えない端末では選べない
+let highOk = !!(gd.isWebGL2 && gd.textureHalfFloatRenderable && gd.maxTextureSize >= 2048 && pc.CameraFrame);
+let mode = 'lite', frame = null;
+const perf = createPerf(MODES);
+const qualityEl = document.getElementById('quality');
+const perfEl = document.getElementById('perf');
+
+function applyQuality(next) {
+  mode = next;
+  const rich = mode !== 'lite';
+  gd.maxPixelRatio = DPR[mode];
+  sun.light.castShadows = rich;
+  sun.light.shadowResolution = mode === 'high' ? 2048 : 1024;
+  fx.setQuality(rich, roadMat);
+  fx.setEnv(mode === 'high');
+  frame?.destroy();
+  frame = null;
+  if (mode === 'high') {
+    try {
+      frame = new pc.CameraFrame(app, camera.camera);
+      frame.rendering.samples = 4;
+      frame.bloom.intensity = 0.02;
+      frame.update();
+    } catch (err) {
+      highOk = false;
+      window.__showError?.(`高画質を無効にしました: ${err.message}`);
+      applyQuality('standard');
+      return;
+    }
+  }
+  qualityEl.textContent = `画質：${LABEL[mode]}`;
   app.resizeCanvas();
+  perf.pause();
+}
+qualityEl.addEventListener('click', () => {
+  const list = highOk ? MODES : MODES.slice(0, 2);
+  applyQuality(list[(list.indexOf(mode) + 1) % list.length]);
 });
+canvas.addEventListener('webglcontextrestored', () => applyQuality('lite'));
+document.addEventListener('visibilitychange', () => perf.pause());
+
+function showPerf() {
+  const rows = MODES.map((m) => {
+    const r = perf.summary(m);
+    if (m === 'high' && !highOk) return `${LABEL[m]}: この端末では非対応`;
+    if (!r) return `${LABEL[m]}: 未計測`;
+    return `${LABEL[m]}: 平均${r.fps.toFixed(1)}FPS / 20ms超 ${r.slow.toFixed(1)}% / p95 ${r.p95}ms / ${Math.round(r.seconds)}秒 ${r.verdict}`;
+  });
+  perfEl.querySelector('pre').textContent = rows.join('\n');
+}
+document.getElementById('perfbtn').addEventListener('click', () => {
+  perfEl.style.display = perfEl.style.display === 'block' ? 'none' : 'block';
+  showPerf();
+});
+document.getElementById('perfreset').addEventListener('click', () => { perf.reset(); showPerf(); });
 
 // ---- 走行 ----
 let heading = 0;        // 度。0=北(-Z)
@@ -174,6 +244,7 @@ app.on('update', (dt) => {
   const rawDt = dt;
   dt = Math.min(dt, 0.05);
   if (!world) return;
+  perf.add(mode, rawDt);
   const k = app.keyboard;
   const gas = input.gas || k.isPressed(pc.KEY_W) || k.isPressed(pc.KEY_UP);
   const brake = input.brake || k.isPressed(pc.KEY_S) || k.isPressed(pc.KEY_DOWN);
@@ -223,6 +294,7 @@ app.on('update', (dt) => {
 
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
+    if (perfEl.style.display === 'block') showPerf();
     if (fpsAcc < 2) { speedEl.textContent = Math.round(Math.abs(speed) * 3.6); hudTimer = 0; return; }
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
     const hitLabel = lastHitKind ? ` / 衝突:${HIT_LABEL[lastHitKind] || lastHitKind}` : '';
