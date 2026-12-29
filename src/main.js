@@ -9,6 +9,7 @@ import { buildBuildings } from './buildings.js?v=stage5';
 import { createBike } from './bike.js?v=stage5b';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
+import { createMinimap } from './minimap.js?v=minimap1';
 
 
 const canvas = document.getElementById('app');
@@ -108,6 +109,7 @@ function disposeWindow() {
 function buildWindow(tiles, center) {
   disposeWindow();
   world = buildWorld(tiles, center);
+  minimap?.markDirty();
   for (const [key, c] of world.chunks)
     for (const kind of Object.keys(MATS)) {
       const e = addMesh(c[kind], MATS[kind], `${kind}_${key}`);
@@ -140,6 +142,14 @@ function addStationName() {
 }
 
 const city = createCityLoader();
+// ミニマップ（半径25〜900m、＋/−・ピンチでズーム）
+const minimap = createMinimap({
+  canvas: document.getElementById('minimap'),
+  label: document.getElementById('mapRange'),
+  zoomIn: document.getElementById('mapZoomIn'),
+  zoomOut: document.getElementById('mapZoomOut'),
+  fetchTile: (cx, cz) => (city.ready() ? city.getTile(cx, cz) : Promise.resolve(null)),
+});
 let centerTile = { cx: 0, cz: 0 };
 let loadingTile = null;
 let coreTiles = null;
@@ -341,6 +351,7 @@ app.on('update', (dt) => {
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
+  minimap.update(rawDt, pos, heading, world);
 
   const want = pos.clone().sub(fwd.clone().scale(7.5)).add(new pc.Vec3(0, 3.1, 0));
   camPos.lerp(camPos, want, 1 - Math.pow(0.001, dt));
