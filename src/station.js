@@ -65,9 +65,11 @@ const ISLAND = ngon([28, -16], 2.4, 16);
 // 北口地上階の両翼(中央の通り抜け u14〜21 は空ける)。前面は横縞壁+ガラス帯
 const NORTH_WINGS = [rect(-6, 13, -44, -36), rect(22, 28, -43, -36)];
 const NORTH_POSTS = [-5, 0, 5, 10, 12.5, 23, 26.5].map((u) => rect(u - 0.14, u + 0.14, -51.75, -51.45));
+const CLOCK = rect(-8.15, -7.85, 13.85, 14.15); // 南口広場の時計塔(写真)
+const GARDEN = rect(2, 12, -58, -53); // 北口の竹の植栽帯(写真)
 // 駅名（文字のみ）。南面と北面の西寄り。a→bが読む向き
 export const SIGNS = [
-  { a: P(-11.5, 0.3), b: P(-5.5, 0.3), y0: 3.05, y1: 4.1 },
+  { a: P(-4, 0.3), b: P(2, 0.3), y0: 3.05, y1: 4.1 },
   { a: P(-5.5, NORTH - 0.3), b: P(-11.5, NORTH - 0.3), y0: 2.3, y1: 3.3 }, // 北面の帯は南より低い
 ].map((s) => ({ ...s, base: rect(-12, 23, -7, 0) }));
 export function stationSolids() {
@@ -78,6 +80,7 @@ export function stationSolids() {
     ...[...PIERS, ...POSTS, ...COLUMNS, ...WOOD].map((r, i) => s(`post${i}`, r)),
     ...NORTH_WINGS.map((r, i) => s(`northWing${i}`, r)),
     ...NORTH_POSTS.map((r, i) => s(`northPost${i}`, r)),
+    s('clock', CLOCK), s('garden', GARDEN),
     s('horse', xrect(...HORSE, 2.6, 1.4)), s('bell', RING), s('island', ISLAND),
   ];
 }
@@ -171,34 +174,35 @@ export function buildStation(world) {
   // 東端の反り上がった軒先
   slab('white', rect(U1, U1 + 2.2, 0.1, 0.6), [deck + 7.25, deck + 8.1, deck + 8.1, deck + 7.25], [deck + 7.55, deck + 8.25, deck + 8.25, deck + 7.55]);
   for (const r of COLUMNS) slab('pale', r, low(r) - 0.3, deck - 0.6);
-  // 屋根付き階段: 段、手すり壁、支柱、流れる曲面屋根
+  // 階段棟: 囲まれた斜め屋根の棟(段は外に出さない)
   for (const [name, [a, b, w, h0, h1]] of Object.entries(STAIRS)) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const Q = (t, s) => P(a[0] + d[0] * len * t - d[1] * s, a[1] + d[1] * len * t + d[0] * s);
     const seg = (t0, t1, s0, s1) => [Q(t0, s0), Q(t1, s0), Q(t1, s1), Q(t0, s1)];
     const base = low(stairRect([a, b, w])) - 0.3, floor = (t) => g + (deck - g) * (h0 + (h1 - h0) * t);
     const n = Math.max(8, Math.round((h1 - h0) * 28)), hw = w / 2;
+    // 階段は外に出ていない: 斜め屋根の下に収まった囲まれた棟(側壁は屋根まで、上がガラス帯)
+    const roofY = (t) => floor(t) + 2.7 + 0.5 * Math.sin(Math.PI * t);
     for (let i = 0; i < n; i++) {
-      const t0 = i / n, t1 = (i + 1) / n, y = floor(t1);
-      slab('pale', seg(t0, t1, -hw + 0.14, hw - 0.14), base, y);
-      if (name === 'southWest') slab('dark', seg(t0, t1, hw - 1.3, hw - 0.1), y, y + 0.03); // エスカレーター側
-      if (name === 'northWest') { // 北口の階段は北側が斜めガラス張り
-        const lo = [floor(t0) + 0.95, floor(t1) + 0.95, floor(t1) + 0.95, floor(t0) + 0.95];
-        slab('glass', seg(t0, t1, -hw - 0.09, -hw - 0.01), lo, lo.map((n) => n + 1.65));
-      }
-      const r0 = floor(t0) + 0.95, r1 = floor(t1) + 0.95;
-      for (const s of [-hw, hw - 0.14]) {
-        slab('stone', seg(t0, t1, s, s + 0.14), base, [r0, r1, r1, r0]);
-        slab('white', seg(t0, t1, s, s + 0.14), [r0, r1, r1, r0], [r0 + 0.08, r1 + 0.08, r1 + 0.08, r0 + 0.08]);
+      const t0 = i / n, t1 = (i + 1) / n;
+      const top = [roofY(t0), roofY(t1), roofY(t1), roofY(t0)];
+      const lo = [floor(t0) + 0.95, floor(t1) + 0.95, floor(t1) + 0.95, floor(t0) + 0.95];
+      for (const [s0, s1] of [[-hw, -hw + 0.14], [hw - 0.14, hw]]) {
+        slab('stone', seg(t0, t1, s0, s1), base, top);
+        const g0 = s0 < 0 ? -hw - 0.09 : hw + 0.01, g1 = s0 < 0 ? -hw - 0.01 : hw + 0.09;
+        slab('glass', seg(t0, t1, g0, g1), lo, top.map((v) => v - 0.15));
+        slab('white', seg(t0, t1, g0, g1), lo.map((v) => v - 0.08), lo);
       }
     }
+    // 下端の出入口(ガラス扉)
+    slab('glass', seg(0, 0.015, -hw + 0.2, hw - 0.2), base, floor(0) + 2.45);
+    slab('white', seg(0, 0.03, -hw, hw), floor(0) + 2.45, floor(0) + 2.6);
     // 屋根は南北の階段で下が緩くなる流線形
     const roof = (t) => floor(t) + 2.7 + 0.5 * Math.sin(Math.PI * t);
     for (let i = 0; i < 16; i++) {
       const t0 = i / 16, t1 = (i + 1) / 16, y = [roof(t0), roof(t1), roof(t1), roof(t0)];
       slab('stone', seg(t0, t1, -hw - 0.3, hw + 0.3), y, y.map((v) => v + 0.18));
       for (const s of [-hw - 0.3, hw + 0.18]) slab('white', seg(t0, t1, s, s + 0.12), y.map((v) => v - 0.04), y.map((v) => v + 0.26));
-      if (i % 3 === 0) for (const s of [-hw, hw - 0.1]) slab('white', seg(t0, t0 + 0.1 / len, s, s + 0.1), floor(t0) + 0.9, roof(t0));
     }
   }
   // 北口地上階の両翼: 横縞の灰色壁+ガラス帯+低い屋根。中央(u14〜21)は通り抜けのまま
@@ -209,7 +213,7 @@ export function buildStation(world) {
     slab('glass', rect(u0 + 0.6, u1 - 0.6, vf - 0.08, vf), g + 1.35, g + 2.65);
     for (let y = 0.55; y < deck - g - 0.9; y += 0.55) // 横縞(ルーバー)
       slab('white', rect(u0, u1, vf - 0.1, vf), g + y, g + y + 0.09);
-    for (let u = u0 + 1; u < u1; u += 2) post('dark', u, vf - 0.05, 0.1, g, deck - 0.9);
+    for (let u = u0 + 0.8; u < u1; u += 1.2) post('dark', u, vf - 0.05, 0.1, g, deck - 0.9);
   }
   // 北口正面の膜屋根キャノピー(塔の両脇。東は階段を避けて短く)
   for (const r of NORTH_POSTS) slab('wood', r, low(r) - 0.2, g + 3.0);
@@ -267,6 +271,15 @@ export function buildStation(world) {
   const iy = Math.max(...ISLAND.map(([x, z]) => world.tri(x, z)));
   slab('pale', ISLAND, low(ISLAND) - 0.3, iy + 0.25);
   slab('leaf', ngon([28, -16], 2.0, 16), iy + 0.25, iy + 0.5);
+  // 南口の時計塔
+  slab('dark', CLOCK, low(CLOCK) - 0.2, g + 4.7);
+  slab('dark', rect(-8.6, -7.4, 13.88, 14.12), g + 4.65, g + 5.85);
+  slab('white', rect(-8.5, -7.5, 13.82, 14.18), g + 4.75, g + 5.75);
+  // 北口の竹の植栽帯
+  slab('stone', GARDEN, low(GARDEN) - 0.2, g + 0.22);
+  slab('leaf', rect(2.3, 11.7, -57.7, -53.3), g + 0.22, g + 0.34);
+  for (let u = 3; u <= 11; u += 0.8) for (const v of [-56.6, -54.6])
+    post('leaf', u + (v > -55 ? 0.35 : 0), v, 0.09, g + 0.3, g + 2.9 + ((u * 7) % 1));
   // 馬像（独自造形）
   const [hx, hz] = HORSE, hb = world.tri(hx, hz), top = hb + 1.1;
   const hr = (x, w, d = 0.5, z = 0) => xrect(hx + x, hz + z, w, d);
