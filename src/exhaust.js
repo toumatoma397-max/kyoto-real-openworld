@@ -6,7 +6,7 @@
 // getState: { v(m/s), gas, weather?, hour?, night? }。回転数はギア比から推定。外部素材なし。
 import { clamp } from './util.js?v=util1';
   const MAX = 40;                      // 粒子の上限
-  const TIP = [0.198, 0.46, 0.87]; // 現行バイクのマフラー出口(車体座標)
+  const TIP = [0.20, 0.52, 0.82]; // マフラー出口(車体座標。Meshy版・従来版の中間)
   const GEAR_KMH = [0, 38, 62, 88, 116, 140, 175];
   const mix = (a, b, t) => a + (b - a) * t;
 

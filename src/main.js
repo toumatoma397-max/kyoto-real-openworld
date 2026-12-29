@@ -8,7 +8,7 @@ import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landus
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1';
 import { buildBuildings } from './buildings.js?v=landscape1';
-import { createBike } from './bike.js?v=noperson1';
+import { createBike } from './bike.js?v=meshybike1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=precip3d1';

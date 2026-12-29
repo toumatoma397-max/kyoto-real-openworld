@@ -150,7 +150,7 @@ export function bikeGeometry() {
 }
 
 // leanParent: リーン・坂ピッチを受けるエンティティ / root: 位置・向きのみ（接地影用）
-export function createBike(pc, app, leanParent, root) {
+function createLegacyBike(pc, app, leanParent, root) {
   const std = (r, g, b, metalness, gloss, glow) => {
     const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
     if (glow) m.emissive = new pc.Color(...glow);
@@ -183,7 +183,7 @@ export function createBike(pc, app, leanParent, root) {
   // 沈む側（車体＋操舵上部）と沈まない側（操舵下部＋スイングアーム＋車輪）
   const sprung = new pc.Entity('sprung');
   leanParent.addChild(sprung);
-  attach(geo.body, sprung);
+  const bodyEnt = attach(geo.body, sprung);
   const steerUpper = new pc.Entity('steerUpper');
   steerUpper.setLocalPosition(...STEER_PIVOT);
   sprung.addChild(steerUpper);
@@ -192,7 +192,7 @@ export function createBike(pc, app, leanParent, root) {
   steerLower.setLocalPosition(...STEER_PIVOT);
   leanParent.addChild(steerLower);
   attach(geo.steerLower, steerLower, STEER_PIVOT);
-  attach(geo.swing, leanParent);
+  const swingEnt = attach(geo.swing, leanParent);
   // 前輪は操舵下部の子（操舵軸まわりに回る）、後輪はリーン直下。どちらもスピン用を内側に持つ
   const wheels = geo.wheels.map(({ z, g }, i) => {
     const pivot = new pc.Entity();
@@ -230,6 +230,9 @@ export function createBike(pc, app, leanParent, root) {
   const q = new pc.Quat();
   return {
     sprung,
+    setVisible(v) {
+      for (const e of [bodyEnt, steerUpper, steerLower, swingEnt, ...wheels.map((w) => w.pivot)]) e.enabled = !!v;
+    },
     setContactShadowVisible(v) { if (contactShadow) contactShadow.enabled = !!v; },
     spin(dist, rearSlip = 0) {
       wheels[0].spinE.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
@@ -247,6 +250,158 @@ export function createBike(pc, app, leanParent, root) {
       const base = 0.025;
       sprung.setLocalPosition(0, -((front + rear) / 2 - base), 0);
       sprung.setLocalEulerAngles(Math.atan2(rear - front, 1.36) * pc.math.RAD_TO_DEG, 0, 0);
+    },
+  };
+}
+
+// ---- Meshy生成バイク（透摩制作、Meshy 6 Lite、CC BY 4.0） ----
+// 元GLB 407,382面を車体22,000＋前輪3,499＋後輪3,499=28,998面へ軽量化し、
+// 独自バイナリKMB2（量子化）に変換して assets/ に置いたもの。
+// 生成過程は tools/meshy_bike_process.mjs 参照。単一メッシュだったため
+// 前後輪は幾何的に切り分けて回転させる。フォーク・ハンドルは車体側に
+// 残るので、操舵は前輪のみ・角度は55%に抑えてフォークとの干渉を減らす。
+export const MESHY_AXLES = { front: [0, 0.2988, -0.6753], rear: [0, 0.3019, 0.6611] };
+export const MESHY_STEER_SCALE = 0.55;
+
+// KMB2バイナリを部品配列へ復号する（テスト可能な純粋関数）
+export function parseMeshyBike(buffer) {
+  const dv = new DataView(buffer);
+  const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
+  if (magic !== 'KMB2' && magic !== 'KMB3') throw new Error(`bad magic ${magic}`);
+  const idxBytes = magic === 'KMB3' ? 4 : 2; // 原寸・中間版は頂点数が65535を超える
+  const nParts = dv.getUint32(4, true);
+  let off = 8;
+  const parts = [];
+  for (let i = 0; i < nParts; i++) {
+    const nv = dv.getUint32(off, true), ni = dv.getUint32(off + 4, true); off += 8;
+    const lo = [0, 1, 2].map((a) => dv.getFloat32(off + a * 4, true));
+    const hi = [0, 1, 2].map((a) => dv.getFloat32(off + 12 + a * 4, true));
+    off += 24;
+    const qp = new Uint16Array(buffer.slice(off, off + nv * 6)); off += nv * 6;
+    const qn = new Int8Array(buffer, off, nv * 3); off += nv * 3;
+    const qu = new Uint16Array(buffer.slice(off, off + nv * 4)); off += nv * 4;
+    const idx = idxBytes === 4 ? new Uint32Array(buffer.slice(off, off + ni * 4)) : new Uint16Array(buffer.slice(off, off + ni * 2)); off += ni * idxBytes;
+    const positions = new Float32Array(nv * 3), normals = new Float32Array(nv * 3), uvs = new Float32Array(nv * 2);
+    for (let v = 0; v < nv * 3; v++) {
+      const a = v % 3;
+      positions[v] = lo[a] + (qp[v] / 65535) * (hi[a] - lo[a]);
+      normals[v] = qn[v] / 127;
+    }
+    for (let v = 0; v < nv * 2; v++) uvs[v] = qu[v] / 65535;
+    parts.push({ positions, normals, uvs, indices: new Uint32Array(idx), lo, hi });
+  }
+  if (off !== buffer.byteLength) throw new Error(`size mismatch ${off} != ${buffer.byteLength}`);
+  return parts;
+}
+
+export function createBike(pc, app, leanParent, root) {
+  const legacy = createLegacyBike(pc, app, leanParent, root);
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  if (params?.get('bike') === 'legacy' || typeof fetch === 'undefined') return legacy;
+
+  // 読み込み完了までは従来バイクを表示し、完了したら差し替える。
+  // 失敗したら従来バイクのまま走れる（フォールバック）。
+  let meshy = null; // { frontSpin, rearSpin, steerPivot }
+  let distTotal = 0, rearDistTotal = 0, steerDeg = 0;
+  const axis = new pc.Vec3(...STEER_AXIS);
+  const applySteer = () => {
+    if (!meshy) return;
+    const q = new pc.Quat().setFromAxisAngle(axis, steerDeg * MESHY_STEER_SCALE);
+    meshy.steerPivot.setLocalRotation(q);
+  };
+  // 既定は軽量版(28,998面)。?bike=mid は約10万面、?bike=full は原寸407,382面。
+  // アセットはGitHub反映の都合でbase64テキストとして置き、ここで復号する。
+  const variant = ['mid', 'full'].includes(params?.get('bike')) ? params.get('bike') : 'light';
+  const binUrl = new URL(`../assets/bike-meshy-${variant}.bin.b64?v=meshybike1`, import.meta.url);
+  const texUrl = new URL('../assets/bike-meshy.jpg.b64?v=meshybike1', import.meta.url);
+  const fetchB64 = (url) => fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`asset ${r.status}`);
+    return r.text();
+  }).then((t) => {
+    const bin = atob(t.replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  });
+  Promise.all([
+    fetchB64(binUrl).then((b) => b.buffer),
+    fetchB64(texUrl).then((bytes) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    })),
+  ]).then(([buffer, img]) => {
+    const parts = parseMeshyBike(buffer);
+    const texture = new pc.Texture(app.graphicsDevice, {
+      format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
+    });
+    texture.setSource(img);
+    const mat = Object.assign(new pc.StandardMaterial(), {
+      useMetalness: true, diffuseMap: texture,
+      diffuse: new pc.Color(1.12, 1.12, 1.12), // 黒基調が夜に潰れないよう少し持ち上げる
+      metalness: 0.18, gloss: 0.72, cull: pc.CULLFACE_NONE, // 元モデルが両面描画
+    });
+    mat.envMapIntensity = 0.55;
+    mat.update();
+    const makeEnt = (part) => {
+      const mesh = new pc.Mesh(app.graphicsDevice);
+      mesh.setPositions(part.positions);
+      mesh.setNormals(part.normals);
+      mesh.setUvs(0, part.uvs);
+      mesh.setIndices(part.indices);
+      mesh.update();
+      const e = new pc.Entity();
+      e.addComponent('render', {
+        meshInstances: [new pc.MeshInstance(mesh, mat)],
+        castShadows: true, receiveShadows: true,
+      });
+      return e;
+    };
+    // 車体はサスペンションで沈む sprung の子（排気も同じ sprung に付く）
+    legacy.sprung.addChild(makeEnt(parts[0]));
+    // 前輪: 操舵ピボット -> 車軸 -> スピン
+    const steerPivot = new pc.Entity('meshySteer');
+    steerPivot.setLocalPosition(0, 0.9, -0.5);
+    leanParent.addChild(steerPivot);
+    const frontAxle = new pc.Entity();
+    frontAxle.setLocalPosition(
+      MESHY_AXLES.front[0], MESHY_AXLES.front[1] - 0.9, MESHY_AXLES.front[2] + 0.5);
+    steerPivot.addChild(frontAxle);
+    const frontSpin = makeEnt(parts[1]);
+    frontAxle.addChild(frontSpin);
+    // 後輪: 車軸 -> スピン
+    const rearAxle = new pc.Entity();
+    rearAxle.setLocalPosition(...MESHY_AXLES.rear);
+    leanParent.addChild(rearAxle);
+    const rearSpin = makeEnt(parts[2]);
+    rearAxle.addChild(rearSpin);
+    meshy = { frontSpin, rearSpin, steerPivot };
+    frontSpin.rotateLocal(-distTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+    rearSpin.rotateLocal(-rearDistTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+    applySteer();
+    legacy.setVisible(false);
+  }).catch((err) => {
+    console.warn('Meshy bike load failed, keeping legacy bike', err);
+  });
+
+  return {
+    sprung: legacy.sprung,
+    setContactShadowVisible: legacy.setContactShadowVisible,
+    setSuspension: legacy.setSuspension,
+    spin(dist, rearSlip = 0) {
+      legacy.spin(dist, rearSlip);
+      distTotal += dist;
+      rearDistTotal += dist * (1 + rearSlip);
+      if (meshy) {
+        meshy.frontSpin.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+        meshy.rearSpin.rotateLocal(-dist * (1 + rearSlip) / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+      }
+    },
+    setSteer(deg) {
+      legacy.setSteer(deg);
+      steerDeg = deg;
+      applySteer();
     },
   };
 }
