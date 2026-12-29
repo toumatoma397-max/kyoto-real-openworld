@@ -114,7 +114,7 @@ export function buildWorld(tiles) {
         if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
       }
       if (maxX < MIN - 50 || minX > -MIN + 50 || maxZ < MIN - 50 || minZ > -MIN + 50) continue;
-      buildings.push({ id: f.id, outer, inner, allRings: [...outer, ...inner], minX, minZ, maxX, maxZ });
+      buildings.push({ id: f.id, tags: tg, outer, inner, allRings: [...outer, ...inner], minX, minZ, maxX, maxZ });
       continue;
     }
     if (!f.pts || f.pts.length < 2) continue;
@@ -405,5 +405,5 @@ export function buildWorld(tiles) {
   }
 
   const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs };
-  return { chunks, heightAt, roadAt, collisionAt, resolveMove, lines, grid, tri: (x, z) => tri(grid, x, z), stats };
+  return { buildings, chunks, heightAt, roadAt, collisionAt, resolveMove, lines, grid, tri: (x, z) => tri(grid, x, z), stats };
 }

@@ -2,7 +2,10 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage3';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage4';
+import { buildBuildings } from './buildings.js?v=stage4';
+import { createBike } from './bike.js?v=stage4';
+import { createFx } from './fx.js?v=stage4';
 
 
 const canvas = document.getElementById('app');
@@ -32,7 +35,7 @@ app.root.addChild(sun);
 function mat(r, g, b, opts = {}) {
   const m = new pc.StandardMaterial();
   m.diffuse = new pc.Color(r, g, b);
-  m.emissive = new pc.Color(r * 0.35, g * 0.35, b * 0.35);
+  m.emissive = new pc.Color(r * 0.1, g * 0.1, b * 0.1);
   if (opts.metalness !== undefined) m.metalness = opts.metalness;
   if (opts.gloss !== undefined) m.gloss = opts.gloss;
   if (opts.opacity !== undefined) { m.opacity = opts.opacity; m.blendType = pc.BLEND_NORMAL; }
@@ -80,7 +83,7 @@ roadMat.update();
 const MATS = { terrain: MAT.groundA, skirt: Object.assign(mat(0.3, 0.31, 0.27), { cull: pc.CULLFACE_NONE }), road: roadMat, rail: mat(0.35, 0.3, 0.26), water: mat(0.2, 0.38, 0.52) };
 
 let world = null;
-function addMesh(data, material, name) {
+function addMesh(data, material, name, castShadows = false) {
   if (!data.indices.length) return;
   const mesh = new pc.Mesh(app.graphicsDevice);
   mesh.setPositions(data.positions);
@@ -89,7 +92,7 @@ function addMesh(data, material, name) {
   mesh.setIndices(data.indices);
   mesh.update();
   const e = new pc.Entity(name);
-  e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)], castShadows: false });
+  e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)], castShadows });
   app.root.addChild(e);
 }
 async function loadWorld() {
@@ -105,6 +108,10 @@ async function loadWorld() {
     world = buildWorld(tiles);
     for (const [key, c] of world.chunks)
       for (const kind of Object.keys(MATS)) addMesh(c[kind], MATS[kind], `${kind}_${key}`);
+    const built = buildBuildings(world, CHUNK);
+    const bm = { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof };
+    for (const [key, c] of built.chunks)
+      for (const kind of Object.keys(bm)) addMesh(c[kind], bm[kind], `${kind}_${key}`, true);
     pos.y = world.heightAt(pos.x, pos.z);
   } catch (err) {
     window.__showError?.(`区画データ読込失敗: ${err.message}`);
@@ -118,34 +125,9 @@ const body = new pc.Entity('body'); // 傾き用
 bike.addChild(body);
 app.root.addChild(bike);
 
-function wheel(z) {
-  const w = new pc.Entity();
-  w.addComponent('render', { type: 'cylinder', material: MAT.tire });
-  w.setLocalScale(0.62, 0.13, 0.62);
-  w.setLocalEulerAngles(0, 0, 90);
-  w.setLocalPosition(0, 0.31, z);
-  body.addChild(w);
-  const hub = new pc.Entity();
-  hub.addComponent('render', { type: 'cylinder', material: MAT.metal });
-  hub.setLocalScale(0.3, 0.14, 0.3);
-  hub.setLocalEulerAngles(0, 0, 90);
-  hub.setLocalPosition(0, 0.31, z);
-  body.addChild(hub);
-  return w;
-}
-wheel(-0.72); wheel(0.72);
-box(body, MAT.black, 0.34, 0.42, 0.85, 0, 0.62, -0.42, -18);       // フロントカウル
-box(body, MAT.screen, 0.3, 0.34, 0.04, 0, 0.98, -0.58, -32);       // スクリーン
-box(body, MAT.black, 0.4, 0.34, 0.72, 0, 0.78, 0.02, 6);           // タンク
-box(body, MAT.black, 0.32, 0.16, 0.62, 0, 0.86, 0.52, -10);        // シート〜テール
-box(body, MAT.black, 0.3, 0.4, 0.7, 0, 0.42, 0.05);                // エンジン周り
-box(body, MAT.metal, 0.5, 0.05, 0.05, 0, 0.92, -0.34);             // ハンドル
-const exhaust = new pc.Entity();
-exhaust.addComponent('render', { type: 'cylinder', material: MAT.metal });
-exhaust.setLocalScale(0.13, 0.55, 0.13);
-exhaust.setLocalEulerAngles(90, 0, 0);
-exhaust.setLocalPosition(0.24, 0.42, 0.55);
-body.addChild(exhaust);
+const bikeModel = createBike(pc, app, body);
+const fx = createFx(pc, app, camera, sun, bike);
+fx.setQuality(false, roadMat);
 
 // ---- 入力 ----
 const input = { gas: false, brake: false, left: false, right: false };
@@ -166,6 +148,7 @@ document.getElementById('quality').addEventListener('click', (e) => {
   app.graphicsDevice.maxPixelRatio = standard ? 1.25 : 1.0;
   sun.light.castShadows = standard;
   e.target.textContent = standard ? '画質：標準' : '画質：軽量';
+  fx.setQuality(standard, roadMat);
   app.resizeCanvas();
 });
 
@@ -217,6 +200,8 @@ app.on('update', (dt) => {
     if (hitTimer <= 0) lastHitKind = null;
   }
 
+  bikeModel.spin(speed * dt);
+  fx.update(dt, speed);
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
   body.setLocalEulerAngles(0, 0, steer * pc.math.clamp(Math.abs(speed) / 38, 0, 1) * 28);
