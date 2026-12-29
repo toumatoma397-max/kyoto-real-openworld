@@ -10,6 +10,8 @@ import { createBike } from './bike.js?v=stage5b';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
+import { createPhysics } from './physics.js?v=phys1';
+import { createExhaust } from './exhaust.js?v=phys1';
 
 
 const canvas = document.getElementById('app');
@@ -313,7 +315,10 @@ document.getElementById('perfreset').addEventListener('click', () => { perf.rese
 
 // ---- 走行 ----
 let heading = 0;        // 度。0=北(-Z)
-let speed = 0;          // m/s
+const phys = createPhysics(); // 前作の走行物理（リーン旋回・坂・ダイブ）
+let speed = 0;          // m/s（phys.state.speed の写し）
+let gasNow = false;
+createExhaust(pc, app, body, camera, () => ({ v: speed, gas: gasNow })); // 前作の排気粒子
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
@@ -334,13 +339,15 @@ app.on('update', (dt) => {
   const steer = (input.left || k.isPressed(pc.KEY_A) || k.isPressed(pc.KEY_LEFT) ? 1 : 0)
               - (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0);
 
-  if (gas) speed += 11 * dt;
-  if (brake) speed -= (speed > 0.5 ? 16 : 6) * dt;
-  speed -= speed * 0.35 * dt;                       // 空気抵抗・転がり
-  speed = pc.math.clamp(speed, -6, 38);
-
-  const steerRate = 55 * pc.math.clamp(Math.abs(speed) / 10, 0, 1) * Math.sign(speed || 1);
-  heading += steer * steerRate * dt;
+  gasNow = gas;
+  const rad0 = heading * pc.math.DEG_TO_RAD;
+  const fx0 = -Math.sin(rad0), fz0 = -Math.cos(rad0);
+  const grade = (world.heightAt(pos.x + fx0 * 0.72, pos.z + fz0 * 0.72, pos.y)
+               - world.heightAt(pos.x - fx0 * 0.72, pos.z - fz0 * 0.72, pos.y)) / 1.44;
+  const onRoad = !!world.roadAt(pos.x, pos.z, pos.y);
+  const pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade });
+  speed = phys.state.speed;
+  heading += pr.yawRateDeg * dt;
   const rad = heading * pc.math.DEG_TO_RAD;
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
   const nextX = pos.x + fwd.x * speed * dt;
@@ -351,8 +358,8 @@ app.on('update', (dt) => {
     const vn = fwd.x * res.nx + fwd.z * res.nz;
     if (speed * vn < 0) {
       const impact = Math.abs(vn);
-      speed *= impact > 0.7 ? 0.15 : Math.max(0.25, 1 - impact * 0.7);
-      if (Math.abs(speed) < 0.3) speed = 0;
+      phys.impact(impact > 0.7 ? 0.15 : Math.max(0.25, 1 - impact * 0.7));
+      speed = phys.state.speed;
     }
     lastHitKind = res.kind;
     hitTimer = 0.6;
@@ -371,7 +378,7 @@ app.on('update', (dt) => {
   const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
   const wantPitch = Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG;
   pitchDeg += (pc.math.clamp(wantPitch, -18, 18) - pitchDeg) * (1 - Math.pow(0.001, dt));
-  body.setLocalEulerAngles(pitchDeg, 0, steer * pc.math.clamp(Math.abs(speed) / 38, 0, 1) * 28);
+  body.setLocalEulerAngles(pitchDeg + pr.pitchDynDeg, 0, pr.leanDeg); // リーン+ダイブ（前作物理）
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);

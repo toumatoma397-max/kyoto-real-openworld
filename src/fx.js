@@ -1,4 +1,4 @@
-// 表現: 手続きテクスチャ / 空の環境光 / 影 / 排気 / 速度感。重いものは「標準」のみ
+// 表現: 手続きテクスチャ / 空の環境光 / 影 / 速度感。排気は exhaust.js（前作移植）。重いものは「標準」のみ
 export function createFx(pc, app, camera, sun, bikeRoot) {
   const dev = app.graphicsDevice;
   const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c; };
@@ -59,12 +59,6 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
   sun.light.shadowDistance = 60; sun.light.shadowBias = 0.25; sun.light.normalOffsetBias = 0.08;
   sun.light.color = new pc.Color(1, 0.94, 0.84);
 
-  const puffMat = Object.assign(new pc.StandardMaterial(), { diffuse: new pc.Color(0.7, 0.7, 0.72), opacity: 0.18, blendType: pc.BLEND_NORMAL, depthWrite: false });
-  puffMat.update();
-  const puffs = Array.from({ length: 8 }, (_, i) => {
-    const e = new pc.Entity(); e.addComponent('render', { type: 'sphere', material: puffMat, castShadows: false });
-    e.enabled = false; app.root.addChild(e); return { e, age: i / 8 };
-  });
   let high = false;
   return {
     walls, roof, setEnv,
@@ -76,14 +70,6 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     update(dt, speed) {
       const a = Math.min(Math.abs(speed) / 38, 1);
       camera.camera.fov = 62 + 8 * a * a; // モーションブラーの代替
-      for (const p of puffs) {
-        p.age += dt * 1.8;
-        if (p.age >= 1) {
-          p.age %= 1; p.e.enabled = high && speed > 1;
-          if (p.e.enabled) p.e.setPosition(bikeRoot.getWorldTransform().transformPoint(new pc.Vec3(0.2, 0.47, 0.95)));
-        }
-        const s = 0.08 + p.age * 0.3; p.e.setLocalScale(s, s, s); p.e.translate(0, dt * 0.4, 0);
-      }
     },
   };
 }
