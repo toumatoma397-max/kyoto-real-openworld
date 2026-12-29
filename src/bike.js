@@ -162,7 +162,7 @@ export function hungHelmetGeometry(cfgInput = DEFAULT_RIDER_CONFIG) {
   const cfg = normalizeRiderConfig(cfgInput);
   const type = cfg.head.helmet;
   const g = {};
-  if (type === 'none') return g;
+  if (!['full', 'open', 'half'].includes(type)) return g; // なし・ビーニーは掛けない（被ったまま降りる）
   const parts = [];
   const { tube, ball, boxX } = createGeometryKit(parts);
   const r = 0.145 * (0.93 + 0.07 * cfg.body.height);
@@ -283,7 +283,7 @@ export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDE
     // 降車・乗車の切替: 乗車姿ライダーの表示とメット掛け
     setRiderVisible(v) { rider.setVisible(v); },
     setHelmetHung(v) {
-      helmetHung = !!v && currentRiderConfig.head.helmet !== 'none';
+      helmetHung = !!v && ['full', 'open', 'half'].includes(currentRiderConfig.head.helmet);
       if (hungHelmet) hungHelmet.enabled = helmetHung;
     },
     setContactShadowVisible(v) { if (contactShadow) contactShadow.enabled = !!v; },
