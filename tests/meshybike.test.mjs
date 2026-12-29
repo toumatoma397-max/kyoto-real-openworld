@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 const load = (name) => {
-  const b64 = fs.readFileSync(new URL(`../assets/${name}`, import.meta.url), 'utf8');
+  const b64 = name.includes('full')
+    ? [0, 1, 2].map((i) => fs.readFileSync(new URL(`../assets/${name}.part0${i}`, import.meta.url), 'utf8')).join('')
+    : fs.readFileSync(new URL(`../assets/${name}`, import.meta.url), 'utf8');
   const buf = name.endsWith('.gz.b64') ? zlib.gunzipSync(Buffer.from(b64.replace(/\s/g, ''), 'base64')) : Buffer.from(b64.replace(/\s/g, ''), 'base64');
   return { buf, parts: parseMeshyBike(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)) };
 };
