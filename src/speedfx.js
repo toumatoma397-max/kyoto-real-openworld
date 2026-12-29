@@ -1,23 +1,39 @@
 // 疾走感: 速度連動FOV / 低いチェイスカメラ / 追従遅れ / ロール / 微振動 / モーションブラー強さ / エンジン+風切り音。
 // 音はWebAudio合成のみ（音声ファイルなし・無料）。iPhone Safari対策で初回タップ/キーで開始。
+//
+// 総合調整（2026-12-29）: 個別に足した演出を一つのカーブ群として取り直した。
+//  - 常用域（60〜100km/h）で効き始め、超高速で全部が同時に最大にならないよう上限を分散
+//  - カメラ後退を抑え、FOVが開いてもバイクが小さくなりすぎない（迫力維持）
+//  - 加速でカメラが少し置いていかれ、ブレーキで前に寄る（荷重の見た目）
+//  - ブラー/ビネット/スピードラインは併用時に互いを弱め、重ねがけで画面が汚れない
 import { clamp, damp, curve } from './util.js?v=util1';
-// 透摩指定の初期案: 低速65 / 中速70 / 高速78 / 超高速85
+// 透摩指定の初期案: 低速65 / 中速70 / 高速78 / 超高速85（維持）
 export const fovForKmh = (kmh) => curve(Math.abs(kmh), [[0, 65], [40, 67], [60, 70], [100, 78], [140, 85], [170, 86]]);
-// 迫力強化: 従来の距離・高さを全速度域で10%縮小
-export const camDistForKmh = (kmh) => curve(Math.abs(kmh), [[0, 5.76], [60, 6.84], [100, 7.92], [150, 9.18]]);
+// カメラ距離: 迫力強化（-10%）の停車値を維持しつつ、高速での後退を緩める。
+// 旧: 5.76/6.84/7.92/9.18m → 新: 5.76/6.50/7.20/8.20m（100km/hでバイクの見かけ約1割大きく）
+export const camDistForKmh = (kmh) => curve(Math.abs(kmh), [[0, 5.76], [60, 6.50], [100, 7.20], [150, 8.20]]);
 export const camHeightForKmh = (kmh) => curve(Math.abs(kmh), [[0, 1.935], [60, 2.115], [100, 2.34], [150, 2.61]]);
-// モーションブラーの強さ 0..1。55km/h以下は0、100km/hで約0.53、140km/hで約0.87（高速だけ弱く）
+// 注視点: 高速ほど遠く。低速では近めにしてバイクを画面中央寄りに置く
+export const lookAheadForKmh = (kmh) => curve(Math.abs(kmh), [[0, 4.5], [60, 6.2], [100, 8.6], [150, 10.5]]);
+// 遠景フォグ終端: 40km/hまでは通常の600m、高速でだけ背景が流れて消える
+export const fogEndForKmh = (kmh) => curve(Math.abs(kmh), [[0, 600], [40, 600], [100, 505], [150, 460]]);
+// モーションブラーの強さ 0..1。55km/h以下は0、100km/hで約0.47、140km/hで約0.80
+// （旧0.53/0.88から少し弱め、ビネット・ラインとの重なりを減らす）
 export const blurForKmh = (kmh) => {
   const v = Math.abs(kmh);
-  return v <= 55 ? 0 : clamp((v - 55) / 100, 0, 1) ** 0.8;
+  return v <= 55 ? 0 : clamp((v - 55) / 110, 0, 1) ** 0.85;
 };
-// 周辺の流れ（スピードライン）の強さ 0..1。85km/h超でだけ弱く出る
-export const streakForKmh = (kmh) => clamp((Math.abs(kmh) - 85) / 65, 0, 1) ** 1.4;
+// 周辺の流れ（スピードライン）の強さ 0..1。75km/h超で弱く出始め、超高速でも上限を抑える
+export const streakForKmh = (kmh) => clamp((Math.abs(kmh) - 75) / 80, 0, 1) ** 1.5;
+// ビネットの強さ。60km/h超で弱く入り、上限0.22（ブラー併用前提）
+export const vignetteForKmh = (kmh) => clamp((Math.abs(kmh) - 60) / 95, 0, 1) * 0.22;
 // 前輪の見た目の操舵角（度）。低速で大きく、高速ではほぼ真っ直ぐ。物理には影響しない
 export const steerVisualDeg = (steer, speedMs) =>
   clamp((steer || 0) * 26 / (1 + Math.abs(speedMs) * 0.45), -18, 18);
-// 疑似ギア（0始まり）と回転数(0..1)。アクセルで少し跳ね、オフで落ちる
-const GEARS = [0, 38, 62, 92, 126, 165];
+// 疑似ギア（0始まり）と回転数(0..1)。
+// 旧実装はギア境界で回転数が半分以下まで落ち、100km/hで一番眠い音になっていた。
+// 速度そのもので土台を上げ、ギア内は小さなノコギリ波（変速で約0.17落ちる）にする。
+const GEARS = [0, 36, 60, 88, 120, 165];
 export function gearForKmh(kmh) {
   const v = Math.abs(kmh);
   let g = 0;
@@ -28,11 +44,25 @@ export function rpmNorm(kmh, gas) {
   const v = Math.abs(kmh);
   const g = gearForKmh(v);
   const t = clamp((v - GEARS[g]) / (GEARS[g + 1] - GEARS[g]), 0, 1);
-  return clamp(0.16 + t * 0.72 + (gas ? 0.10 : -0.04), 0.08, 1);
+  return clamp(0.26 + v / 260 + (t - 0.5) * 0.18 + (gas ? 0.07 : -0.03), 0.10, 1);
+}
+// 音の純粋パラメータ（テスト可能に分離）。風切りは常用域から聞こえ始め、超高速で頭打ち
+export function audioParams(kmh, gas) {
+  const v = Math.abs(kmh);
+  const rpm = rpmNorm(v, gas);
+  const windT = clamp((v - 20) / 115, 0, 1);
+  return {
+    rpm,
+    hz: 42 + rpm * 165,
+    filterHz: 420 + rpm * 2400 + (gas ? 500 : 0),
+    engGain: 0.035 + rpm * 0.055 + (gas ? 0.028 : 0),
+    windGain: windT ** 1.6 * 0.15,
+    windHz: 380 + v * 7,
+  };
 }
 
 export function createSpeedFx() {
-  const s = { fov: fovForKmh(0), dist: camDistForKmh(0), height: camHeightForKmh(0), camHeading: null, kick: 0, t: 0, vignette: 0, blur: 0, side: 0, squat: 0, streak: 0 };
+  const s = { fov: fovForKmh(0), dist: camDistForKmh(0), height: camHeightForKmh(0), camHeading: null, kick: 0, lag: 0, t: 0, vignette: 0, blur: 0, side: 0, squat: 0, streak: 0, fogEnd: fogEndForKmh(0) };
   return {
     state: s,
     // input {speed m/s, accel m/s2, leanDeg, heading deg}
@@ -40,35 +70,39 @@ export function createSpeedFx() {
       dt = clamp(dt, 0, 0.05);
       s.t += dt;
       const kmh = Math.abs(speed) * 3.6;
-      // 急加速で一瞬FOVが開き、急減速で閉じる（最大±2.5度、すぐ戻る）
-      s.kick = damp(s.kick, clamp(accel * 0.28, -2.2, 2.5), accel > 0 ? 3.2 : 5, dt);
-      s.fov = damp(s.fov, fovForKmh(kmh) + s.kick, 2.6, dt);
-      s.dist = damp(s.dist, camDistForKmh(kmh), 1.8, dt);
+      // 急加速で一瞬FOVが開き、急減速で閉じる（最大±2.5度）。
+      // 旧実装は二重の平滑化でキックがほぼ消えていたので、立ち上がりを速くした
+      s.kick = damp(s.kick, clamp(accel * 0.30, -2.2, 2.5), accel > 0 ? 6 : 7, dt);
+      s.fov = damp(s.fov, fovForKmh(kmh) + s.kick, 3.2, dt);
+      // 加速ではカメラが置いていかれて少し後退し、ブレーキでは前に寄る（最大+0.5/-0.35m）
+      s.lag = damp(s.lag, clamp(accel * 0.065, -0.35, 0.5), 3.0, dt);
+      s.dist = damp(s.dist, camDistForKmh(kmh) + s.lag, 2.4, dt);
       s.height = damp(s.height, camHeightForKmh(kmh), 1.8, dt);
-      // カメラの向きは車体より遅れて追う（コーナーで外へ膨らむ追従感）。高速ほど遅い
+      // カメラの向きは車体より遅れて追う（コーナーで外へ膨らむ追従感）。高速ほど遅いが、
+      // 旧値（高速2.2）はコーナー出口で置いていかれすぎるため少し速くした
       if (s.camHeading === null) s.camHeading = heading;
       let dh = ((heading - s.camHeading + 540) % 360) - 180;
-      const rate = kmh > 90 ? 2.2 : kmh > 45 ? 3.0 : 4.5;
+      const rate = kmh > 90 ? 2.8 : kmh > 45 ? 3.6 : 5.0;
       s.camHeading += dh * (1 - Math.exp(-rate * dt));
-      // 高速だけの微振動（最大3cm。強すぎる揺れ禁止）
-      const vib = clamp((kmh - 70) / 90, 0, 1);
-      const shakeY = vib * 0.028 * Math.sin(s.t * 47) * Math.sin(s.t * 13.7);
-      const shakeX = vib * 0.018 * Math.sin(s.t * 39 + 1.3);
-      // 周辺ビネット（ブラーと併用するので少し弱める）
-      s.vignette = damp(s.vignette, clamp((kmh - 75) / 85, 0, 1) * 0.28, 2.2, dt);
-      // モーションブラー強さ（急に切り替わらないよう滑らかに）
+      // 高速だけの微振動（最大約2.5cm。強すぎる揺れ禁止）
+      const vib = clamp((kmh - 60) / 100, 0, 1);
+      const shakeY = vib * 0.024 * Math.sin(s.t * 47) * Math.sin(s.t * 13.7);
+      const shakeX = vib * 0.015 * Math.sin(s.t * 39 + 1.3);
+      // 周辺演出は重ねがけを避ける: ブラーが強いほどビネットとラインを弱める
       s.blur = damp(s.blur, blurForKmh(kmh), 2.4, dt);
+      s.vignette = damp(s.vignette, vignetteForKmh(kmh) * (1 - 0.35 * s.blur), 2.2, dt);
+      s.streak = damp(s.streak, streakForKmh(kmh) * (1 - 0.30 * s.blur), 2.0, dt);
+      s.fogEnd = damp(s.fogEnd, fogEndForKmh(kmh), 1.6, dt);
       // コーナーでカメラが少し外側へ膨らみ、視線がコーナー内側へ向く（最大0.85m）
       s.side = damp(s.side, clamp(leanDeg * 0.022, -0.85, 0.85) * clamp(kmh / 60, 0.25, 1), 2.4, dt);
       // 荷重移動の見た目: 加速でリアが沈み、ブレーキでフロントが沈む分の車体沈み込み（最大2.5cm）
       s.squat = damp(s.squat, clamp(Math.abs(accel) / 11, 0, 1) * 0.025, 6, dt);
-      s.streak = damp(s.streak, streakForKmh(kmh), 2.0, dt);
       return {
         fov: s.fov, dist: s.dist, height: s.height, camHeading: s.camHeading,
-        lookAhead: 5 + clamp(kmh / 22, 0, 6), // 高速ほど遠くを見る
+        lookAhead: lookAheadForKmh(kmh),
         rollDeg: clamp(leanDeg * 0.35, -15, 15), // 車体の傾きにカメラも自然に追従
         shakeX, shakeY, vignette: s.vignette, blur: s.blur, kmh,
-        sideOffset: s.side, squatY: -s.squat, streak: s.streak,
+        sideOffset: s.side, squatY: -s.squat, streak: s.streak, fogEnd: s.fogEnd,
       };
     },
   };
@@ -122,15 +156,15 @@ export function createEngineAudio() {
       const t = ctx.currentTime;
       if (gear !== lastGear) { if (gas && gear > lastGear) shiftUntil = t + 0.16; lastGear = gear; }
       const shifting = t < shiftUntil;
-      const rpm = rpmNorm(kmh, gas) * (shifting ? 0.82 : 1);
+      const p = audioParams(kmh, gas);
+      const rpm = p.rpm * (shifting ? 0.86 : 1);
       const hz = 42 + rpm * 165; // アイドル〜高回転の基本周波数（推定の演出値）
       engOsc.frequency.setTargetAtTime(hz, t, 0.045);
       engOsc2.frequency.setTargetAtTime(hz * 0.5, t, 0.045);
-      engFilter.frequency.setTargetAtTime(420 + rpm * 2400 + (gas ? 500 : 0), t, 0.06);
-      engGain.gain.setTargetAtTime((0.035 + rpm * 0.05 + (gas ? 0.025 : 0)) * (shifting ? 0.55 : 1), t, 0.07);
-      const wind = clamp((kmh - 25) / 125, 0, 1);
-      windGain.gain.setTargetAtTime(wind * wind * 0.16, t, 0.12);
-      windFilter.frequency.setTargetAtTime(380 + kmh * 7, t, 0.15);
+      engFilter.frequency.setTargetAtTime(p.filterHz, t, 0.06);
+      engGain.gain.setTargetAtTime(p.engGain * (shifting ? 0.6 : 1), t, 0.07);
+      windGain.gain.setTargetAtTime(p.windGain, t, 0.12);
+      windFilter.frequency.setTargetAtTime(p.windHz, t, 0.15);
     },
   };
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { createSpeedFx, fovForKmh, camDistForKmh, camHeightForKmh, rpmNorm, streakForKmh, steerVisualDeg, gearForKmh } from '../src/speedfx.js';
+import { createSpeedFx, fovForKmh, camDistForKmh, camHeightForKmh, lookAheadForKmh, fogEndForKmh, vignetteForKmh, audioParams, rpmNorm, streakForKmh, steerVisualDeg, gearForKmh } from '../src/speedfx.js';
 
 // FOV初期案: 低速65 / 60kmh70 / 100kmh78 / 140kmh85
 assert.equal(fovForKmh(0), 65);
@@ -8,8 +8,8 @@ assert.equal(fovForKmh(100), 78);
 assert.equal(fovForKmh(140), 85);
 assert.ok(fovForKmh(30) > 65 && fovForKmh(30) < 70);
 assert.ok(camDistForKmh(150) > camDistForKmh(0), '高速ほどカメラ後方');
-// 迫力強化: 従来値（距離6.4/7.6/8.8/10.2m、高さ2.15/2.35/2.6/2.9m）から全域10%減
-for (const [kmh, dist, height] of [[0, 5.76, 1.935], [60, 6.84, 2.115], [100, 7.92, 2.34], [150, 9.18, 2.61]]) {
+// 総合調整: 停車距離は迫力強化値のまま、高速の後退だけ緩める（バイクが小さくなりすぎない）
+for (const [kmh, dist, height] of [[0, 5.76, 1.935], [60, 6.50, 2.115], [100, 7.20, 2.34], [150, 8.20, 2.61]]) {
   assert.ok(Math.abs(camDistForKmh(kmh) - dist) < 1e-9, `${kmh}km/h dist ${camDistForKmh(kmh)}`);
   assert.ok(Math.abs(camHeightForKmh(kmh) - height) < 1e-9, `${kmh}km/h height ${camHeightForKmh(kmh)}`);
 }
@@ -60,12 +60,17 @@ assert.ok(rpmNorm(90, true) > rpmNorm(30, true));
 assert.ok(rpmNorm(60, true) > rpmNorm(60, false));
 assert.ok(rpmNorm(0, false) < 0.25);
 // 追加強化: 周辺の流れは85km/h超だけ、前輪操舵は低速で大きく高速で小さい
-assert.equal(streakForKmh(85), 0);
+assert.equal(streakForKmh(75), 0);
 assert.ok(streakForKmh(120) > 0.2 && streakForKmh(150) <= 1);
+assert.ok(streakForKmh(90) > 0, '常用域の上端から弱く出る');
 assert.ok(steerVisualDeg(1, 2) > 12, '低速は大きく切れる');
 assert.ok(Math.abs(steerVisualDeg(1, 40)) < 2, '高速はほぼ真っ直ぐ');
 assert.equal(steerVisualDeg(-1, 2), -steerVisualDeg(1, 2));
 assert.equal(gearForKmh(0), 0); assert.equal(gearForKmh(50), 1); assert.equal(gearForKmh(150), 4);
+// 変速で回転数が落ちすぎない（旧実装は100km/hで一番眠かった）
+assert.ok(rpmNorm(100, true) > 0.6, `100km/h rpm ${rpmNorm(100, true)}`);
+assert.ok(rpmNorm(60, true) - rpmNorm(61, true) < 0.25, '変速の落ち幅');
+assert.ok(rpmNorm(140, true) > rpmNorm(100, true) && rpmNorm(140, true) < 0.95, '超高速でも頭打ちしない');
 // コーナーでカメラが外側へ膨らみ、加速で車体が沈む（上限つき）
 {
   const fx = createSpeedFx();
@@ -79,3 +84,31 @@ assert.equal(gearForKmh(0), 0); assert.equal(gearForKmh(50), 1); assert.equal(ge
   assert.ok(Math.abs(r.sideOffset) < 0.01 && Math.abs(r.squatY) < 0.001 && r.streak === 0, '低速直進では何も出ない');
 }
 console.log('speedfx test PASS');
+
+// 総合調整の回帰: 注視点・フォグ・ビネット・音・重ねがけ上限・加速ラグ
+assert.equal(fogEndForKmh(30), 600, '低速ではフォグ通常');
+assert.ok(fogEndForKmh(100) < 530 && fogEndForKmh(150) >= 460);
+assert.ok(lookAheadForKmh(100) > lookAheadForKmh(30));
+assert.equal(vignetteForKmh(60), 0); assert.ok(vignetteForKmh(140) <= 0.22);
+{
+  const a60 = audioParams(60, true), a100 = audioParams(100, true), a30 = audioParams(30, true);
+  assert.ok(a60.windGain > 0.015, `60km/hで風切りが聞こえる ${a60.windGain}`);
+  assert.ok(a100.windGain > a60.windGain && a100.hz > a60.hz && a60.hz > a30.hz);
+  assert.ok(audioParams(100, false).engGain < a100.engGain, 'アクセルオフで静か');
+}
+{
+  // 超高速でもブラー+ビネット+ラインが同時に最大にならない
+  const fx = createSpeedFx(); let r;
+  for (let i = 0; i < 600; i++) r = fx.update(1 / 60, { speed: 140 / 3.6, accel: 0, heading: 0 });
+  assert.ok(r.blur > 0.7 && r.vignette < 0.16 && r.streak < 0.65, `重ねがけ blur${r.blur} vig${r.vignette} streak${r.streak}`);
+  assert.ok(r.fogEnd > 455 && r.fogEnd < 490);
+  // 加速でカメラが置いていかれ、ブレーキで寄る
+  const fx2 = createSpeedFx();
+  for (let i = 0; i < 300; i++) r = fx2.update(1 / 60, { speed: 60 / 3.6, accel: 0, heading: 0 });
+  const d0 = r.dist, f0 = r.fov;
+  for (let i = 0; i < 30; i++) r = fx2.update(1 / 60, { speed: 60 / 3.6, accel: 8, heading: 0 });
+  assert.ok(r.dist > d0 + 0.1 && r.fov > f0 + 1.0, `加速ラグ+キック dist${d0}->${r.dist} fov${f0}->${r.fov}`);
+  for (let i = 0; i < 60; i++) r = fx2.update(1 / 60, { speed: 60 / 3.6, accel: -10, heading: 0 });
+  assert.ok(r.dist < d0 && r.fov < f0 - 0.5, 'ブレーキで寄って閉じる');
+}
+console.log('speedtune test PASS');

@@ -6,7 +6,7 @@ import { blurForKmh, createSpeedFx } from '../src/speedfx.js';
 assert.equal(blurForKmh(0), 0);
 assert.equal(blurForKmh(55), 0);
 assert.ok(blurForKmh(60) > 0 && blurForKmh(60) < 0.2, `60km/hは弱く ${blurForKmh(60)}`);
-assert.ok(Math.abs(blurForKmh(100) - 0.53) < 0.05, `100km/h ${blurForKmh(100)}`);
+assert.ok(Math.abs(blurForKmh(100) - 0.47) < 0.05, `100km/h ${blurForKmh(100)}`); // 総合調整で少し弱めた
 assert.ok(blurForKmh(140) > blurForKmh(100));
 assert.equal(blurForKmh(300), 1);
 assert.equal(blurForKmh(-100), blurForKmh(100), 'バックでも同じ');

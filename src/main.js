@@ -13,7 +13,7 @@ import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=util1';
 import { createExhaust } from './exhaust.js?v=util1';
-import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=camera10util1';
+import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=speedtune1';
 import { createMotionBlur } from './motionblur.js?v=util1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=placewarp1';
@@ -369,7 +369,8 @@ const vignetteEl = document.createElement('div');
 vignetteEl.style.cssText = 'position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;'
   + 'background:radial-gradient(ellipse at center,transparent 52%,rgba(10,18,28,.55) 100%)';
 document.body.appendChild(vignetteEl);
-// 高速時の周辺の流れ（電柱等を勝手に生やさない代替。85km/h超だけ・ブラー切で消える）
+let lastVignette = -1;
+// 高速時の周辺の流れ（75km/h超だけ・ブラー切で消える。道路脇の実物が流れるのが主で、これは補助）
 const streakEl = document.createElement('canvas');
 streakEl.style.cssText = 'position:fixed;inset:0;z-index:6;pointer-events:none;width:100%;height:100%';
 document.body.appendChild(streakEl);
@@ -377,11 +378,17 @@ const streakCtx = streakEl.getContext('2d');
 let streakSeed = 3;
 const streakRnd = () => (streakSeed = (streakSeed * 16807) % 2147483647) / 2147483647;
 const streaks = Array.from({ length: 26 }, () => ({ a: streakRnd() * Math.PI * 2, r: 0.55 + streakRnd() * 0.5, v: 0.7 + streakRnd() * 0.9 }));
+let streakDrawn = false;
 function drawStreaks(dt, strength) {
+  // 出ていない間は毎フレームの全画面clearをしない（iPhoneの描画負荷対策）
+  if (strength < 0.02 || !motionBlur.enabled) {
+    if (streakDrawn) { streakCtx.clearRect(0, 0, streakEl.width, streakEl.height); streakDrawn = false; }
+    return;
+  }
   const w = streakEl.clientWidth, h = streakEl.clientHeight;
   if (streakEl.width !== w || streakEl.height !== h) { streakEl.width = w; streakEl.height = h; }
   streakCtx.clearRect(0, 0, w, h);
-  if (strength < 0.02 || !motionBlur.enabled) return;
+  streakDrawn = true;
   const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy);
   streakCtx.lineCap = 'round';
   for (const s of streaks) {
@@ -390,7 +397,7 @@ function drawStreaks(dt, strength) {
     const len = 0.05 + strength * 0.13;
     const x0 = cx + Math.cos(s.a) * s.r * R, y0 = cy + Math.sin(s.a) * s.r * R;
     const x1 = cx + Math.cos(s.a) * (s.r + len) * R, y1 = cy + Math.sin(s.a) * (s.r + len) * R;
-    streakCtx.strokeStyle = `rgba(235,242,248,${(0.10 * strength).toFixed(3)})`;
+    streakCtx.strokeStyle = `rgba(235,242,248,${(0.08 * strength).toFixed(3)})`;
     streakCtx.lineWidth = 1.6;
     streakCtx.beginPath(); streakCtx.moveTo(x0, y0); streakCtx.lineTo(x1, y1); streakCtx.stroke();
   }
@@ -568,11 +575,12 @@ app.on('update', (dt) => {
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする
   const sf = speedFx.update(dt, { speed, accel: phys.state.accel, leanDeg: pr.leanDeg, heading });
   camera.camera.fov = sf.fov;
-  vignetteEl.style.opacity = sf.vignette.toFixed(3);
-  drawStreaks(dt, sf.streak); // 85km/h超で周辺の流れ
+  // ビネットは変化が小さい間DOMを触らない
+  if (Math.abs(sf.vignette - lastVignette) > 0.004) { lastVignette = sf.vignette; vignetteEl.style.opacity = sf.vignette.toFixed(3); }
+  drawStreaks(dt, sf.streak); // 75km/h超で周辺の流れ（補助）
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
   engineAudio.update(speed, gas);
-  app.scene.fog.end = 600 - Math.min(Math.abs(speed) / 40, 1) * 140; // 高速ほど遠景が流れて消える
+  app.scene.fog.end = sf.fogEnd; // 高速でだけ遠景が流れて消える（40km/h以下は通常）
   body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5 + sf.squatY, 0); // 微振動＋荷重移動の沈み込み
   const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
