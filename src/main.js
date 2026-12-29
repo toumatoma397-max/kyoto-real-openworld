@@ -17,7 +17,7 @@ import { createExhaust } from './exhaust.js?v=whitefix1';
 import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?v=counter1';
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
-import { STATIONS } from './stations.js?v=placewarp1';
+import { STATIONS } from './stations.js?v=warp2';
 
 
 const canvas = document.getElementById('app');

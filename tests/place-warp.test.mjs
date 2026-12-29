@@ -47,13 +47,17 @@ assert.equal(calls, 2);
 // 駅一覧: 重複なし・全駅がマップ区画内
 const manifest = JSON.parse(fs.readFileSync(new URL('../data/city_manifest.json', import.meta.url), 'utf8'));
 const tiles = new Set(manifest.tiles);
-assert.ok(STATIONS.length >= 35, `stations ${STATIONS.length}`);
+assert.ok(STATIONS.length >= 80, `stations ${STATIONS.length}`);
+// 地下鉄・阪急・京阪が絞り込みで引けること
+for (const prefix of ['地下鉄', '阪急', '京阪']) {
+  assert.ok(STATIONS.filter((s) => s.name.startsWith(prefix)).length >= 8, `${prefix} stations`);
+}
 assert.equal(new Set(STATIONS.map((s) => s.name)).size, STATIONS.length);
 for (const s of STATIONS) {
   assert.ok(Number.isFinite(s.x) && Number.isFinite(s.z), s.name);
   assert.ok(tiles.has(`${Math.round(s.x / 500)},${Math.round(s.z / 500)}`), `${s.name} tile in map`);
 }
-for (const name of ['亀岡駅', '京都駅', '山科駅', '嵯峨嵐山駅', '四条駅']) {
+for (const name of ['亀岡駅', '京都駅', '山科駅', '嵯峨嵐山駅', '地下鉄四条駅', '地下鉄烏丸御池駅', '阪急桂駅', '京阪三条駅']) {
   assert.ok(STATIONS.some((s) => s.name === name), `${name} present`);
 }
 console.log('PASS place-warp', STATIONS.length, 'stations');
