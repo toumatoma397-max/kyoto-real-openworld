@@ -7,11 +7,11 @@ import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=kyoto1';
-import { createBike } from './bike.js?v=speed2';
+import { createBike } from './bike.js?v=bike1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
-import { createPhysics } from './physics.js?v=util1';
+import { createPhysics } from './physics.js?v=bike1';
 import { createExhaust } from './exhaust.js?v=util1';
 import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=speedtune1';
 import { createMotionBlur } from './motionblur.js?v=util1';
@@ -271,7 +271,7 @@ const body = new pc.Entity('body'); // 傾き用
 bike.addChild(body);
 app.root.addChild(bike);
 
-const bikeModel = createBike(pc, app, body);
+const bikeModel = createBike(pc, app, body, bike);
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
@@ -360,7 +360,7 @@ let heading = 0;        // 度。0=北(-Z)
 const phys = createPhysics(); // 前作の走行物理（リーン旋回・坂・ダイブ）
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
-createExhaust(pc, app, body, camera, () => ({ v: speed, gas: gasNow })); // 前作の排気粒子
+createExhaust(pc, app, bikeModel.sprung, camera, () => ({ v: speed, gas: gasNow })); // 前作の排気粒子
 const speedFx = createSpeedFx(); // 疾走感: FOV/カメラ追従/ロール/微振動
 const engineAudio = createEngineAudio(); // エンジン+風切り音（初回タップで開始）
 const motionBlur = createMotionBlur(pc, app, camera.camera); // 高速時の周辺モーションブラー
@@ -515,10 +515,12 @@ app.on('update', (dt) => {
   gasNow = gas;
   const rad0 = heading * pc.math.DEG_TO_RAD;
   const fx0 = -Math.sin(rad0), fz0 = -Math.cos(rad0);
-  const grade = (world.heightAt(pos.x + fx0 * 0.72, pos.z + fz0 * 0.72, pos.y)
-               - world.heightAt(pos.x - fx0 * 0.72, pos.z - fz0 * 0.72, pos.y)) / 1.44;
+  const yAhead0 = world.heightAt(pos.x + fx0 * 0.72, pos.z + fz0 * 0.72, pos.y);
+  const yBehind0 = world.heightAt(pos.x - fx0 * 0.72, pos.z - fz0 * 0.72, pos.y);
+  const grade = (yAhead0 - yBehind0) / 1.44;
+  const rough = Math.abs(yAhead0 - 2 * pos.y + yBehind0); // 路面の凹凸（サスペンション用）
   const onRoad = !!world.roadAt(pos.x, pos.z, pos.y);
-  const pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade });
+  const pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade, rough });
   speed = phys.state.speed;
   heading += pr.yawRateDeg * dt;
   const rad = heading * pc.math.DEG_TO_RAD;
@@ -552,8 +554,9 @@ app.on('update', (dt) => {
     if (hitTimer <= 0) lastHitKind = null;
   }
 
-  bikeModel.spin(speed * dt);
-  bikeModel.setSteer(steerVisualDeg(phys.state.steer, speed)); // 前輪の見た目の操舵
+  bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
+  bikeModel.setSteer(steerVisualDeg(phys.state.steer, speed)); // 前輪・フォーク・ハンドル連動
+  bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
   fx.update(dt, speed);
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
@@ -563,7 +566,7 @@ app.on('update', (dt) => {
   const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
   const wantPitch = Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG;
   pitchDeg += (pc.math.clamp(wantPitch, -18, 18) - pitchDeg) * (1 - Math.pow(0.001, dt));
-  body.setLocalEulerAngles(pitchDeg + pr.pitchDynDeg, 0, pr.leanDeg); // リーン+ダイブ（前作物理）
+  body.setLocalEulerAngles(pitchDeg, 0, pr.leanDeg); // リーン+坂。ダイブはサスペンション側
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
@@ -581,7 +584,7 @@ app.on('update', (dt) => {
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
   engineAudio.update(speed, gas);
   app.scene.fog.end = sf.fogEnd; // 高速でだけ遠景が流れて消える（40km/h以下は通常）
-  body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5 + sf.squatY, 0); // 微振動＋荷重移動の沈み込み
+  body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
   const camRight = new pc.Vec3(-camFwd.z, 0, camFwd.x);

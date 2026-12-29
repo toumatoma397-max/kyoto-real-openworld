@@ -1,8 +1,15 @@
 // 黒の200ccクラス・フルカウル（独自デザイン。ロゴ・文字・人なし）。前方は -Z
-// 形状は素材ごとに1メッシュへ結合し、描画回数を抑える
+// 形状は素材ごとに1メッシュへ結合し、描画回数を抑える。
+// 構造: sprung（車体・タンク・シート・排気・フォーク上部。サスペンションで沈む）
+//       steerUpper / steerLower（操舵軸まわりに前輪・フォーク・ハンドル・ミラーが連動）
+//       swing（スイングアーム・チェーン）/ wheels（回転）/ 接地影（車体ルート直下）
 const V = (a, b) => [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const U = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+// 操舵軸: トップブリッジ付近を通り、キャスター角約22度で前輪接地点の少し前へ抜ける
+export const STEER_PIVOT = [0, 0.92, -0.43];
+export const STEER_AXIS = U([0, 0.62, 0.25]); // 上向き（正の回転で左へ切れる）
+export const WHEEL_R = 0.3;
 
 export function bikeGeometry() {
   const parts = [];
@@ -46,24 +53,57 @@ export function bikeGeometry() {
   };
   // YZ面の輪（タイヤ・ディスク・フェンダー）。wx=幅の半分、rr=厚みの半分
   const hoop = (g, mat, c, R, wx, rr, from = 0, to = Math.PI * 2) => {
-    const closed = to - from >= Math.PI * 2 - 1e-6, n = closed ? 32 : 16;
+    const closed = to - from >= Math.PI * 2 - 1e-6, n = closed ? 36 : 18;
     skin(g, mat, Array.from({ length: closed ? n : n + 1 }, (_, i) => {
       const th = from + (to - from) * i / n;
       return ang(12).map((a) => { const r = R + rr * Math.sin(a); return [c[0] + wx * Math.cos(a), c[1] + r * Math.cos(th), c[2] + r * Math.sin(th)]; });
     }), closed);
   };
+  // 向き付き直方体。basis は [x軸, y軸, z軸]（単位ベクトル）、size は各軸の半分
+  const box = (g, mat, c, size, basis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) => {
+    const corner = (sx, sy, sz) => c.map((v, k) => v + sx * size[0] * basis[0][k] + sy * size[1] * basis[1][k] + sz * size[2] * basis[2][k]);
+    const ring = (sx) => [corner(sx, -1, -1), corner(sx, 1, -1), corner(sx, 1, 1), corner(sx, -1, 1)];
+    skin(g, mat, [ring(-1), ring(1)]);
+  };
+  const boxX = (g, mat, c, sx, sy, sz, rx = 0) => { // X軸まわり回転（前後傾き）
+    const co = Math.cos(rx), si = Math.sin(rx);
+    box(g, mat, c, [sx / 2, sy / 2, sz / 2], [[1, 0, 0], [0, co, si], [0, -si, co]]);
+  };
 
-  const wheels = [[-0.68, 0.06, -0.064, 0.15], [0.68, 0.082, 0.09, 0.115]].map(([z, w, dx, dr]) => {
+  // ---- 車輪（前: 細め+大径ディスク / 後: 太め+スプロケット） ----
+  const wheels = [[-0.68, 0.058, -0.066, 0.15, false], [0.68, 0.082, 0.088, 0.115, true]].map(([z, w, dx, dr, rear]) => {
     const g = {};
     hoop(g, 'tire', [0, 0, 0], 0.233, w, 0.067);
-    hoop(g, 'matte', [0, 0, 0], 0.172, w * 0.7, 0.014);
-    tube(g, 'matte', [[-0.085, 0, 0], [0.085, 0, 0]], 0.036);
-    for (const a of ang(6)) tube(g, 'matte', [[0, 0, 0], [0, 0.17 * Math.cos(a), 0.17 * Math.sin(a)]], 0.018, 0.012);
-    hoop(g, 'metal', [dx, 0, 0], dr, 0.004, 0.022);
-    for (const a of ang(6)) tube(g, 'metal', [[dx * 0.5, 0, 0], [dx, dr * Math.cos(a + 0.4), dr * Math.sin(a + 0.4)]], 0.008);
+    // トレッドブロック（左右交互に少し振って溝らしく見せる。回転が見える）
+    for (let i = 0; i < 30; i++) {
+      const th = i / 30 * Math.PI * 2, r = [0, Math.cos(th), Math.sin(th)], t = [0, -Math.sin(th), Math.cos(th)];
+      for (const k of [-1, 1]) {
+        const c = [k * w * 0.52, r[1] * 0.297, r[2] * 0.297];
+        box(g, 'tire', c, [w * 0.46, 0.007, 0.026], [[1, 0, 0], r, t]);
+      }
+    }
+    // サイドウォールとリムの境目（わずかに明るい輪でタイヤの丸みを読む）
+    for (const k of [-1, 1]) hoop(g, 'rubber2', [k * w * 0.92, 0, 0], 0.205, 0.006, 0.02);
+    hoop(g, 'darkMetal', [0, 0, 0], 0.172, w * 0.72, 0.016); // リム
+    for (const k of [-1, 1]) hoop(g, 'metal', [k * w * 0.72, 0, 0], 0.186, 0.004, 0.008); // リムの縁
+    tube(g, 'darkMetal', [[-0.085, 0, 0], [0.085, 0, 0]], 0.037); // ハブ
+    for (let i = 0; i < 5; i++) { // 5本スポーク（2股）
+      const a = i / 5 * Math.PI * 2;
+      for (const off of [-0.16, 0.16])
+        tube(g, 'darkMetal', [[0, 0.02 * Math.cos(a), 0.02 * Math.sin(a)],
+          [0, 0.168 * Math.cos(a + off), 0.168 * Math.sin(a + off)]], 0.017, 0.011);
+    }
+    hoop(g, 'metal', [dx, 0, 0], dr, 0.004, 0.024); // ブレーキディスク
+    hoop(g, 'darkMetal', [dx, 0, 0], dr - 0.045, 0.006, 0.012); // ディスクの内周（キャリア）
+    for (const a of ang(6)) tube(g, 'darkMetal', [[dx * 0.45, 0, 0], [dx, (dr - 0.04) * Math.cos(a + 0.4), (dr - 0.04) * Math.sin(a + 0.4)]], 0.009);
+    if (rear) { // スプロケット（左側）とチェーンの噛み合い部
+      hoop(g, 'darkMetal', [-0.102, 0, 0], 0.088, 0.005, 0.014);
+      for (const a of ang(5)) tube(g, 'darkMetal', [[-0.07, 0, 0], [-0.102, 0.08 * Math.cos(a), 0.08 * Math.sin(a)]], 0.01);
+    }
     return { z, g };
   });
 
+  // ---- 車体（サスペンションで沈む側） ----
   const s = {};
   parts.length = 0; // 以降は車体のみ接続を確認する
   hull(s, 'paint', [[-0.87, 0.73, 0.8, 0.03], [-0.8, 0.67, 0.91, 0.12], [-0.62, 0.62, 1.0, 0.19], [-0.4, 0.54, 0.98, 0.21], [-0.2, 0.5, 0.86, 0.19], [-0.02, 0.56, 0.74, 0.11]]); // 上カウル
@@ -75,34 +115,94 @@ export function bikeGeometry() {
   hull(s, 'paint', [[0.42, 0.71, 0.84, 0.09], [0.62, 0.74, 0.93, 0.11], [0.82, 0.83, 0.97, 0.075], [0.97, 0.9, 0.95, 0.025]]); // テール
   hull(s, 'matte', [[0.5, 0.86, 0.93, 0.05], [0.62, 0.89, 0.965, 0.07], [0.74, 0.92, 0.985, 0.045]]); // 後席
   hull(s, 'glass', [[-0.74, 0.9, 0.95, 0.11], [-0.62, 0.95, 1.08, 0.105], [-0.51, 1.03, 1.13, 0.075], [-0.46, 1.09, 1.135, 0.035]], 2.2); // スクリーン
-  hull(s, 'lamp', [[-0.885, 0.745, 0.79, 0.055], [-0.825, 0.72, 0.81, 0.11]], 3);
+  // 左右2灯のヘッドライト + 上の細いデイライト
+  for (const k of [-1, 1]) {
+    tube(s, 'lamp', [[k * 0.075, 0.775, -0.845], [k * 0.085, 0.765, -0.885]], 0.038, 0.032);
+    tube(s, 'matte', [[k * 0.075, 0.775, -0.83], [k * 0.075, 0.775, -0.852]], 0.046);
+  }
+  tube(s, 'lamp', [[-0.1, 0.845, -0.815], [0.1, 0.845, -0.815]], 0.011);
   hull(s, 'tail', [[0.945, 0.905, 0.945, 0.035], [0.99, 0.915, 0.94, 0.022]], 3);
-  hoop(s, 'paint', [0, 0.3, -0.68], 0.317, 0.072, 0.014, -1.0, 0.85); // 前フェンダー
+  boxX(s, 'matte', [0, 0.52, -0.47], 0.24, 0.3, 0.05, 0.35); // ラジエーター
+  for (let i = 0; i < 4; i++) boxX(s, 'darkMetal', [0, 0.44 + i * 0.055, -0.492 + i * 0.019], 0.22, 0.012, 0.012, 0.35);
+  tube(s, 'darkMetal', [[0, 1.028, -0.1], [0, 1.045, -0.1]], 0.032); // タンクキャップ
+  for (const z of [0.2, 0.3, 0.4]) tube(s, 'rubber2', [[-0.1, 0.795 - Math.abs(z - 0.3) * 0.1, z], [0.1, 0.795 - Math.abs(z - 0.3) * 0.1, z]], 0.004); // シートの縫い目
+  // ナンバープレートとステー（文字なし。後ろから見た実在感）
+  tube(s, 'matte', [[0, 0.84, 0.82], [0, 0.66, 0.97]], 0.018);
+  boxX(s, 'plate', [0, 0.6, 1.0], 0.2, 0.11, 0.012, 0.5);
+  boxX(s, 'matte', [0, 0.6, 0.993], 0.215, 0.125, 0.008, 0.5);
+  hoop(s, 'paint', [0, 0.3, 0.68], 0.325, 0.085, 0.012, -0.5, 0.75); // リアハガー
   for (const k of [-1, 1]) {
     const x = (v) => v * k;
-    tube(s, 'metal', [[x(0.095), 0.3, -0.68], [x(0.095), 0.58, -0.567]], 0.02);
-    tube(s, 'matte', [[x(0.095), 0.54, -0.583], [x(0.095), 0.92, -0.43]], 0.028);
-    tube(s, 'matte', [[x(0.06), 0.62, -0.68], [x(0.095), 0.54, -0.583]], 0.01);    // フェンダー支持
-    tube(s, 'matte', [[x(0.11), 0.45, 0.12], [x(0.11), 0.3, 0.68]], 0.032, 0.026); // スイングアーム
     tube(s, 'matte', [[x(0.08), 0.86, -0.4], [x(0.12), 0.45, 0.12]], 0.03);       // フレーム
-    tube(s, 'matte', [[x(0.09), 0.93, -0.43], [x(0.3), 0.93, -0.36]], 0.014);     // ハンドル
-    tube(s, 'tire', [[x(0.28), 0.93, -0.366], [x(0.38), 0.93, -0.335]], 0.023);   // グリップ
-    tube(s, 'matte', [[x(0.14), 0.9, -0.62], [x(0.29), 1.04, -0.57]], 0.011);     // ミラー支柱
-    tube(s, 'paint', [[x(0.26), 1.05, -0.57], [x(0.36), 1.075, -0.56]], 0.028, 0.04);
+    tube(s, 'matte', [[x(0.1), 0.62, -0.18], [x(0.12), 0.45, 0.12]], 0.02);       // フレーム下
+    tube(s, 'matte', [[x(0.09), 0.68, 0.2], [x(0.07), 0.84, 0.72]], 0.016);       // サブフレーム
     tube(s, 'metal', [[x(0.1), 0.36, 0.18], [x(0.23), 0.36, 0.2]], 0.016);        // ステップ
-    tube(s, 'matte', [[x(0.07), 0.42, -0.62], [x(0.095), 0.4, -0.643]], 0.03);    // キャリパー
+    tube(s, 'matte', [[x(0.1), 0.44, 0.1], [x(0.16), 0.36, 0.19]], 0.014);        // ステップブラケット
+    // カウル側面の排熱スリット
+    for (let i = 0; i < 3; i++)
+      tube(s, 'matte', [[x(0.185), 0.58 - i * 0.05, -0.16 + i * 0.02], [x(0.175), 0.55 - i * 0.05, 0.02 + i * 0.02]], 0.009);
+    // ウインカー（前: カウル脇 / 後: テール脇）
+    tube(s, 'matte', [[x(0.17), 0.72, -0.55], [x(0.23), 0.72, -0.55]], 0.009);
+    tube(s, 'amber', [[x(0.23), 0.72, -0.55], [x(0.27), 0.72, -0.55]], 0.02, 0.016);
+    tube(s, 'matte', [[x(0.07), 0.82, 0.88], [x(0.14), 0.82, 0.92]], 0.008);
+    tube(s, 'amber', [[x(0.14), 0.82, 0.92], [x(0.18), 0.82, 0.94]], 0.018, 0.014);
   }
-  tube(s, 'matte', [[-0.12, 0.3, -0.68], [0.12, 0.3, -0.68]], 0.016);
-  tube(s, 'matte', [[-0.12, 0.3, 0.68], [0.12, 0.3, 0.68]], 0.018);
-  tube(s, 'matte', [[-0.11, 0.45, 0.12], [0.11, 0.45, 0.12]], 0.03);
   tube(s, 'matte', [[0, 0.42, 0.2], [0, 0.72, 0.3]], 0.03);                       // リアサス
-  tube(s, 'matte', [[0, 0.42, 0.2], [0, 0.45, 0.12]], 0.03);
+  tube(s, 'metal', [[0, 0.5, 0.235], [0, 0.66, 0.285]], 0.013);                   // リアサスのロッド
   tube(s, 'metal', [[0.08, 0.36, -0.24], [0.13, 0.21, -0.02], [0.14, 0.23, 0.22], [0.17, 0.31, 0.42]], 0.028); // 排気管
-  tube(s, 'matte', [[0.17, 0.31, 0.4], [0.195, 0.45, 0.84]], 0.05, 0.068);        // マフラー
-  tube(s, 'metal', [[0.195, 0.45, 0.84], [0.198, 0.46, 0.87]], 0.056);
+  tube(s, 'carbon', [[0.17, 0.31, 0.4], [0.195, 0.45, 0.84]], 0.05, 0.068);       // マフラー（カーボン調）
+  tube(s, 'metal', [[0.195, 0.45, 0.84], [0.198, 0.46, 0.87]], 0.056);            // 出口の縁
+  tube(s, 'matte', [[0.198, 0.46, 0.862], [0.198, 0.46, 0.872]], 0.04);           // 出口の穴
   tube(s, 'matte', [[0.18, 0.4, 0.68], [0.08, 0.72, 0.5]], 0.012);                // マフラー吊り
-  tube(s, 'matte', [[0, 0.84, 0.8], [0, 0.6, 0.99]], 0.02);                       // リアステー
-  return { body: s, wheels, parts };
+
+  // ---- 操舵上部（沈む側。ハンドル・ミラー・フォーク上部・メーター） ----
+  const su = {};
+  boxX(su, 'darkMetal', [0, 0.905, -0.438], 0.24, 0.035, 0.09, -0.38); // トップブリッジ
+  boxX(su, 'darkMetal', [0, 0.74, -0.505], 0.23, 0.04, 0.08, -0.38);   // アンダーブラケット
+  boxX(su, 'matte', [0, 0.93, -0.5], 0.15, 0.025, 0.1, -0.7);          // メーター
+  boxX(su, 'dash', [0, 0.942, -0.508], 0.125, 0.008, 0.075, -0.7);     // メーター画面（弱く光る）
+  for (const k of [-1, 1]) {
+    const x = (v) => v * k;
+    tube(su, 'matte', [[x(0.095), 0.54, -0.583], [x(0.095), 0.92, -0.43]], 0.028); // フォーク上部（アウター）
+    tube(su, 'darkMetal', [[x(0.06), 0.9, -0.44], [x(0.13), 0.925, -0.4]], 0.016); // ハンドルポスト
+    tube(su, 'darkMetal', [[x(0.1), 0.925, -0.4], [x(0.3), 0.93, -0.36]], 0.013);  // ハンドル
+    tube(su, 'tire', [[x(0.28), 0.93, -0.366], [x(0.38), 0.93, -0.335]], 0.023);   // グリップ
+    tube(su, 'metal', [[x(0.385), 0.93, -0.334], [x(0.405), 0.93, -0.33]], 0.02);  // バーエンド
+    boxX(su, 'matte', [x(0.24), 0.935, -0.385], 0.07, 0.04, 0.05);                // スイッチボックス
+    tube(su, 'metal', [[x(0.26), 0.925, -0.4], [x(0.35), 0.9, -0.44]], 0.006);     // レバー
+    tube(su, 'matte', [[x(0.14), 0.9, -0.62], [x(0.29), 1.04, -0.57]], 0.011);     // ミラー支柱
+    tube(su, 'paint', [[x(0.26), 1.05, -0.57], [x(0.36), 1.075, -0.56]], 0.028, 0.04); // ミラー筐体
+    boxX(su, 'mirror', [x(0.315), 1.062, -0.538], 0.13, 0.055, 0.008, -0.15);      // ミラー面（ライダー側）
+  }
+
+  // ---- 操舵下部（沈まない側。フォーク下部・フェンダー・キャリパー） ----
+  const sl = {};
+  hoop(sl, 'paint', [0, 0.3, -0.68], 0.32, 0.075, 0.014, -1.05, 0.9); // 前フェンダー
+  for (const k of [-1, 1]) {
+    const x = (v) => v * k;
+    tube(sl, 'metal', [[x(0.095), 0.3, -0.68], [x(0.095), 0.6, -0.558]], 0.019);   // インナーチューブ（光る）
+    tube(sl, 'paint', [[x(0.095), 0.3, -0.68], [x(0.095), 0.44, -0.623]], 0.026);   // フォークガード
+    tube(sl, 'matte', [[x(0.06), 0.62, -0.68], [x(0.095), 0.54, -0.583]], 0.01);    // フェンダー支持
+    boxX(sl, 'darkMetal', [x(0.075), 0.42, -0.6], 0.045, 0.11, 0.07, 0.38);         // キャリパー
+    tube(sl, 'matte', [[x(0.1), 0.3, -0.68], [x(0.14), 0.3, -0.68]], 0.024);        // アクスルスライダー
+  }
+  tube(sl, 'darkMetal', [[-0.12, 0.3, -0.68], [0.12, 0.3, -0.68]], 0.016);          // 前アクスル
+
+  // ---- スイングアームとチェーン（沈まない側） ----
+  const sw = {};
+  for (const k of [-1, 1]) {
+    const x = (v) => v * k;
+    tube(sw, 'matte', [[x(0.11), 0.45, 0.12], [x(0.11), 0.3, 0.68]], 0.034, 0.027);
+    tube(sw, 'matte', [[x(0.11), 0.38, 0.3], [x(0.11), 0.3, 0.68]], 0.02);
+  }
+  tube(sw, 'darkMetal', [[-0.12, 0.3, 0.68], [0.12, 0.3, 0.68]], 0.018);            // 後アクスル
+  tube(sw, 'darkMetal', [[-0.11, 0.45, 0.12], [0.11, 0.45, 0.12]], 0.03);           // ピボット
+  // チェーン上下（左側。エンジン側スプロケットから後輪へ）
+  tube(sw, 'darkMetal', [[-0.115, 0.42, 0.18], [-0.102, 0.392, 0.68]], 0.011);
+  tube(sw, 'darkMetal', [[-0.115, 0.34, 0.18], [-0.102, 0.208, 0.68]], 0.011);
+  boxX(sw, 'darkMetal', [0.085, 0.4, 0.6], 0.04, 0.09, 0.06, -0.3);                 // 後キャリパー
+
+  return { body: s, steerUpper: su, steerLower: sl, swing: sw, wheels, parts };
 }
 
 function normals(m) {
@@ -115,39 +215,101 @@ function normals(m) {
   return N;
 }
 
-export function createBike(pc, app, parent) {
+// leanParent: リーン・坂ピッチを受けるエンティティ / root: 位置・向きのみ（接地影用）
+export function createBike(pc, app, leanParent, root) {
   const std = (r, g, b, metalness, gloss, glow) => {
     const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
     if (glow) m.emissive = new pc.Color(...glow);
     m.update(); return m;
   };
   const mats = {
-    paint: std(0.025, 0.027, 0.032, 0.5, 0.86), matte: std(0.045, 0.046, 0.05, 0.3, 0.45), tire: std(0.022, 0.022, 0.022, 0, 0.18),
-    metal: std(0.32, 0.33, 0.35, 0.9, 0.7), glass: std(0.12, 0.16, 0.2, 0.7, 0.95),
+    // 塗装は金属ではなくクリア塗装の艶。黒の中でも素材ごとに明暗と艶を分ける
+    paint: std(0.02, 0.022, 0.028, 0.15, 0.94), matte: std(0.04, 0.041, 0.045, 0.1, 0.42),
+    carbon: std(0.03, 0.03, 0.033, 0.35, 0.8), tire: std(0.018, 0.018, 0.018, 0, 0.22),
+    rubber2: std(0.055, 0.055, 0.055, 0, 0.3), darkMetal: std(0.1, 0.105, 0.11, 0.85, 0.55),
+    metal: std(0.38, 0.39, 0.41, 0.92, 0.78), glass: std(0.1, 0.14, 0.18, 0.4, 0.97),
+    mirror: std(0.55, 0.6, 0.65, 1, 0.95), plate: std(0.82, 0.83, 0.8, 0, 0.5),
+    amber: std(0.55, 0.28, 0.03, 0, 0.7, [0.45, 0.2, 0.01]),
     lamp: std(0.9, 0.95, 1, 0, 0.9, [1.3, 1.4, 1.5]), tail: std(0.5, 0.02, 0.02, 0, 0.8, [1, 0.04, 0.03]),
+    dash: std(0.02, 0.05, 0.06, 0, 0.6, [0.05, 0.22, 0.26]),
   };
-  const attach = (group, to) => {
+  const attach = (group, to, offset = [0, 0, 0]) => {
     const list = Object.entries(group).map(([k, d]) => {
       const mesh = new pc.Mesh(app.graphicsDevice);
-      mesh.setPositions(d.positions); mesh.setNormals(normals(d)); mesh.setIndices(d.indices); mesh.update();
+      mesh.setPositions(offset.some((v) => v)
+        ? d.positions.map((v, i) => v - offset[i % 3]) : d.positions);
+      mesh.setNormals(normals(d)); mesh.setIndices(d.indices); mesh.update();
       return new pc.MeshInstance(mesh, mats[k]);
     });
     const e = new pc.Entity();
-    e.addComponent('render', { meshInstances: list });
+    e.addComponent('render', { meshInstances: list, castShadows: true, receiveShadows: true });
     to.addChild(e); return e;
   };
   const geo = bikeGeometry();
-  attach(geo.body, parent);
-  // 車輪は操舵ピボット（Y回転）の中にスピン用エンティティ（X回転）を入れる
-  const wheels = geo.wheels.map(({ z, g }) => {
+  // 沈む側（車体＋操舵上部）と沈まない側（操舵下部＋スイングアーム＋車輪）
+  const sprung = new pc.Entity('sprung');
+  leanParent.addChild(sprung);
+  attach(geo.body, sprung);
+  const steerUpper = new pc.Entity('steerUpper');
+  steerUpper.setLocalPosition(...STEER_PIVOT);
+  sprung.addChild(steerUpper);
+  attach(geo.steerUpper, steerUpper, STEER_PIVOT);
+  const steerLower = new pc.Entity('steerLower');
+  steerLower.setLocalPosition(...STEER_PIVOT);
+  leanParent.addChild(steerLower);
+  attach(geo.steerLower, steerLower, STEER_PIVOT);
+  attach(geo.swing, leanParent);
+  // 前輪は操舵下部の子（操舵軸まわりに回る）、後輪はリーン直下。どちらもスピン用を内側に持つ
+  const wheels = geo.wheels.map(({ z, g }, i) => {
     const pivot = new pc.Entity();
-    pivot.setLocalPosition(0, 0.3, z);
-    parent.addChild(pivot);
+    if (i === 0) pivot.setLocalPosition(0, WHEEL_R - STEER_PIVOT[1], z - STEER_PIVOT[2]);
+    else pivot.setLocalPosition(0, WHEEL_R, z);
+    (i === 0 ? steerLower : leanParent).addChild(pivot);
     return { pivot, spinE: attach(g, pivot) };
   });
+  // 接地影: 軽量モード（影なし）でも浮いて見えないよう、路面に薄い楕円を落とす
+  if (root) {
+    const pos = [0, 0, 0], idx = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = i / 24 * Math.PI * 2;
+      pos.push(Math.cos(a) * 0.34, 0, Math.sin(a) * 1.02);
+      if (i < 24) idx.push(0, i + 2, i + 1);
+    }
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    mesh.setPositions(pos); mesh.setNormals(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)));
+    mesh.setIndices(idx); mesh.update();
+    const m = Object.assign(new pc.StandardMaterial(), {
+      useLighting: false, diffuse: new pc.Color(0, 0, 0), opacity: 0.34,
+      blendType: pc.BLEND_NORMAL, depthWrite: false, cull: pc.CULLFACE_NONE,
+    });
+    m.update();
+    const inst = new pc.MeshInstance(mesh, m);
+    inst.renderOrder = 10;
+    const shadow = new pc.Entity('contactShadow');
+    shadow.addComponent('render', { meshInstances: [inst], castShadows: false, receiveShadows: false });
+    shadow.setLocalPosition(0, 0.025, 0);
+    root.addChild(shadow);
+  }
+  const axis = new pc.Vec3(...STEER_AXIS);
+  const q = new pc.Quat();
   return {
-    spin(dist) { for (const w of wheels) w.spinE.rotateLocal(-dist / 0.3 * pc.math.RAD_TO_DEG, 0, 0); },
-    // 前輪だけ見た目の操舵角を付ける（物理・衝突には影響しない）
-    setSteer(deg) { wheels[0].pivot.setLocalEulerAngles(0, deg, 0); },
+    sprung,
+    spin(dist, rearSlip = 0) {
+      wheels[0].spinE.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+      wheels[1].spinE.rotateLocal(-dist * (1 + rearSlip) / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+    },
+    // 前輪・フォーク・ハンドル・ミラーを操舵軸まわりに連動（物理・衝突には影響しない）
+    setSteer(deg) {
+      q.setFromAxisAngle(axis, deg);
+      steerUpper.setLocalRotation(q);
+      steerLower.setLocalRotation(q);
+    },
+    // サスペンション: 前後の沈み込み量(m)で車体だけを落として前後傾きを付ける。
+    // 車輪・フェンダー・スイングアームは接地したままなので、フォークの重なりが変わって見える
+    setSuspension(front, rear) {
+      const base = 0.025;
+      sprung.setLocalPosition(0, -((front + rear) / 2 - base), 0);
+      sprung.setLocalEulerAngles(Math.atan2(rear - front, 1.36) * pc.math.RAD_TO_DEG, 0, 0);
+    },
   };
 }
