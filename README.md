@@ -102,3 +102,19 @@ GitHub Pages公開済み: https://toumatoma397-max.github.io/kyoto-real-openworl
   窓の端が走行限界になる。駅中心へ戻ると従来の駅周辺9区画データを使う
 - 出典: © OpenStreetMap contributors（ODbL）／GSJ（京都府・林野庁、CC BY）／国土地理院 標高タイル
 - 未確認: iPhone実機での区画切替時のカクつき（窓再構築はNode計測で市街地約0.4〜0.6秒）、FPS、見た目
+
+## 京都市追加（2026-12-29）
+
+透摩の指示「京都市追加できる？亀岡よりデータあると思うし」で、亀岡市全域マップへ京都市全域をマージ。
+駅周辺9区画・亀岡市データはそのまま維持し、新規区画だけ追加した。
+
+- 対象: 京都市境界（OSM relation/357794）に触れる500m区画3,552枚＋外周（新規3,811枚）。
+  合計 5,060区画（core 4,517）・supertile 240件・約141.6MB（gzip約46MB）。目録は `data/city_manifest.json`
+- 生成: `tools/fetch_city.py --add-kyoto`（既存区画は再生成せずマージ。OSMは2.5kmブロックで取得し対象区画に触れないブロックはskip、DEMは32 supertileずつ処理）
+- 建物高さ: `tools/plateau_heights.py` で国土交通省Project PLATEAU 京都市2025年度 建築物LOD1（11区・3D Tiles）の
+  Batch TableだけをRange取得し、中心点（504,362件）と実測高さ `measuredHeight` をOSM建物へ付与（416,224件、区画重複含む）。
+  CityGML一括は2.7GBあるため使っていない。PLATEAUはLOD1整備範囲（市街地中心）で、範囲外・未一致は従来の推定
+- 検証: `npm test` 全通過。京都駅・嵐山・金閣寺・伏見稲荷・京北の窓構築と、亀岡駅→京都駅の区画隣接接続を確認。
+  京都駅窓は建物7,181棟（うちPLATEAU高さ5,396棟）・道路46,700セグメント、窓再構築はNode計測で約0.9秒
+- 出典: © OpenStreetMap contributors（ODbL）／GSJ・国土地理院 標高タイル／Project PLATEAU（国土交通省、サイトポリシーに基づき出典表記）
+- 未確認: iPhone実機での京都市中心部のFPS・区画切替のカクつき（建物密度が亀岡の約10倍）、見た目

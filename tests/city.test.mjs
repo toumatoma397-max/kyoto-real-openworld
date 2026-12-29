@@ -4,7 +4,7 @@ import path from 'node:path';
 import { buildWorld, BIKE_RADIUS } from '../src/world.js';
 import { createCityLoader } from '../src/city.js';
 
-const fetchJson = async (url) => JSON.parse(fs.readFileSync(path.resolve(url.replace('./', '')), 'utf8'));
+const fetchJson = async (url) => JSON.parse(fs.readFileSync(path.resolve(url.replace('./', '').split('?')[0]), 'utf8'));
 const city = createCityLoader(fetchJson);
 const manifest = await city.init();
 console.log('city tiles', manifest.tiles.length, 'core', manifest.core_tiles.length,
@@ -48,3 +48,28 @@ for (const t of [byZ[0], byZ[byZ.length - 1]]) {
   console.log('edge tile', t, w.stats);
 }
 console.log('PASS city');
+
+// 京都市追加: 京都駅・嵐山・金閣寺・伏見稲荷・京北の区画が入り、窓を組める
+for (const [name, cx, cz] of [['京都駅', 32, 7], ['嵐山', 16, 2], ['金閣寺', 27, -5],
+                              ['伏見稲荷', 35, 11], ['京北', 18, -34]]) {
+  assert.ok(city.has(cx, cz), `${name} tile ${cx},${cz} present`);
+  const w = buildWorld(await city.getWindow(cx, cz), { cx, cz });
+  assert.ok(Number.isFinite(w.heightAt(cx * 500, cz * 500)), `${name} height finite`);
+  assert.ok(w.stats.buildings > 0 || w.stats.roadSegs > 0, `${name} has features`); // 京北はOSM建物が薄い
+  console.log(name, 'window stats', w.stats);
+}
+// 亀岡駅→京都駅が区画の隣接でつながっている（市境で途切れない）
+{
+  const core = new Set(manifest.tiles);
+  const seen = new Set(['0,0']); const q = [[0, 0]];
+  while (q.length) {
+    const [x, z] = q.pop();
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = `${x + dx},${z + dz}`;
+      if (core.has(k) && !seen.has(k)) { seen.add(k); q.push([x + dx, z + dz]); }
+    }
+  }
+  assert.ok(seen.has('32,7'), 'Kameoka station connects to Kyoto station by tiles');
+  console.log('connected tiles from station', seen.size, '/', core.size);
+}
+console.log('PASS city kyoto');

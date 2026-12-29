@@ -1,4 +1,4 @@
-// 亀岡市全域マップの遅延読み込み。
+// 亀岡市＋京都市マップの遅延読み込み。
 // data/city_manifest.json + data/city/super_*.json（500m区画を5x5で梱包）を
 // 必要な区画だけ fetch し、既存の区画形式（buildWorld入力）へ変換する。
 // DEMは10m格子で保存し、ここで5m格子(101x101)へ線形補間する。
@@ -25,7 +25,7 @@ export function createCityLoader(fetchJson) {
   const tileCache = new Map(); // "cx,cz" -> legacy tile
 
   async function init() {
-    manifest = await doFetch('./data/city_manifest.json');
+    manifest = await doFetch('./data/city_manifest.json?v=kyoto1');
     tileSet = new Set(manifest.tiles);
     for (const s of manifest.supers) superFile.set(`${s.sx},${s.sz}`, s.file);
     return manifest;
@@ -38,7 +38,7 @@ export function createCityLoader(fetchJson) {
     if (!superCache.has(key)) {
       const file = superFile.get(key);
       if (!file) return Promise.resolve(null);
-      superCache.set(key, doFetch(`./data/city/${file}`).then((sup) => ({
+      superCache.set(key, doFetch(`./data/city/${file}?v=kyoto1`).then((sup) => ({
         dem: decodeB64Int16(sup.dem.b64), n: sup.dem.n, tiles: sup.tiles,
       })).catch((err) => { superCache.delete(key); throw err; }));
     }
@@ -70,6 +70,8 @@ export function createCityLoader(fetchJson) {
     };
     const features = [];
     for (const f of sup.tiles[`${cx},${cz}`]?.f || []) {
+      if (f.t?.ph !== undefined) { f.t.plateau_height = f.t.ph; delete f.t.ph; } // 大容量supertileの短縮キー
+      if (f.t?.b !== undefined) { f.t.building = f.t.b; delete f.t.b; }
       if (f.r) {
         features.push({ id: f.i, kind: 'building', tags: f.t || {},
           rings: f.r.map(([role, p]) => ({ role, pts: pts(p) })) });

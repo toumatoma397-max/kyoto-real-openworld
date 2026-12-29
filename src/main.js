@@ -12,7 +12,7 @@ import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=phys1';
 import { createExhaust } from './exhaust.js?v=phys1';
-import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=speed2';
+import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=camera10';
 import { createMotionBlur } from './motionblur.js?v=blur1';
 
 

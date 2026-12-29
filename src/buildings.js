@@ -7,6 +7,8 @@ export function estimateHeight(b, area) {
   const t = b.tags || {};
   const h = parseFloat(t.height);
   if (h > 0) return { h, src: 'osm_height' };
+  const ph = parseFloat(t.plateau_height); // PLATEAU京都市LOD1 measuredHeight
+  if (ph > 0) return { h: ph, src: 'plateau' };
   const lv = parseFloat(t['building:levels']);
   if (lv > 0) return { h: lv * 3.2 + 0.5, src: 'osm_levels' };
   const byType = { apartments: 12.5, hotel: 18, office: 10, commercial: 7, retail: 7, train_station: 9, temple: 7, detached: 6.5, stadium: 10 }[t.building];

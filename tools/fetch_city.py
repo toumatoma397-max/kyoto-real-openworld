@@ -96,7 +96,7 @@ def overpass(query, cache_name):
             with open(path, "wb") as fh:
                 fh.write(body)
             print(cache_name, len(body), "bytes", len(d["elements"]), "elements", flush=True)
-            time.sleep(2)
+            time.sleep(1)
             return d
         except Exception as e:
             print("retry", cache_name, attempt, e, flush=True)
@@ -104,10 +104,10 @@ def overpass(query, cache_name):
     raise RuntimeError(cache_name)
 
 # ---------- boundary ----------
-def boundary_rings():
-    d = overpass('[out:json][timeout:60];'
-                 'relation["boundary"="administrative"]["admin_level"="7"]["name"="亀岡市"];'
-                 'out geom;', "boundary.json")
+def boundary_rings(name="亀岡市", cache="boundary.json"):
+    d = overpass('[out:json][timeout:120];'
+                 f'relation["boundary"="administrative"]["admin_level"="7"]["name"="{name}"];'
+                 'out geom;', cache)
     rel = d["elements"][0]
     segs = []
     for m in rel.get("members", []):
@@ -136,8 +136,14 @@ def boundary_rings():
     print("boundary rings", [len(r) for r in rings], flush=True)
     return rings
 
+_edge_buckets = None
 def in_rings(x, z, rings):
     inside = False
+    if _edge_buckets is not None:
+        for xi, zi, xj, zj in _edge_buckets.get(math.floor(z / TILE), ()):
+            if (zi > z) != (zj > z) and x < (xj - xi) * (z - zi) / (zj - zi) + xi:
+                inside = not inside
+        return inside
     for ring in rings:
         for i in range(len(ring)):
             xi, zi = ring[i]
@@ -151,6 +157,13 @@ def city_tiles(rings):
     cx0 = math.floor((min(xs) + 250) / TILE); cx1 = math.floor((max(xs) + 250) / TILE)
     cz0 = math.floor((min(zs) + 250) / TILE); cz1 = math.floor((max(zs) + 250) / TILE)
     print("tile bbox cx", cx0, cx1, "cz", cz0, cz1, flush=True)
+    global _edge_buckets
+    _edge_buckets = {}
+    for r in rings:
+        for i in range(len(r)):
+            xi, zi = r[i]; xj, zj = r[i - 1]
+            for b in range(math.floor(min(zi, zj) / TILE), math.floor(max(zi, zj) / TILE) + 1):
+                _edge_buckets.setdefault(b, []).append((xi, zi, xj, zj))
     verts = {}
     for r in rings:
         for x, z in r:
@@ -173,9 +186,9 @@ def city_tiles(rings):
 
 # ---------- OSM features ----------
 KEEP = ("highway", "building", "railway", "waterway", "bridge", "tunnel",
-        "layer", "area", "building:levels", "height")
+        "layer", "area", "building:levels", "height", "plateau_height")
 
-def fetch_osm_blocks(tiles):
+def fetch_osm_blocks(tiles, prefix="osm", block_m=4500):
     xs = [cx * TILE for cx, _ in tiles]; zs = [cz * TILE for _, cz in tiles]
     # lat/lon bbox of tile area + 300 m margin
     corners = [inv(E0 + x, N0 - z) for x in (min(xs)-550, max(xs)+550)
@@ -183,12 +196,21 @@ def fetch_osm_blocks(tiles):
     s = min(c[0] for c in corners); n = max(c[0] for c in corners)
     w = min(c[1] for c in corners); e = max(c[1] for c in corners)
     print("osm bbox", s, w, n, e, flush=True)
-    COLS, ROWS = 5, 5
+    width_m = (e - w) * 91000; height_m = (n - s) * 111000
+    COLS = max(1, math.ceil(width_m / block_m)); ROWS = max(1, math.ceil(height_m / block_m))
+    print("osm blocks", COLS, "x", ROWS, flush=True)
     nodes, ways, relations = {}, {}, {}
+    tile_set = set(tiles)
     for r in range(ROWS):
         for c in range(COLS):
             bs = s + (n - s) * r / ROWS; bn = s + (n - s) * (r + 1) / ROWS
             bw = w + (e - w) * c / COLS; be = w + (e - w) * (c + 1) / COLS
+            # 対象区画に触れないブロックは取得しない（京都市のような細長い市域対策）
+            bx0, bz1 = to_xz(bs, bw); bx1, bz0 = to_xz(bn, be)
+            hit = any(bx0 - 600 <= cx * TILE <= bx1 + 600 and
+                      bz0 - 600 <= cz * TILE <= bz1 + 600 for cx, cz in tile_set)
+            if not hit:
+                continue
             bbox = f"{bs:.7f},{bw:.7f},{bn:.7f},{be:.7f}"
             q = f"""[out:json][timeout:240];
 (
@@ -201,7 +223,7 @@ def fetch_osm_blocks(tiles):
 out body;
 >;
 out skel qt;"""
-            d = overpass(q, f"osm_block_{c}_{r}.json")
+            d = overpass(q, f"{prefix}_block_{COLS}x{ROWS}_{c}_{r}.json")
             for el in d["elements"]:
                 if el["type"] == "node":
                     nodes[el["id"]] = (el["lat"], el["lon"])
@@ -352,7 +374,7 @@ def fetch_dem_tiles(supers):
     with ThreadPoolExecutor(8) as ex:
         for t, path in ex.map(dl, sorted(needed)):
             if path:
-                imgs[t] = np.asarray(Image.open(path).convert("RGB")).astype(np.int64)
+                imgs[t] = np.asarray(Image.open(path).convert("RGB")).astype(np.int32)
     print("dem tiles loaded", len(imgs), flush=True)
     return imgs
 
@@ -387,7 +409,7 @@ def fetch_gsi_tiles(supers):
     with ThreadPoolExecutor(8) as ex:
         for t, path in ex.map(dl, sorted(needed)):
             if path:
-                imgs[t] = np.asarray(Image.open(path).convert("RGB")).astype(np.int64)
+                imgs[t] = np.asarray(Image.open(path).convert("RGB")).astype(np.int32)
     print("gsi tiles loaded", len(imgs), flush=True)
     return imgs
 
@@ -443,6 +465,85 @@ def dem_grid(imgs, x0, z0, gsi_imgs=None):
     h = np.where(np.isnan(h), H0, h)
     dm = np.round((h - H0) * 10).astype(np.int16)
     return dm, invalid
+
+def super_name(sx, sz):
+    return f"super_{sx:+d}_{sz:+d}.json".replace("+", "p").replace("-", "m")
+
+def add_city(name, cache, prefix, relation):
+    """既存manifest/supertileを保ったまま、隣接市をマージ追加する。
+    既存区画は再生成しない。新規区画だけOSM/DEMを取得し、
+    既存supertileと重なる場合はそのtilesへ追記する（DEMは既存を流用）。"""
+    os.makedirs(RAW, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+    man_path = os.path.join(ROOT, "data/city_manifest.json")
+    manifest = json.load(open(man_path))
+    existing = {tuple(map(int, t.split(","))) for t in manifest["tiles"]}
+    existing_core = {tuple(map(int, t.split(","))) for t in manifest["core_tiles"]}
+    rings = boundary_rings(name, cache)
+    core, dilated = city_tiles(rings)
+    new_tiles = dilated - existing
+    print(name, "core", len(core), "new tiles", len(new_tiles), flush=True)
+    if not new_tiles:
+        print("nothing to add"); return
+    nodes, ways, relations = fetch_osm_blocks(new_tiles, prefix=prefix, block_m=2500)
+    per_tile = assign_features(nodes, ways, relations, new_tiles)
+    del nodes, ways, relations
+    import gc; gc.collect()
+    supers = {}
+    for cx, cz in new_tiles:
+        supers.setdefault((math.floor(cx / 5), math.floor(cz / 5)), []).append((cx, cz))
+    print("supertiles touched", len(supers), flush=True)
+    # DEMは新規supertile分だけ（既存supertileはDEM流用）。
+    # メモリ対策でsupertileを32件ずつ処理し、DEM画像は都度解放する
+    super_meta = {(s_["sx"], s_["sz"]): s_ for s_ in manifest["supers"]}
+    items = sorted(supers.items())
+    for chunk_start in range(0, len(items), 32):
+        chunk = items[chunk_start:chunk_start + 32]
+        fresh = [k for k, _ in chunk
+                 if not os.path.exists(os.path.join(OUT, super_name(*k)))]
+        imgs = fetch_dem_tiles(fresh) if fresh else {}
+        gsi_imgs = fetch_gsi_tiles(fresh) if fresh else {}
+        for (sx, sz), members in chunk:
+            fname = super_name(sx, sz)
+            path = os.path.join(OUT, fname)
+            if os.path.exists(path):
+                sup = json.load(open(path)); invalid = super_meta.get((sx, sz), {}).get("dem_invalid_filled", 0)
+            else:
+                x0 = sx * 5 * TILE - 250; z0 = sz * 5 * TILE - 250
+                dm, invalid = dem_grid(imgs, x0, z0, gsi_imgs)
+                sup = {"sx": sx, "sz": sz, "x0": x0, "z0": z0,
+                       "dem": {"step_m": DEM_STEP, "n": 251, "unit": "dm_rel_H0",
+                               "b64": base64.b64encode(dm.tobytes()).decode()},
+                       "tiles": {}}
+            for cx, cz in sorted(members):
+                sup["tiles"][f"{cx},{cz}"] = {"f": per_tile.pop((cx, cz))}
+            blob = json.dumps(sup, ensure_ascii=False, separators=(",", ":")).encode()
+            with open(path, "wb") as fh:
+                fh.write(blob)
+            super_meta[(sx, sz)] = {
+                "file": fname, "sx": sx, "sz": sz,
+                "tiles": sorted(sup["tiles"].keys(), key=lambda t: tuple(map(int, t.split(",")))),
+                "bytes": len(blob), "gzip_bytes": len(gzip.compress(blob, 9)),
+                "dem_invalid_filled": invalid,
+                "sha256": hashlib.sha256(blob).hexdigest()}
+            print(fname, len(blob), "tiles", len(sup["tiles"]), flush=True)
+    all_tiles = existing | dilated
+    all_core = existing_core | core
+    manifest["generated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    manifest["spec"] = ("Kameoka + Kyoto city 500m tiles (+1 dilation), packed 5x5 supertiles, "
+                        "EPSG:6674, X east+, Z south+, Y = height - H0, DEM 10m grid")
+    manifest["boundary_relations"] = sorted(set(
+        manifest.get("boundary_relations", [manifest.get("boundary_relation", "relation/357785")]) + [relation]))
+    manifest["core_tiles"] = sorted((f"{cx},{cz}" for cx, cz in all_core),
+                                     key=lambda t: tuple(map(int, t.split(","))))
+    manifest["tiles"] = sorted((f"{cx},{cz}" for cx, cz in all_tiles),
+                                key=lambda t: tuple(map(int, t.split(","))))
+    manifest["supers"] = [super_meta[k] for k in sorted(super_meta)]
+    manifest["total_bytes"] = sum(s_["bytes"] for s_ in manifest["supers"])
+    manifest["total_gzip_bytes"] = sum(s_["gzip_bytes"] for s_ in manifest["supers"])
+    with open(man_path, "w") as fh:
+        json.dump(manifest, fh, ensure_ascii=False, indent=1)
+    print("TOTAL", manifest["total_bytes"], "gz", manifest["total_gzip_bytes"],
+          "supers", len(manifest["supers"]), "tiles", len(all_tiles), "core", len(all_core))
 
 def main():
     os.makedirs(RAW, exist_ok=True)
@@ -509,4 +610,12 @@ def main():
     print("TOTAL", total, "gz", total_gz, "supers", len(manifest_supers))
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--add-kyoto", action="store_true",
+                    help="既存マップへ京都市（relation/357794）をマージ追加")
+    args = ap.parse_args()
+    if args.add_kyoto:
+        add_city("京都市", "boundary_kyoto.json", "kyoto", "relation/357794")
+    else:
+        main()
