@@ -9,7 +9,7 @@ import { buildBuildings } from './buildings.js?v=stage5';
 import { createBike } from './bike.js?v=stage5b';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
-import { createMinimap } from './minimap.js?v=minimap1';
+import { createMinimap } from './minimap.js?v=minimap2';
 
 
 const canvas = document.getElementById('app');
@@ -143,6 +143,23 @@ function addStationName() {
 
 const city = createCityLoader();
 // ミニマップ（半径25〜900m、＋/−・ピンチでズーム）
+// 古いindex.htmlがキャッシュされて要素が無い場合でも表示できるよう、無ければDOMとCSSを自前で作る
+if (!document.getElementById('minimap')) {
+  const style = document.createElement('style');
+  style.textContent = '#minimapWrap{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 62px);left:12px;width:min(34vw,148px);aspect-ratio:1}'
+    + '#minimap{width:100%;height:100%;display:block;border-radius:50%;touch-action:none}'
+    + '#minimapWrap button{position:absolute;right:-6px;width:34px;height:34px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:19px;line-height:1;touch-action:manipulation}'
+    + '#mapZoomIn{top:6px}#mapZoomOut{bottom:6px}'
+    + '#mapRange{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);background:#000a;color:#fff;font-size:11px;padding:2px 8px;border-radius:999px;pointer-events:none;white-space:nowrap}';
+  document.head.appendChild(style);
+  const wrap = document.createElement('div');
+  wrap.id = 'minimapWrap';
+  wrap.innerHTML = '<canvas id="minimap" width="296" height="296"></canvas>'
+    + '<button id="mapZoomIn" aria-label="地図を拡大">＋</button>'
+    + '<button id="mapZoomOut" aria-label="地図を縮小">−</button>'
+    + '<span id="mapRange">半径200m</span>';
+  document.body.appendChild(wrap);
+}
 const minimap = createMinimap({
   canvas: document.getElementById('minimap'),
   label: document.getElementById('mapRange'),
