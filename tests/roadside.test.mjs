@@ -13,25 +13,27 @@ const roadside = createRoadsideLoader(fetchJson);
 const manifest = await roadside.init();
 console.log('roadside supers', manifest.supers.length, 'bytes', manifest.total_bytes, manifest.stats);
 assert.ok(manifest.stats.points[3] > 10000, 'OSM trees present');
-assert.ok(manifest.stats.points[4] > 2000, 'OSM traffic signals present');
+assert.ok(manifest.stats.points[4] > 2000, 'real traffic signals present');
+assert.ok(manifest.plateau_frn?.added?.['電柱'] >= 10, 'PLATEAU frn poles merged');
+assert.ok(manifest.stats.points[5] > 0, 'PLATEAU signs present');
 
-// 亀岡駅（coreタイル）: 推定電柱・電線・標示が入り、開始地点は塞がない
+// 亀岡駅（coreタイル）: 実位置オブジェクト＋標示が入り、開始地点は塞がない。
+// 推定電柱・電線は無い（実位置のみ）
 const coreTiles = fs.readdirSync(new URL('../data/tiles/', import.meta.url))
   .map((f) => JSON.parse(fs.readFileSync(new URL(`../data/tiles/${f}`, import.meta.url))));
 const w = buildWorld(coreTiles, { cx: 0, cz: 0 });
 const objs = await roadside.getWindow(0, 0);
 const rs = buildRoadside(w, objs);
 console.log('kameoka station roadside', rs.stats);
-assert.ok(rs.stats.derivedPoles > 200, 'derived poles along roads');
-assert.ok(rs.stats.wires > 100, 'wires between poles');
+assert.equal(rs.stats.derivedPoles, undefined, 'no estimated poles');
+assert.equal(rs.stats.wires, undefined, 'no estimated wires');
 assert.ok(rs.stats.dashes > 500, 'center-line dashes');
 assert.ok(rs.stats.edgeLines > 500, 'edge lines on arterials');
 assert.ok(rs.stats.signals > 0 && rs.stats.lamps > 0, 'real signals/lamps');
 assert.equal(rs.collide(0, 8, BIKE_RADIUS), null, 'spawn not blocked');
 assert.ok(rs.stats.tris < 80000, 'triangle budget');
 
-// 電柱衝突: 推定電柱の位置では押し出しが返る（collideの動作確認用に
-// 実在信号の近傍ではなく、衝突円が登録されていることを間接確認する）
+// 衝突円が登録されていることを間接確認する（実位置オブジェクト由来）
 let foundHit = false;
 for (let x = -400; x <= 400 && !foundHit; x += 2)
   for (let z = -400; z <= 400; z += 2)
@@ -45,7 +47,6 @@ const krs = buildRoadside(kw, await roadside.getWindow(32, 7));
 console.log('kyoto station roadside', krs.stats, `${Date.now() - t0}ms`);
 assert.ok(krs.stats.trees > 100, 'real trees in Kyoto');
 assert.ok(krs.stats.signals > 30, 'real signals in Kyoto');
-assert.ok(krs.stats.derivedPoles > 100, 'derived poles in Kyoto');
 assert.ok(krs.stats.tris < 90000, 'kyoto triangle budget');
 assert.ok(Date.now() - t0 < 2000, 'build time sane');
 

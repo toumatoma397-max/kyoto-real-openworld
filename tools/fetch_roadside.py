@@ -3,16 +3,17 @@
 
 Real mapped positions only: power poles/towers, utility poles, street lamps,
 trees, traffic signals (nodes) and guard rails / fences / hedges / walls
-(ways). Note: utility poles along streets are barely mapped in Japan, so the
-runtime adds *estimated* poles and road markings derived from the real road
-geometry (see src/roadside.js); those are not in this dataset.
+(ways). Note: utility poles along streets are barely mapped in Japan
+(479 in Kameoka+Kyoto). Estimated poles were removed 2026-12-29 at the
+user's request; only real positions are shown. PLATEAU city furniture
+(Kyoto, Pontocho area only) is merged on top by tools/plateau_frn.py.
 
 Output: data/roadside/super_<sx>_<sz>.json + data/roadside/manifest.json
   {sx, sz, x0, z0, p:[[code,dx,dz,height_dm,crown_dm],...],
    l:[[code,id,[dx,dz,...]],...]}
   dx/dz are decimetres relative to the supertile origin (x0=sx*2500-250),
   same EPSG:6674-derived X/Z convention as fetch_city.py.
-  Point codes: 0 pole, 1 tower, 2 street lamp, 3 tree, 4 traffic signal.
+  Point codes: 0 pole, 1 tower, 2 street lamp, 3 tree, 4 traffic signal, 5 sign (PLATEAU).
   Line codes: 0 guard_rail, 1 fence, 2 hedge, 3 wall.
 Raw Overpass responses are cached under data/raw/roadside/ (gitignored).
 """

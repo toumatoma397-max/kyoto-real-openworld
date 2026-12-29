@@ -3,7 +3,7 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=roadside1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=kyoto1';
@@ -118,11 +118,11 @@ function addMesh(data, material, name, castShadows = false) {
   app.root.addChild(e);
   return e;
 }
-// 道路脇（電柱・電線・標示は推定配置、樹木・街灯・信号・柵等はOSM実位置）
+// 道路脇（電柱・信号・街灯・樹木・標識・柵等はOSM/PLATEAU実位置のみ。標示は道路中心線から生成）
 const cullNone = (m) => Object.assign(m, { cull: pc.CULLFACE_NONE });
 const ROADSIDE_MATS = {
   pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17), canopy: mat(0.24, 0.42, 0.22),
-  lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13),
+  lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13), sign: mat(0.85, 0.86, 0.88),
   barrier: cullNone(mat(0.55, 0.53, 0.5)), hedge: cullNone(mat(0.2, 0.36, 0.2)),
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
   marking: cullNone(mat(0.92, 0.92, 0.9)), markingY: cullNone(mat(0.92, 0.72, 0.18)),
@@ -160,12 +160,12 @@ function buildWindow(tiles, center) {
   addChunks(world.chunks, MATS);
   addChunks(buildBuildings(world, CHUNK).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof }, true);
-  // 推定電柱・標示は即時、OSM実位置オブジェクトは読み込み後に差し替える
+  // 標示は即時、実位置オブジェクトは読み込み後に差し替える
   addRoadside({ points: [], lines: [] });
   const token = ++roadsideToken;
   roadsideLoader.getWindow(center.cx, center.cz).then((objects) => {
     if (token === roadsideToken) addRoadside(objects);
-  }).catch(() => { /* 実位置分が読めなくても推定分だけで走れる */ });
+  }).catch(() => { /* 実位置分が読めなくても標示だけで走れる */ });
 }
 // 駅名の文字表示（ロゴなし）。書体・色・大きさは実物未確認の仮置き
 function addStationName() {

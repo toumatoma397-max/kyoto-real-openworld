@@ -6,15 +6,21 @@
    "name": "OpenStreetMap (Overpass API)",
    "license": "ODbL 1.0, (c) OpenStreetMap contributors",
    "url": "https://www.openstreetmap.org/copyright"
+  },
+  {
+   "name": "Project PLATEAU 京都市 都市設備モデル LOD3 (frn)",
+   "license": "PLATEAU Site Policy (出典表記)",
+   "url": "https://www.mlit.go.jp/plateau/site-policy/"
   }
  ],
  "stats": {
   "points": {
-   "4": 2087,
+   "4": 2088,
    "1": 930,
    "3": 10945,
-   "2": 1377,
-   "0": 479
+   "2": 1453,
+   "0": 498,
+   "5": 17
   },
   "lines": {
    "3": 2302,
@@ -1001,10 +1007,10 @@
    "file": "super_p6_p0.json",
    "sx": 6,
    "sz": 0,
-   "points": 972,
+   "points": 1029,
    "lines": 447,
-   "bytes": 44888,
-   "sha256": "28d4b02e1cccbf58b2a4841c55bbe50e32ee02b2d68c768e407500a7d40f85da"
+   "bytes": 46044,
+   "sha256": "f163ee768f5a90b25430fb0c0ff1b8e14750dc74f472d0388c6410a7aaf70e0c"
   },
   {
    "file": "super_p6_p1.json",
@@ -1127,10 +1133,10 @@
    "file": "super_p7_p0.json",
    "sx": 7,
    "sz": 0,
-   "points": 1952,
+   "points": 2008,
    "lines": 999,
-   "bytes": 104094,
-   "sha256": "9c65cf4eff50f211fb075104fb1cc00f8351a7d8c9eb1157fc8ecc6d78132b12"
+   "bytes": 105195,
+   "sha256": "9cdca7bfc7896e7240c6f872c7a99e60585610ad291f4d40e0a10fde51fae139"
   },
   {
    "file": "super_p7_p1.json",
@@ -1376,6 +1382,24 @@
    "sha256": "3cbee18d32c03ac3a88eebcbaf8287b8a4927285a0da24cada9d060c3dd77005"
   }
  ],
- "total_bytes": 782815,
- "total_gzip_bytes": 279439
+ "total_bytes": 785072,
+ "total_gzip_bytes": 280214,
+ "plateau_frn": {
+  "dataset": "26100_frn_lod3 (京都市 都市設備 LOD3, 先斗町周辺のみ)",
+  "added": {
+   "照明施設": 76,
+   "案内標識": 2,
+   "電柱": 14,
+   "補助標識": 3,
+   "交通信号機": 1,
+   "規制標識": 10,
+   "柱": 5,
+   "道路情報管理施設": 2
+  },
+  "skipped_dup_vs_osm": 132,
+  "z_sign_lamp_matches": {
+   "1": 0,
+   "-1": 0
+  }
+ }
 }

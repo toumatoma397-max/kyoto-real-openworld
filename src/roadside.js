@@ -1,14 +1,14 @@
-// 道路脇の景色（疾走感の通過感）。2系統を混ぜる:
-//  1) OSM実位置オブジェクト: 樹木・街灯・信号・送電鉄塔・電柱・
-//     ガードレール/フェンス/生垣/塀（data/roadside、tools/fetch_roadside.py）
-//  2) 推定配置: 日本では街路の電柱がOSMにほぼ未整備（亀岡+京都で479本のみ）
-//     のため、実道路形状に沿って電柱・電線・道路標示を決定的に配置する。
-//     実物と位置が一致する保証はない（推定）。建物・路面・水路・線路と
-//     重なる候補は除外し、走行路を塞がない。
+// 道路脇の景色（疾走感の通過感）。
+//  電柱・信号・街灯・樹木・送電鉄塔・標識・ガードレール/フェンス/生垣/塀は
+//  すべて実位置データのみ（OSM＋PLATEAU京都市都市設備LOD3、data/roadside）。
+//  推定配置の電柱・電線は2026-12-29に透摩指示で削除した（実位置に無いものは
+//  置かない）。日本では街路の電柱がOSMにほぼ未整備（亀岡+京都で479本）で、
+//  PLATEAU都市設備も先斗町周辺約1kmだけのため、電柱は実物よりかなり少ない。
+//  道路標示だけは実道路中心線に沿う生成（路面上の表示のため）。
 import { clamp } from './util.js?v=util1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
-const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
+const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -102,8 +102,8 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
     if (!chunks.has(key)) chunks.set(key, Object.fromEntries(KINDS.map((k) => [k, mesh()])));
     return chunks.get(key);
   };
-  const stats = { derivedPoles: 0, wires: 0, dashes: 0, edgeLines: 0,
-    trees: 0, lamps: 0, signals: 0, towers: 0, realPoles: 0, barriers: 0, skipped: 0 };
+  const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
+    towers: 0, realPoles: 0, signs: 0, barriers: 0, skipped: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -189,14 +189,6 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
   }
 
   // ---- OSM実位置オブジェクト ----
-  const realNear = new Map(); // 推定電柱との重複回避
-  const markReal = (x, z) => pushHash(realNear, 16, x, z, { x, z });
-  const hasRealNear = (x, z, r) => {
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
-      for (const p of realNear.get(`${Math.floor(x / 16) + i},${Math.floor(z / 16) + j}`) || [])
-        if (Math.hypot(x - p.x, z - p.z) < r) return true;
-    return false;
-  };
   const drawPole = (x, z, gy, h, yaw, crossLen = 1.8) => {
     const c = get(x, z);
     prism(c.pole, x, z, gy - 0.2, gy + h, 0.17, 0.12, 5, yaw);
@@ -224,7 +216,6 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       box(c.pole, p.x + ax * 0.8, gy + 6.95, p.z + az * 0.8, 1.7, 0.09, 0.09, yaw);
       box(c.lamp, p.x + ax * 1.55, gy + 6.88, p.z + az * 1.55, 0.75, 0.12, 0.28, yaw);
       addCircle(p.x, p.z, 0.16);
-      markReal(p.x, p.z);
       stats.lamps++;
     } else if (p.code === 4) { // 信号
       const near = nearestRoadSeg(p.x, p.z);
@@ -245,14 +236,20 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         box(c.lamp, lx, gy + 5.05, lz, 0.2, 0.2, 0.05, boxYaw);
       }
       addCircle(p.x, p.z, 0.18);
-      markReal(p.x, p.z);
       stats.signals++;
+    } else if (p.code === 5) { // 標識（PLATEAU都市設備の実位置）
+      const near = nearestRoadSeg(p.x, p.z);
+      const yaw = near ? Math.atan2(-near.dz, near.dx) + Math.PI / 2 : 0;
+      const h = clamp(p.h || 3, 2, 6);
+      prism(c.pole, p.x, p.z, gy - 0.2, gy + h, 0.06, 0.05, 5);
+      box(c.sign, p.x, gy + h - 0.35, p.z, 0.75, 0.6, 0.05, yaw);
+      addCircle(p.x, p.z, 0.12);
+      stats.signs++;
     } else if (p.code === 0) { // 実在の電柱
       const near = nearestRoadSeg(p.x, p.z);
       const yaw = near ? Math.atan2(-near.dz, near.dx) + Math.PI / 2 : hashStr(`${p.x},${p.z}`) % 180 * Math.PI / 180;
       drawPole(p.x, p.z, gy, clamp(p.h || 10, 6, 16), yaw);
       addCircle(p.x, p.z, 0.22);
-      markReal(p.x, p.z);
       stats.realPoles++;
     } else if (p.code === 1) { // 送電鉄塔（簡略ラチス）
       const h = clamp(p.h || 32, 15, 60);
@@ -275,7 +272,6 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       });
       prism(c.pole, p.x, p.z, gy + h * 0.8, gy + h * 1.04, 0.3, 0.12, 4, yaw);
       addCircle(p.x, p.z, baseR * 0.8, 'tower');
-      markReal(p.x, p.z);
       stats.towers++;
     }
   }
@@ -308,75 +304,6 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         const mx = (ax + bx) / 2, mz = (az + bz) / 2;
         if (!world.roadAt(mx, mz, world.tri(mx, mz))) addSegCollider(ax, az, bx, bz);
       }
-    }
-  }
-
-  // ---- 推定電柱＋電線（実道路形状に沿う） ----
-  const POLE_CLASSES = { trunk: 42, primary: 42, secondary: 42, tertiary: 45, unclassified: 45, residential: 48 };
-  const eligible = world.lines
-    .filter((l) => l.kind === 'road' && !l.bridge && !l.passage && !l.layer && POLE_CLASSES[l.highway])
-    .sort((a, b) => b.w - a.w);
-  const derivedHash = new Map();
-  const hasDerivedNear = (x, z, r) => {
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
-      for (const p of derivedHash.get(`${Math.floor(x / 18) + i},${Math.floor(z / 18) + j}`) || [])
-        if (Math.hypot(x - p.x, z - p.z) < r) return true;
-    return false;
-  };
-  for (const l of eligible) {
-    if (stats.derivedPoles >= 1600) break;
-    const spacing = POLE_CLASSES[l.highway];
-    const side = hashStr(l.id) % 2 ? 1 : -1;
-    const offset = l.w / 2 + 1.35;
-    const placed = [];
-    let acc = -(hashStr(l.id) % spacing);
-    for (let k = 1; k < l.p.length; k++) {
-      const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];
-      const segLen = Math.hypot(bx - ax, bz - az);
-      if (segLen < 0.01) continue;
-      const dx = (bx - ax) / segLen, dz = (bz - az) / segLen;
-      for (let s = spacing - acc; s <= segLen; s += spacing) {
-        const t = s / segLen;
-        const cxp = ax + (bx - ax) * t, czp = az + (bz - az) * t;
-        const roadY = l.y[k - 1] + (l.y[k] - l.y[k - 1]) * t;
-        const x = cxp - dz * side * offset, z = czp + dx * side * offset;
-        if (!inWin(x, z, 0) || stats.derivedPoles >= 1600) continue;
-        const gy = world.tri(x, z);
-        if (Math.abs(gy - roadY) > 2.5) { stats.skipped++; continue; }
-        if (world.roadAt(x, z, gy)) { stats.skipped++; continue; }
-        if (world.collisionAt(x, z, gy, 1.0)) { stats.skipped++; continue; }
-        if (hasRealNear(x, z, 16) || hasDerivedNear(x, z, 18)) { stats.skipped++; continue; }
-        const h = l.highway === 'residential' ? 9 : 10.5;
-        const yaw = Math.atan2(-dz, dx) + Math.PI / 2;
-        drawPole(x, z, gy, h, yaw);
-        // 変圧器（道路側）
-        const tx = x + dz * side * 0.42, tz = z - dx * side * 0.42;
-        prism(get(x, z).pole, tx, tz, gy + h - 2.6, gy + h - 1.7, 0.34, 0.34, 5, yaw);
-        addCircle(x, z, 0.22);
-        pushHash(derivedHash, 18, x, z, { x, z });
-        placed.push({ x, z, gy, h, dx, dz, side });
-        stats.derivedPoles++;
-      }
-      acc = (acc + segLen) % spacing;
-    }
-    // 電線: 同じ道路で連続して立った電柱同士をたるませて結ぶ
-    for (let i = 1; i < placed.length; i++) {
-      const a = placed[i - 1], b = placed[i];
-      const d = Math.hypot(b.x - a.x, b.z - a.z);
-      if (d < 22 || d > 62) continue;
-      const c = get((a.x + b.x) / 2, (a.z + b.z) / 2);
-      for (const end of [-0.82, 0.82]) {
-        const ax = a.x - a.dz * end, az = a.z + a.dx * end, ay = a.gy + a.h - 0.45;
-        const bx = b.x - b.dz * end, bz = b.z + b.dx * end, by = b.gy + b.h - 0.45;
-        const NSEG = 4;
-        for (let s = 1; s <= NSEG; s++) {
-          const pt = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * 0.75, az + (bz - az) * t];
-          const p0 = pt((s - 1) / NSEG), p1 = pt(s / NSEG);
-          quad(c.pole, [p0[0], p0[1] - 0.035, p0[2]], [p1[0], p1[1] - 0.035, p1[2]],
-            [p1[0], p1[1] + 0.035, p1[2]], [p0[0], p0[1] + 0.035, p0[2]], [0, 0, 1]);
-        }
-      }
-      stats.wires++;
     }
   }
 
