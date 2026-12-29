@@ -25,9 +25,13 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     g.putImageData(img, 0, 0);
   }), false);
   const mat = (diffuse, extra) => Object.assign(new pc.StandardMaterial(), { useMetalness: true, metalness: 0, diffuseMap: diffuse, ...extra });
-  const walls = ['#c9c2b4', '#a9aaa8', '#b89f8a'].map((c) => mat(facade(c), { gloss: 0.9, glossMap: gloss }));
+  const walls = ['#c9c2b4', '#a9aaa8', '#b89f8a', '#e3e0d8', '#8a6f5c'].map((c) => mat(facade(c), { gloss: 0.9, glossMap: gloss }));
   const roof = mat(null, { diffuse: new pc.Color(0.24, 0.26, 0.29), gloss: 0.45 });
-  [...walls, roof].forEach((m) => m.update());
+  // 屋根色のバリエーション（瓦の濃灰・茶・青灰。推定の外観）
+  const roofs = [roof,
+    mat(null, { diffuse: new pc.Color(0.38, 0.27, 0.20), gloss: 0.35 }),
+    mat(null, { diffuse: new pc.Color(0.30, 0.36, 0.42), gloss: 0.5 })];
+  [...walls, ...roofs].forEach((m) => m.update());
 
   // 空のグラデーションから環境光と反射を作る（HDRIの軽量代替。画像ファイルなし）
   // 高画質は解像度を上げ、太陽を描き足す（実景の映り込みではない）
@@ -61,7 +65,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
 
   let high = false;
   return {
-    walls, roof, setEnv,
+    walls, roof, roofs, setEnv,
     setQuality(v, roadMat) {
       high = v;
       roadMat.normalMap = v ? normal : null; roadMat.bumpiness = 0.5; roadMat.update();

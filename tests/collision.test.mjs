@@ -36,7 +36,7 @@ test('Stage 2 chunks and road/terrain parity preserved', () => {
       totalTris += c[k].indices.length / 3;
       assert.equal(c[k].positions.some((v) => !Number.isFinite(v)), false, `non-finite pos in ${k}`);
     }
-    const m = c.road;
+    for (const m of [c.road, c.roadLight, c.roadDirt])
     for (let i = 0; i < m.indices.length; i += 3) {
       const a = m.indices[i] * 3, b = m.indices[i + 1] * 3, d = m.indices[i + 2] * 3;
       const x = (m.positions[a] + m.positions[b] + m.positions[d]) / 3;
@@ -54,7 +54,7 @@ test('Stage 2 chunks and road/terrain parity preserved', () => {
     }
   }
   console.log(`  tris=${totalTris}, roadChecked=${checked}, buriedKnown=${buried}, maxRoadDiff=${maxDiff.toFixed(6)}m`);
-  assert.equal(totalTris, 255586); // 路肩整地を狭めた分、浮いた路肩のスカートが増えた
+  assert.equal(totalTris, 271940); // 景観: 枕木・レール追加分（+16,354）
   assert.ok(maxDiff < 0.02, `road height diff exceeded 2cm: ${maxDiff}`);
 });
 

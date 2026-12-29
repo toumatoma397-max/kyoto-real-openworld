@@ -16,7 +16,8 @@ export const camHeightForKmh = (kmh) => curve(Math.abs(kmh), [[0, 1.935], [60, 2
 // 注視点: 高速ほど遠く。低速では近めにしてバイクを画面中央寄りに置く
 export const lookAheadForKmh = (kmh) => curve(Math.abs(kmh), [[0, 4.5], [60, 6.2], [100, 8.6], [150, 10.5]]);
 // 遠景フォグ終端: 40km/hまでは通常の600m、高速でだけ背景が流れて消える
-export const fogEndForKmh = (kmh) => curve(Math.abs(kmh), [[0, 600], [40, 600], [100, 505], [150, 460]]);
+// 遠景の山並みが見える距離まで。高速でだけ少し縮んで背景が流れる
+export const fogEndForKmh = (kmh) => curve(Math.abs(kmh), [[0, 6500], [40, 6500], [100, 5600], [150, 5000]]);
 // モーションブラーの強さ 0..1。55km/h以下は0、100km/hで約0.47、140km/hで約0.80
 // （旧0.53/0.88から少し弱め、ビネット・ラインとの重なりを減らす）
 export const blurForKmh = (kmh) => {

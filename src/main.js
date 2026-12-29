@@ -2,18 +2,19 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=roadside1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=landscape1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=landscape1';
+import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=landscape1';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
-import { buildBuildings } from './buildings.js?v=kyoto1';
+import { buildBuildings } from './buildings.js?v=landscape1';
 import { createBike } from './bike.js?v=bike1';
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=stage6q';
+import { createFx } from './fx.js?v=landscape1';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=bike1';
 import { createExhaust } from './exhaust.js?v=util1';
-import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=speedtune1';
+import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=landscape1';
 import { createMotionBlur } from './motionblur.js?v=util1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=placewarp1';
@@ -41,12 +42,12 @@ window.visualViewport?.addEventListener('resize', fitCanvas);
 app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
 app.scene.ambientLight = new pc.Color(0.55, 0.6, 0.68);
 app.scene.fog.type = pc.FOG_LINEAR;
-app.scene.fog.color = new pc.Color(0.53, 0.66, 0.78);
-app.scene.fog.start = 90;
-app.scene.fog.end = 600;
+app.scene.fog.color = new pc.Color(0.62, 0.73, 0.84);
+app.scene.fog.start = 220; // 空気遠近法: 遠景の山並みを霞ませる
+app.scene.fog.end = 6500;
 
 const camera = new pc.Entity('camera');
-camera.addComponent('camera', { clearColor: new pc.Color(0.53, 0.66, 0.78), nearClip: 0.5, farClip: 800, fov: 65 });
+camera.addComponent('camera', { clearColor: new pc.Color(0.62, 0.73, 0.84), nearClip: 0.7, farClip: 9500, fov: 65 });
 app.root.addChild(camera);
 
 const sun = new pc.Entity('sun');
@@ -102,7 +103,41 @@ function asphaltTexture() {
 const roadMat = mat(1, 1, 1, { gloss: 0.2 });
 roadMat.diffuseMap = roadMat.emissiveMap = asphaltTexture();
 roadMat.update();
-const MATS = { terrain: MAT.groundA, skirt: Object.assign(mat(0.3, 0.31, 0.27), { cull: pc.CULLFACE_NONE }), road: roadMat, rail: mat(0.35, 0.3, 0.26), water: mat(0.2, 0.38, 0.52) };
+// 地面: 土地利用の頂点色 × 細かい粒テクスチャ
+function groundTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e8e8e2'; g.fillRect(0, 0, 256, 256);
+  let seed = 23;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 14000; i++) {
+    const v = 185 + Math.floor(rnd() * 65);
+    g.fillStyle = `rgb(${v},${v},${v - 6})`;
+    g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+  }
+  const t = new pc.Texture(app.graphicsDevice, { format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
+  t.setSource(c);
+  return t;
+}
+const terrainMat = mat(1, 1, 1);
+terrainMat.diffuseMap = groundTexture();
+terrainMat.vertexColors = true;
+terrainMat.update();
+const horizonMat = mat(1, 1, 1);
+horizonMat.vertexColors = true;
+horizonMat.update();
+const MATS = {
+  terrain: terrainMat,
+  skirt: Object.assign(mat(0.3, 0.31, 0.27), { cull: pc.CULLFACE_NONE }),
+  road: roadMat,
+  roadLight: mat(0.62, 0.61, 0.58),           // 歩道・小径の明るい舗装
+  roadDirt: mat(0.45, 0.38, 0.27),            // 農道の土
+  rail: mat(0.42, 0.40, 0.37),                // バラスト
+  sleeper: mat(0.30, 0.24, 0.18),             // 枕木
+  steel: mat(0.62, 0.64, 0.66, { metalness: 0.9, gloss: 0.85 }), // レール
+  water: mat(0.16, 0.34, 0.48, { gloss: 0.9, opacity: 0.94 }),
+};
 
 let world = null;
 function addMesh(data, material, name, castShadows = false) {
@@ -111,6 +146,7 @@ function addMesh(data, material, name, castShadows = false) {
   mesh.setPositions(data.positions);
   mesh.setNormals(data.normals);
   mesh.setUvs(0, data.uvs);
+  if (data.colors?.length) mesh.setColors(data.colors, 4);
   mesh.setIndices(data.indices);
   mesh.update();
   const e = new pc.Entity(name);
@@ -121,7 +157,8 @@ function addMesh(data, material, name, castShadows = false) {
 // 道路脇（電柱・信号・街灯・樹木・標識・柵等はOSM/PLATEAU実位置のみ。標示は道路中心線から生成）
 const cullNone = (m) => Object.assign(m, { cull: pc.CULLFACE_NONE });
 const ROADSIDE_MATS = {
-  pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17), canopy: mat(0.24, 0.42, 0.22),
+  pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17),
+  canopy: mat(0.24, 0.42, 0.22), canopy2: mat(0.18, 0.36, 0.18), canopy3: mat(0.34, 0.50, 0.22),
   lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13), sign: mat(0.85, 0.86, 0.88),
   barrier: cullNone(mat(0.55, 0.53, 0.5)), hedge: cullNone(mat(0.2, 0.36, 0.2)),
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
@@ -136,7 +173,7 @@ function addRoadside(objects) {
   for (const [key, c] of currentRoadside.chunks)
     for (const [kind, material] of Object.entries(ROADSIDE_MATS)) {
       const e = addMesh(c[kind], material, `roadside_${kind}_${key}`,
-        kind === 'pole' || kind === 'canopy' || kind === 'trunk' || kind === 'signal');
+        kind === 'pole' || kind.startsWith('canopy') || kind === 'trunk' || kind === 'signal');
       if (e) roadsideEntities.push(e);
     }
 }
@@ -146,9 +183,19 @@ function disposeWindow() {
   for (const e of windowEntities) e.destroy();
   windowEntities = [];
 }
-function buildWindow(tiles, center) {
+const landuseLoader = createLanduseLoader();
+const horizonLoader = createHorizonLoader();
+let horizonData = null, horizonEntity = null;
+function refreshHorizon(center) {
+  if (!horizonData) return;
+  horizonEntity?.destroy();
+  horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK),
+    horizonMat, 'horizon');
+}
+function buildWindow(tiles, center, landSample = null) {
   disposeWindow();
-  world = buildWorld(tiles, center);
+  world = buildWorld(tiles, center, landSample);
+  refreshHorizon(center);
   minimap?.markDirty();
   const addChunks = (chunks, mats, castShadows = false) => {
     for (const [key, c] of chunks)
@@ -159,7 +206,8 @@ function buildWindow(tiles, center) {
   };
   addChunks(world.chunks, MATS);
   addChunks(buildBuildings(world, CHUNK).chunks,
-    { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof }, true);
+    { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
+      roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2] }, true);
   // 標示は即時、実位置オブジェクトは読み込み後に差し替える
   addRoadside({ points: [], lines: [] });
   const token = ++roadsideToken;
@@ -216,17 +264,33 @@ let centerTile = { cx: 0, cz: 0 };
 let loadingTile = null;
 let coreTiles = null;
 
+// 区画データと土地利用を並行読み込み（土地利用が失敗しても走れる）
+async function loadTilesAndLand(cx, cz, tilesPromise) {
+  const [tiles, land] = await Promise.all([
+    tilesPromise,
+    landuseLoader.getWindow(cx, cz).catch(() => null),
+  ]);
+  return { tiles, land };
+}
+
 async function loadWorld() {
   try {
     const f = (n) => (n < 0 ? 'm' + -n : 'p' + n);
     const names = [];
     for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) names.push(`tile_${f(x)}_${f(z)}.json`);
-    coreTiles = await Promise.all(names.map(async (n) => {
+    const corePromise = Promise.all(names.map(async (n) => {
       const res = await fetch(`./data/tiles/${n}`);
       if (!res.ok) throw new Error(`${n} ${res.status}`);
       return res.json();
     }));
-    buildWindow(coreTiles, centerTile);
+    const loaded = await loadTilesAndLand(0, 0, corePromise);
+    coreTiles = loaded.tiles;
+    buildWindow(coreTiles, centerTile, loaded.land);
+    // 遠景の山並みは裏で読んで、届いたら現在の窓の外側へ足す
+    horizonLoader.load().then((data) => {
+      horizonData = data;
+      refreshHorizon(centerTile);
+    }).catch(() => { /* 遠景が読めなくても窓内はそのまま */ });
     const std = (r, g, b, metalness, gloss) => {
       const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
       m.update(); return m;
@@ -248,15 +312,15 @@ function maybeRecenter(cx, cz) {
   if (cx === centerTile.cx && cz === centerTile.cz) return;
   if (!city.has(cx, cz)) return; // 市域外へは窓を進めない（窓の端が市域の限界）
   loadingTile = { cx, cz };
-  const load = (cx === 0 && cz === 0 && coreTiles)
+  const load = loadTilesAndLand(cx, cz, (cx === 0 && cz === 0 && coreTiles)
     ? Promise.resolve(coreTiles)
-    : city.getWindow(cx, cz);
-  load.then((tiles) => {
+    : city.getWindow(cx, cz));
+  load.then(({ tiles, land }) => {
     loadingTile = null;
     const px = Math.round(pos.x / CHUNK), pz = Math.round(pos.z / CHUNK);
     if (Math.abs(px - cx) > 1 || Math.abs(pz - cz) > 1) return; // 通り過ぎていたら次フレームで再判定
     centerTile = { cx, cz };
-    buildWindow(tiles, centerTile);
+    buildWindow(tiles, centerTile, land);
     pos.y = world.heightAt(pos.x, pos.z, pos.y);
   }).catch((err) => {
     loadingTile = null;
@@ -464,9 +528,10 @@ async function warpToStation(st) {
     const cx = Math.round(st.x / CHUNK), cz = Math.round(st.z / CHUNK);
     if (!city.has(cx, cz)) throw new Error(`${st.name}はマップ範囲外です`);
     loadingTile = { cx, cz }; // 読み込み中の区画切替と競合させない
-    const tiles = (cx === 0 && cz === 0 && coreTiles) ? coreTiles : await city.getWindow(cx, cz);
+    const { tiles, land } = await loadTilesAndLand(cx, cz,
+      (cx === 0 && cz === 0 && coreTiles) ? Promise.resolve(coreTiles) : city.getWindow(cx, cz));
     centerTile = { cx, cz };
-    buildWindow(tiles, centerTile);
+    buildWindow(tiles, centerTile, land);
     const r = world.nearestRoad(st.x, st.z, heading);
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);

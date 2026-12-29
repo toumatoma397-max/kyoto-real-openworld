@@ -1,6 +1,7 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
 import { STATION_SKIP, stationSolids } from './station.js?v=stage6';
 import { clamp } from './util.js?v=util1';
+import { terrainColor } from './landuse.js?v=landscape1';
 export const CHUNK = 500, CELL = 5, BIKE_RADIUS = 0.5;
 const N = 301, LIFT = 0.08, SP = 2.5, HASH_CELL = 10, MAX_STEP = 0.4;
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5, service: 3.5, living_street: 4, pedestrian: 4, footway: 2, path: 1.8, cycleway: 2, steps: 2, track: 3 };
@@ -70,7 +71,7 @@ function nearestRingEdge(x, z, rings) {
   return { dist: bestDist, px: bestPx, pz: bestPz, ax: bestAx, az: bestAz, bx: bestBx, bz: bestBz };
 }
 
-export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
+export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) {
   // 3x3区画の窓。中心区画(center)を指定すれば亀岡市全域のどこでも同じ処理で組める
   const MIN_X = center.cx * CHUNK - 750, MIN_Z = center.cz * CHUNK - 750;
   const LIMIT = { minX: MIN_X + 10, maxX: MIN_X + 1490, minZ: MIN_Z + 10, maxZ: MIN_Z + 1490 };
@@ -152,7 +153,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
     let kind, w;
     if (f.kind === 'highway') { kind = 'road'; w = ROAD_W[tg.highway] || 5; }
     else if (f.kind === 'railway' && tg.railway === 'rail') { kind = 'rail'; w = 3.6; }
-    else if (f.kind === 'waterway') { kind = 'water'; w = 4; }
+    else if (f.kind === 'waterway') { kind = 'water'; w = { river: 13, canal: 7, stream: 3, ditch: 1.4, drain: 1.4 }[tg.waterway] || 4; }
     else continue;
     seen.add(f.id);
     if (yes(tg.area) || (yes(tg.tunnel) && tg.tunnel !== 'building_passage')) continue;
@@ -178,7 +179,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
       }
     }
     if (!bridge) y = y.map((v, k) => applyFlat(p[k][0], p[k][1], v)); // 駅前は平らに
-    lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage, highway: tg.highway || null });
+    lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage, highway: tg.highway || null, sub: tg.waterway || tg.railway || null });
   }
   // 3) 道路の下の地形を路面高さへ整地（橋は除く）。
   // 以前は近傍の最低値をそのまま入れていたため5m格子ごとに段差ができた。
@@ -221,12 +222,13 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
   const chunks = new Map();
   const get = (cx, cz) => {
     const key = `${cx},${cz}`;
-    if (!chunks.has(key)) chunks.set(key, { road: mesh(), rail: mesh(), water: mesh(), terrain: mesh(), skirt: mesh() });
+    if (!chunks.has(key)) chunks.set(key, { road: mesh(), roadLight: mesh(), roadDirt: mesh(), rail: mesh(), sleeper: mesh(), steel: mesh(), water: mesh(), terrain: mesh(), skirt: mesh() });
     return chunks.get(key);
   };
-  function mesh() { return { positions: [], normals: [], uvs: [], indices: [] }; }
-  const vert = (m, x, y, z, nx = 0, ny = 1, nz = 0) => {
+  function mesh() { return { positions: [], normals: [], uvs: [], colors: [], indices: [] }; }
+  const vert = (m, x, y, z, nx = 0, ny = 1, nz = 0, color = null) => {
     m.positions.push(x, y, z); m.normals.push(nx, ny, nz); m.uvs.push(x / 4, z / 4);
+    if (color) m.colors.push(color[0], color[1], color[2], 1);
     return m.positions.length / 3 - 1;
   };
   for (let cz = center.cz - 1; cz <= center.cz + 1; cz++) for (let cx = center.cx - 1; cx <= center.cx + 1; cx++) {
@@ -235,7 +237,10 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
       const a = grid[j * N + Math.max(0, i - 1)], b = grid[j * N + Math.min(N - 1, i + 1)];
       const c = grid[Math.max(0, j - 1) * N + i], d = grid[Math.min(N - 1, j + 1) * N + i];
       const nx = a - b, ny = 2 * CELL, nz = c - d, len = Math.hypot(nx, ny, nz);
-      vert(m, MIN_X + i * CELL, grid[j * N + i], MIN_Z + j * CELL, nx / len, ny / len, nz / len);
+      const vx = MIN_X + i * CELL, vz = MIN_Z + j * CELL, vy = grid[j * N + i];
+      const slope = Math.hypot(b - a, d - c) / (2 * CELL);
+      const code = landSample ? landSample(vx, vz) : 0;
+      vert(m, vx, vy, vz, nx / len, ny / len, nz / len, terrainColor(code, vx, vz, vy, slope));
     }
     for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) {
       const a = j * 101 + i, b = a + 1, c = a + 101, d = c + 1;
@@ -256,6 +261,12 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
   for (const l of lines) {
     const off = l.kind === 'water' ? 0.05 : l.kind === 'rail' ? LIFT + 0.03 : LIFT;
     const hw = l.w / 2;
+    // 路面の種類分け（歩道・小径は明るい舗装、農道は土）。衝突は共通
+    const drawKind = l.kind !== 'road' ? l.kind
+      : l.highway === 'track' ? 'roadDirt'
+      : ['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'living_street'].includes(l.highway) ? 'roadLight'
+      : 'road';
+    let railAcc = 0; // 枕木の間隔（線路の実形状に沿って刻む）
     const side = l.p.map(([x, z], k) => {
       const a = l.p[Math.max(0, k - 1)], b = l.p[Math.min(l.p.length - 1, k + 1)];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -265,13 +276,41 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
       const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k], [sx, sz] = side[k - 1], [tx, tz] = side[k];
       const cx = Math.round((ax + bx) / 2 / CHUNK), cz = Math.round((az + bz) / 2 / CHUNK);
       if (Math.abs(cx - center.cx) > 1 || Math.abs(cz - center.cz) > 1) continue; // 3x3の外は描かない
-      const m = get(cx, cz)[l.kind], y0 = l.y[k - 1] + off, y1 = l.y[k] + off;
-      const q0x = ax + sx, q0z = az + sz, q1x = ax - sx, q1z = az - sz;
-      const q2x = bx + tx, q2z = bz + tz, q3x = bx - tx, q3z = bz - tz;
+      const m = get(cx, cz)[drawKind], y0 = l.y[k - 1] + off, y1 = l.y[k] + off;
+      // 線路のバラストは衝突幅(3.6m)より広く見せる
+      const vis = l.kind === 'rail' ? 1.28 : 1;
+      const q0x = ax + sx * vis, q0z = az + sz * vis, q1x = ax - sx * vis, q1z = az - sz * vis;
+      const q2x = bx + tx * vis, q2z = bz + tz * vis, q3x = bx - tx * vis, q3z = bz - tz * vis;
       const v = vert(m, q0x, y0, q0z);
       vert(m, q1x, y0, q1z); vert(m, q2x, y1, q2z); vert(m, q3x, y1, q3z);
       m.indices.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
       if (l.kind === 'rail') {
+        // 枕木とレール（1067mm軌間）。実線路形状に沿う生成
+        const segLen = Math.hypot(bx - ax, bz - az) || 1;
+        const ux = (bx - ax) / segLen, uz = (bz - az) / segLen;
+        const px = -uz, pz = ux;
+        const chunk = get(cx, cz);
+        while (railAcc < segLen) {
+          const t = railAcc / segLen;
+          const mx = ax + (bx - ax) * t, mz = az + (bz - az) * t;
+          const my = y0 + (y1 - y0) * t + 0.07;
+          const sv = vert(chunk.sleeper, mx + px * 1.1 - ux * 0.28, my, mz + pz * 1.1 - uz * 0.28);
+          vert(chunk.sleeper, mx - px * 1.1 - ux * 0.28, my, mz - pz * 1.1 - uz * 0.28);
+          vert(chunk.sleeper, mx + px * 1.1 + ux * 0.28, my, mz + pz * 1.1 + uz * 0.28);
+          vert(chunk.sleeper, mx - px * 1.1 + ux * 0.28, my, mz - pz * 1.1 + uz * 0.28);
+          chunk.sleeper.indices.push(sv, sv + 2, sv + 1, sv + 1, sv + 2, sv + 3);
+          railAcc += 1.35;
+        }
+        railAcc -= segLen;
+        for (const sg of [1, -1]) { // レール2本（鋼の帯）
+          const ox = px * sg * 0.535, oz = pz * sg * 0.535;
+          const wx = px * 0.04, wz = pz * 0.04;
+          const rv = vert(chunk.steel, ax + ox + wx, y0 + 0.16, az + oz + wz);
+          vert(chunk.steel, ax + ox - wx, y0 + 0.16, az + oz - wz);
+          vert(chunk.steel, bx + ox + wx, y1 + 0.16, bz + oz + wz);
+          vert(chunk.steel, bx + ox - wx, y1 + 0.16, bz + oz - wz);
+          chunk.steel.indices.push(rv, rv + 2, rv + 1, rv + 1, rv + 2, rv + 3);
+        }
         insertBox(railHash, Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw,
           { id: l.id, ax, az, bx, bz, y0, y1, hw, bridge: l.bridge, layer: l.layer });
         railSegs++;

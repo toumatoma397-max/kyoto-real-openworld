@@ -8,7 +8,7 @@
 import { clamp } from './util.js?v=util1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
-const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
+const KINDS = ['pole', 'canopy', 'canopy2', 'canopy3', 'trunk', 'lamp', 'signal', 'sign', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -204,7 +204,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       const h = clamp(p.h || 6.5, 3, 18);
       const crownR = clamp(p.crown ? p.crown / 2 : h * 0.28, 1.1, 4.5);
       prism(c.trunk, p.x, p.z, gy - 0.2, gy + h * 0.48, 0.16, 0.1, 5);
-      octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR, h * 0.34, crownR);
+      octa(c[['canopy', 'canopy2', 'canopy3'][hashStr(`${p.x},${p.z}`) % 3]], p.x, gy + h * 0.74, p.z, crownR, h * 0.34, crownR);
       addCircle(p.x, p.z, 0.28, 'tree');
       stats.trees++;
     } else if (p.code === 2) { // 街灯

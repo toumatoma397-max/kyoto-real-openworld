@@ -86,8 +86,8 @@ assert.ok(rpmNorm(140, true) > rpmNorm(100, true) && rpmNorm(140, true) < 0.95, 
 console.log('speedfx test PASS');
 
 // 総合調整の回帰: 注視点・フォグ・ビネット・音・重ねがけ上限・加速ラグ
-assert.equal(fogEndForKmh(30), 600, '低速ではフォグ通常');
-assert.ok(fogEndForKmh(100) < 530 && fogEndForKmh(150) >= 460);
+assert.equal(fogEndForKmh(30), 6500, '低速ではフォグ通常（遠景の山並みまで）');
+assert.ok(fogEndForKmh(100) < 5800 && fogEndForKmh(150) >= 5000);
 assert.ok(lookAheadForKmh(100) > lookAheadForKmh(30));
 assert.equal(vignetteForKmh(60), 0); assert.ok(vignetteForKmh(140) <= 0.22);
 {
@@ -101,7 +101,7 @@ assert.equal(vignetteForKmh(60), 0); assert.ok(vignetteForKmh(140) <= 0.22);
   const fx = createSpeedFx(); let r;
   for (let i = 0; i < 600; i++) r = fx.update(1 / 60, { speed: 140 / 3.6, accel: 0, heading: 0 });
   assert.ok(r.blur > 0.7 && r.vignette < 0.16 && r.streak < 0.65, `重ねがけ blur${r.blur} vig${r.vignette} streak${r.streak}`);
-  assert.ok(r.fogEnd > 455 && r.fogEnd < 490);
+  assert.ok(r.fogEnd > 5000 && r.fogEnd < 5600);
   // 加速でカメラが置いていかれ、ブレーキで寄る
   const fx2 = createSpeedFx();
   for (let i = 0; i < 300; i++) r = fx2.update(1 / 60, { speed: 60 / 3.6, accel: 0, heading: 0 });
