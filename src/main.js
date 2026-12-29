@@ -14,6 +14,7 @@ import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=precip3d1';
 import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
+import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
 import { createPhysics, createLegacyPhysics } from './physics.js?v=batch1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
@@ -431,6 +432,53 @@ for (const key of Object.keys(input)) {
   el.addEventListener('pointercancel', off);
 }
 
+// ---- 視点移動（キャンバス上のドラッグ/ピンチ/ホイール。ボタン上では開始しない） ----
+const orbit = createOrbit();
+{
+  const pointers = new Map();
+  let pinchDist = 0, lastTapAt = 0, downAt = 0, movedPx = 0;
+  const nowSec = () => performance.now() / 1000;
+  canvas.addEventListener('pointerdown', (e) => {
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    orbit.setDragging(true, nowSec());
+    if (pointers.size === 1) { downAt = Date.now(); movedPx = 0; }
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchDist > 0 && d > 0) orbit.pinch(d / pinchDist);
+      pinchDist = d;
+      movedPx = 99;
+    } else if (pointers.size === 1) {
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      movedPx += Math.abs(dx) + Math.abs(dy);
+      if (movedPx > 4) orbit.drag(dx, dy);
+    }
+  });
+  const endPointer = (e) => {
+    const wasTap = pointers.size === 1 && movedPx <= 4 && Date.now() - downAt < 350;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchDist = 0;
+    if (pointers.size === 0) orbit.setDragging(false, nowSec());
+    if (wasTap && e.type === 'pointerup') {
+      const now = Date.now();
+      if (now - lastTapAt < 350) orbit.reset(); // ダブルタップで後方視点へ
+      lastTapAt = now;
+    }
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); orbit.wheel(e.deltaY); }, { passive: false });
+}
+
 // ---- 画質切替（軽量 / 標準 / 高画質）とFPS計測 ----
 const MODES = ['lite', 'standard', 'high'];
 const LABEL = { lite: '軽量', standard: '標準', high: '高画質' };
@@ -614,6 +662,7 @@ function returnToRoad() {
   pos.set(r.x, r.y, r.z);
   heading = r.headingDeg;
   if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
+  orbit.reset();
   speed = 0;
   const rad = heading * pc.math.DEG_TO_RAD;
   camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76); // カメラも後ろへ瞬間移動
@@ -652,6 +701,7 @@ async function warpToStation(st) {
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);
     if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
+  orbit.reset();
     speed = 0;
     const rad = heading * pc.math.DEG_TO_RAD;
     camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76);
@@ -849,23 +899,29 @@ app.on('update', (dt) => {
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
   body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
-  const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
+  orbit.update(rawDt, speed, performance.now() / 1000);
+  const orb = orbit.state;
+  const camRad = (sf.camHeading + orb.yaw) * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
   const camRight = new pc.Vec3(-camFwd.z, 0, camFwd.x);
-  const want = pos.clone().sub(camFwd.clone().scale(sf.dist))
-    .add(camRight.scale(sf.sideOffset)) // コーナー外側へ少し膨らむ
-    .add(new pc.Vec3(sf.shakeX, sf.height + sf.shakeY, 0));
+  const camDist = orbitDistance(sf.dist, orb.distScale);
+  const camHeight = Math.max(0.6, sf.height + Math.sin(orb.pitch * pc.math.DEG_TO_RAD) * camDist * 0.7);
+  const want = pos.clone().sub(camFwd.clone().scale(camDist * Math.cos(orb.pitch * pc.math.DEG_TO_RAD * 0.6)))
+    .add(camRight.scale(orb.active ? 0 : sf.sideOffset)) // コーナー外側へ少し膨らむ
+    .add(new pc.Vec3(sf.shakeX, camHeight + sf.shakeY, 0));
   camPos.lerp(camPos, want, 1 - Math.pow(0.0005, dt));
   camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.0);
   camera.setPosition(camPos);
   // 注視点も勾配に沿わせる（登りで路面の先が下に逃げて平らに見えるのを防ぐ）
-  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * sf.lookAhead + 1;
+  const lookBlend = Math.max(0, Math.cos(orb.yaw * pc.math.DEG_TO_RAD)); // 横・前視点ではバイク中心を見る
+  const lookAheadEff = sf.lookAhead * lookBlend;
+  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * lookAheadEff + 1;
   const rollRad = sf.rollDeg * pc.math.DEG_TO_RAD;
   // upベクトルを進行方向まわりに倒してロールさせる
   const upX = -Math.cos(camRad) * Math.sin(rollRad), upZ = Math.sin(camRad) * Math.sin(rollRad);
   const lookRad = heading * pc.math.DEG_TO_RAD;
-  camera.lookAt(pos.x - Math.sin(lookRad) * sf.lookAhead, lookY,
-    pos.z - Math.cos(lookRad) * sf.lookAhead, upX, Math.cos(rollRad), upZ);
+  camera.lookAt(pos.x - Math.sin(lookRad) * lookAheadEff, lookY,
+    pos.z - Math.cos(lookRad) * lookAheadEff, upX, Math.cos(rollRad), upZ);
   // 雨雪3D粒子: 中心は少し前方。明るさは環境光と太陽から、夜は前照灯の範囲で濃くなる
   const ambAvg = (twCur.ambient[0] + twCur.ambient[1] + twCur.ambient[2]) / 3;
   const bikeRad = heading * pc.math.DEG_TO_RAD;

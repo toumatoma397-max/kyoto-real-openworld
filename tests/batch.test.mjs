@@ -53,3 +53,29 @@ assert(pierOffsets(200, 8).length >= 4);
 assert(girderDepth('large') > girderDepth('small'));
 
 console.log('batch.test PASS');
+
+// camera-orbit
+import { createOrbit, orbitDistance, wrapDeg } from '../src/camera-orbit.js';
+{
+  const o = createOrbit();
+  o.drag(-200, 0); // 左ドラッグでyaw+
+  assert(o.state.yaw > 50, `orbit yaw ${o.state.yaw}`);
+  o.drag(0, -500);
+  assert(o.state.pitch <= 38, 'pitch clamp');
+  o.pinch(2);
+  assert(o.state.distScale < 1, 'pinch closer');
+  assert.equal(orbitDistance(6, 0.1), 3);
+  assert.equal(orbitDistance(6, 3), 12);
+  assert.equal(wrapDeg(270), -90);
+  // 停止中は保持、走行中は1.2秒後から戻る
+  o.setDragging(false, 100);
+  o.update(0.5, 0, 105);
+  assert(Math.abs(o.state.yaw) > 50, 'kept while stopped');
+  o.update(0.5, 10, 100.5);
+  assert(Math.abs(o.state.yaw) > 50, 'kept during grace');
+  for (let i = 0; i < 240; i++) o.update(1 / 60, 10, 102 + i / 60);
+  assert(!o.state.active && o.state.yaw === 0, 'auto return while riding');
+  o.drag(100, 100); o.reset();
+  assert(o.state.yaw === 0 && o.state.distScale === 1, 'reset');
+}
+console.log('camera-orbit PASS');
