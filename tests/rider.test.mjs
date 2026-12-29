@@ -165,3 +165,59 @@ for (let i = 0; i < 50; i++) {
   for (const [k, options] of Object.entries(RIDER_HEAD_OPTIONS)) assert(options.includes(c.head[k]), `random head ${k}`);
 }
 console.log(`rider head PASS (max ${maxTris} tris, ${maxDraws} draws)`);
+
+// ---- ④ 服装・装備（普通服含む） ----
+import { RIDER_OUTFIT_OPTIONS } from '../src/rider.js';
+// 不正な選択は既定値へ、旧保存（outfitなし）は既定値で補う
+assert.deepEqual(normalizeRiderConfig({ outfit: { top: 'x', bottom: 3 } }).outfit,
+  { top: 'racing', bottom: 'racing', gloves: 'racing', boots: 'racing', gear: 'none' });
+assert.deepEqual(normalizeRiderConfig({ head: { helmet: 'open' } }).outfit, DEFAULT_RIDER_CONFIG.outfit);
+assert.equal(normalizeRiderConfig({ colors: { pants: '#ABCDEF' } }).colors.pants, '#abcdef');
+assert.equal(normalizeRiderConfig({}).colors.pants, DEFAULT_RIDER_CONFIG.colors.pants);
+// 普通服: Tシャツは素肌の腕、短パンは素肌の脚、ジーンズはパンツ素材、スニーカーはライン色
+const casual = riderGeometry({ outfit: { top: 'tee', bottom: 'shorts', gloves: 'short', boots: 'sneakers', gear: 'backpack' },
+  head: { helmet: 'none', hair: 'short', face: 'standard' } });
+assert(Object.keys(casual.riderUpper).includes('skin'), 'tee shows arms');
+assert(Object.keys(casual.riderLower).includes('skin'), 'shorts show legs');
+assert(Object.keys(casual.riderLower).includes('pants'), 'shorts pants color');
+assert(Object.keys(casual.riderLower).includes('suitAccent'), 'sneakers accent');
+const denim = riderGeometry({ outfit: { top: 'hoodie', bottom: 'denim', gloves: 'mesh', boots: 'sneakers', gear: 'waist' } });
+assert(Object.keys(denim.riderLower).includes('pants') && !Object.keys(denim.riderLower).includes('suit'),
+  'denim replaces suit in lower');
+// 既定は分離前と同一（上の基準値テストで固定済み）。
+// 服装の増分は頭と独立なので、全服装組合せを既定の頭で測り、
+// 最悪の頭（実測: 最大8,004三角形・13描画）を足しても予算内かを見る
+let outfitMaxTris = 0, outfitMaxDraws = 0;
+for (const top of RIDER_OUTFIT_OPTIONS.top)
+  for (const bottom of RIDER_OUTFIT_OPTIONS.bottom)
+    for (const gloves of RIDER_OUTFIT_OPTIONS.gloves)
+      for (const boots of RIDER_OUTFIT_OPTIONS.boots)
+        for (const gear of RIDER_OUTFIT_OPTIONS.gear) {
+          const g = riderGeometry({ outfit: { top, bottom, gloves, boots, gear } });
+          const [t, d] = riderTotals(g);
+          outfitMaxTris = Math.max(outfitMaxTris, t - 4936 + 8004);
+          outfitMaxDraws = Math.max(outfitMaxDraws, d - 10 + 13);
+          assert(t - 4936 + 8004 <= 9000 && d - 10 + 13 <= 14,
+            `outfit budget ${top}/${bottom}/${gloves}/${boots}/${gear} ${t}tris ${d}draws`);
+        }
+// 極端体格＋普通服＋リュックでも予算内、靴の底面（ステップ接続）は既定と同じ高さ
+const gCasualExtreme = riderGeometry({ body: { height: 1.12, build: 1.32, shoulder: 1.22, hips: 1.22 },
+  outfit: { top: 'tee', bottom: 'shorts', gloves: 'mesh', boots: 'sneakers', gear: 'backpack' },
+  head: { helmet: 'open', hair: 'long', face: 'round' } });
+assert(riderTotals(gCasualExtreme)[0] <= 9000 && riderTotals(gCasualExtreme)[1] <= 14, 'extreme casual budget');
+const soleY = (g) => Math.min(...Object.values(g.riderLower).flatMap((m) =>
+  m.positions.filter((_, i) => i % 3 === 1)));
+assert(Math.abs(soleY(casual) - soleY(geo)) < 0.01, `sole height ${soleY(casual)} vs ${soleY(geo)}`);
+// ランダムの服装・パンツ色が有効
+for (let i = 0; i < 50; i++) {
+  const c = randomRiderConfig(rnd);
+  for (const [k, options] of Object.entries(RIDER_OUTFIT_OPTIONS)) assert(options.includes(c.outfit[k]), `random outfit ${k}`);
+  assert(/^#[0-9a-f]{6}$/.test(c.colors.pants), 'random pants color');
+}
+// 流行私服: ロングコート＋ワイドパンツ＋ローファー＋ビーニー
+const trendy = riderGeometry({ outfit: { top: 'longcoat', bottom: 'wide', gloves: 'short', boots: 'loafers', gear: 'waist' },
+  head: { helmet: 'beanie', hair: 'long', face: 'standard' } });
+assert(Object.keys(trendy.riderHead).includes('suitAccent') && !Object.keys(trendy.riderHead).includes('helmet'),
+  'beanie is not a helmet');
+assert(riderTotals(trendy)[0] <= 9000 && riderTotals(trendy)[1] <= 14, 'trendy budget');
+console.log(`rider outfit PASS (max ${outfitMaxTris} tris, ${outfitMaxDraws} draws)`);

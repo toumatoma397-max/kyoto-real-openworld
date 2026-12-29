@@ -4,9 +4,9 @@
 // 構造: sprung（車体・タンク・シート・排気・フォーク上部。サスペンションで沈む）
 //       steerUpper / steerLower（操舵軸まわりに前輪・フォーク・ハンドル・ミラーが連動）
 //       swing（スイングアーム・チェーン）/ wheels（回転）/ 接地影（車体ルート直下）
-import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=rider3';
-import { createRider, riderGeometry, riderMaterials, applyRiderColors, normalizeRiderConfig, DEFAULT_RIDER_CONFIG } from './rider.js?v=rider3';
-export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=rider3';
+import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=walk1';
+import { createRider, riderGeometry, riderMaterials, applyRiderColors, normalizeRiderConfig, DEFAULT_RIDER_CONFIG } from './rider.js?v=walk1';
+export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=walk1';
 // 操舵軸: トップブリッジ付近を通り、キャスター角約22度で前輪接地点の少し前へ抜ける
 export const STEER_PIVOT = [0, 0.92, -0.43];
 export const STEER_AXIS = unit([0, 0.62, 0.25]); // 上向き（正の回転で左へ切れる）
@@ -156,6 +156,32 @@ export function bikeGeometry(riderConfig = DEFAULT_RIDER_CONFIG) {
     riderLower: rider.riderLower, riderUpper: rider.riderUpper, riderHead: rider.riderHead };
 }
 
+// メット掛け: 降車中、ヘルメットを左ミラーに掛けた形。原点は掛け位置（ミラー付近）。
+// 形はカスタマイズの種類（フルフェイス／ジェット／半キャップ）に合わせ、色は素材共有で追従する。
+export function hungHelmetGeometry(cfgInput = DEFAULT_RIDER_CONFIG) {
+  const cfg = normalizeRiderConfig(cfgInput);
+  const type = cfg.head.helmet;
+  const g = {};
+  if (type === 'none') return g;
+  const parts = [];
+  const { tube, ball, boxX } = createGeometryKit(parts);
+  const r = 0.145 * (0.93 + 0.07 * cfg.body.height);
+  if (type === 'full') {
+    ball(g, 'helmet', [0, -0.1, 0], r, [0.92, 1.04, 1.14]);
+    tube(g, 'helmet', [[0, -0.19, -0.07], [0, -0.21, -0.15]], 0.075, 0.06); // チンバー
+    boxX(g, 'visor', [0, -0.075, -0.135], 0.2, 0.085, 0.05, -0.32);          // シールド
+    tube(g, 'suitAccent', [[0, 0.04, -0.07], [0, 0.05, 0.11]], 0.02);        // ライン
+  } else if (type === 'open') {
+    ball(g, 'helmet', [0, -0.08, 0.03], r * 1.02, [0.95, 1.02, 1.1]);
+    boxX(g, 'visor', [0, -0.035, -0.14], 0.19, 0.07, 0.04, -0.25);
+  } else { // half
+    ball(g, 'helmet', [0, -0.03, 0.01], r, [0.97, 0.72, 1.12]);
+  }
+  // あご紐をミラー支柱へ掛けた見た目にする
+  tube(g, 'boot', [[-0.06, -0.02, 0.02], [0, 0.06, 0], [0.06, -0.02, 0.02]], 0.011);
+  return g;
+}
+
 // leanParent: リーン・坂ピッチを受けるエンティティ / root: 位置・向きのみ（接地影用）
 export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDER_CONFIG) {
   let currentRiderConfig = normalizeRiderConfig(riderConfig);
@@ -195,6 +221,19 @@ export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDE
   attach(geo.body, sprung);
   // ライダー: 下半身は車体固定、上半身は腰支点、頭は首支点（rider.js）
   let rider = createRider(pc, sprung, attach, geo);
+  // メット掛け（降車中だけ表示。左ミラーに掛ける。操舵には追従させず車体固定）
+  let hungHelmet = null, helmetHung = false;
+  const buildHungHelmet = () => {
+    hungHelmet?.destroy();
+    hungHelmet = new pc.Entity('hungHelmet');
+    hungHelmet.setLocalPosition(-0.34, 1.02, -0.56);
+    hungHelmet.setLocalEulerAngles(12, 18, -14); // ミラーに引っ掛かって少し傾く
+    sprung.addChild(hungHelmet);
+    const hg = hungHelmetGeometry(currentRiderConfig);
+    if (Object.keys(hg).length) attach(hg, hungHelmet);
+    hungHelmet.enabled = helmetHung;
+  };
+  buildHungHelmet();
   const steerUpper = new pc.Entity('steerUpper');
   steerUpper.setLocalPosition(...STEER_PIVOT);
   sprung.addChild(steerUpper);
@@ -241,6 +280,12 @@ export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDE
   const q = new pc.Quat();
   return {
     sprung,
+    // 降車・乗車の切替: 乗車姿ライダーの表示とメット掛け
+    setRiderVisible(v) { rider.setVisible(v); },
+    setHelmetHung(v) {
+      helmetHung = !!v && currentRiderConfig.head.helmet !== 'none';
+      if (hungHelmet) hungHelmet.enabled = helmetHung;
+    },
     setContactShadowVisible(v) { if (contactShadow) contactShadow.enabled = !!v; },
     spin(dist, rearSlip = 0) {
       wheels[0].spinE.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
@@ -258,14 +303,16 @@ export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDE
     setRider(leanDeg, steerDeg, kmh, dt = 1 / 60) {
       rider.setRider(leanDeg, steerDeg, kmh, dt);
     },
-    // カスタマイズ反映: 色は素材差し替えのみ、体格が変わった時だけ形状を作り直す
+    // カスタマイズ反映: 色は素材差し替えのみ、体格・頭・服装が変わった時だけ形状を作り直す
     setRiderConfig(cfgInput) {
       const cfg = normalizeRiderConfig(cfgInput);
       applyRiderColors(mats, cfg);
       const bodyChanged = Object.keys(cfg.body).some((k) => cfg.body[k] !== currentRiderConfig.body[k])
-        || Object.keys(cfg.head).some((k) => cfg.head[k] !== currentRiderConfig.head[k]);
+        || Object.keys(cfg.head).some((k) => cfg.head[k] !== currentRiderConfig.head[k])
+        || Object.keys(cfg.outfit).some((k) => cfg.outfit[k] !== currentRiderConfig.outfit[k]);
       currentRiderConfig = cfg;
       if (!bodyChanged) return cfg;
+      buildHungHelmet();
       rider.destroy();
       rider = createRider(pc, sprung, attach, riderGeometry(cfg));
       return cfg;

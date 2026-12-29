@@ -8,8 +8,8 @@ import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landus
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1';
 import { buildBuildings } from './buildings.js?v=landscape1';
-import { createBike } from './bike.js?v=rider3';
-import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES, RIDER_HEAD_OPTIONS } from './rider.js?v=rider3';
+import { createBike } from './bike.js?v=walk1';
+import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES, RIDER_HEAD_OPTIONS, RIDER_OUTFIT_OPTIONS } from './rider.js?v=walk1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from './timeweather.js?v=timeweather1';
@@ -20,6 +20,7 @@ import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
+import { createWalker, createWalkState, updateWalk, WALK_RADIUS, MOUNT_RANGE } from './walk.js?v=walk1';
 
 
 const canvas = document.getElementById('app');
@@ -347,6 +348,12 @@ app.root.addChild(bike);
 
 const riderStore = loadRiderStore(localStorage); // 体格・色・プリセット（自動保存）
 const bikeModel = createBike(pc, app, body, bike, riderStore.current);
+// 降車・徒歩・走行（降りている間ヘルメットはバイクのミラーに掛ける）
+const walker = createWalker(pc, app, riderStore.current);
+let onFoot = false, runHeld = false;
+const walkState = createWalkState(0);
+const bikePos = new pc.Vec3(0, 0, 8); // 降車中のバイクの駐車位置
+let bikeHeading = 0;
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
@@ -497,8 +504,8 @@ const phys = createPhysics(); // 前作の走行物理（リーン旋回・坂�
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
 createExhaust(pc, app, bikeModel.sprung, camera, () => ({
-  v: speed,
-  gas: gasNow,
+  v: onFoot ? 0 : speed,
+  gas: onFoot ? false : gasNow,
   weather: weatherPreset,
   hour: twTarget?.hour,
   night: twTarget?.headlight,
@@ -574,7 +581,7 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   refreshTimeWeather();
 });
 
-// ---- ライダーカスタマイズ（体格・色・保存・顔髪ヘルメット。画面は簡易版、360度プレビューは次段階） ----
+// ---- ライダーカスタマイズ（体格・色・保存・顔髪ヘルメット・服装装備。画面は簡易版、360度プレビューは次段階） ----
 {
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;z-index:30;top:calc(env(safe-area-inset-top) + 56px);'
@@ -605,7 +612,7 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
     panel.appendChild(row(BODY_LABELS[key], input));
   }
   const HEAD_LABELS = {
-    helmet: ['ヘルメット', { full: 'フルフェイス', open: 'ジェット', half: '半キャップ', none: 'なし' }],
+    helmet: ['頭', { full: 'フルフェイス', open: 'ジェット', half: '半キャップ', beanie: 'ビーニー', none: 'なし' }],
     hair: ['髪型', { none: 'なし', short: 'ショート', long: 'ロング', ponytail: 'ポニーテール', bun: 'お団子', mohawk: 'モヒカン' }],
     face: ['顔', { standard: '標準', round: '丸顔', slim: '細顔' }],
   };
@@ -621,7 +628,26 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
     headSelects[key] = select;
     panel.appendChild(row(label, select));
   }
-  const COLOR_LABELS = { suit: 'スーツ', accent: 'ライン', helmet: 'ヘルメット色', visor: 'シールド', boot: 'ブーツ', skin: '肌', hair: '髪色' };
+  const OUTFIT_LABELS = {
+    top: ['上着', { racing: 'レーシングスーツ', jacket: 'ジャケット', hoodie: 'パーカー', tee: 'Tシャツ', vest: 'ベスト', longcoat: 'ロングコート', sweat: 'スウェット' }],
+    bottom: ['下', { racing: 'レーシングスーツ', denim: 'ジーンズ', cargo: 'カーゴパンツ', shorts: '短パン', wide: 'ワイドパンツ' }],
+    gloves: ['グローブ', { racing: 'ロング', short: 'ショート', mesh: 'メッシュ' }],
+    boots: ['靴', { racing: 'レーシングブーツ', touring: 'ツーリングブーツ', sneakers: 'スニーカー', loafers: 'ローファー' }],
+    gear: ['装備', { none: 'なし', backpack: 'リュック', waist: 'ウエストバッグ', protector: 'プロテクター' }],
+  };
+  const outfitSelects = {};
+  for (const [key, [label, labels]] of Object.entries(OUTFIT_LABELS)) {
+    const select = document.createElement('select');
+    select.style.cssText = 'flex:1;min-width:0;padding:7px;border:0;border-radius:8px;background:#fff2;color:#fff';
+    for (const value of RIDER_OUTFIT_OPTIONS[key]) {
+      const opt = document.createElement('option');
+      opt.value = value; opt.textContent = labels[value]; opt.style.color = '#111';
+      select.appendChild(opt);
+    }
+    outfitSelects[key] = select;
+    panel.appendChild(row(label, select));
+  }
+  const COLOR_LABELS = { suit: '上着', pants: 'パンツ', accent: 'ライン/バッグ', helmet: 'ヘルメット色', visor: 'シールド', boot: 'ブーツ/グローブ', skin: '肌', hair: '髪色' };
   for (const key of Object.keys(COLOR_LABELS)) {
     const input = document.createElement('input');
     input.type = 'color';
@@ -659,12 +685,18 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
     riderStore.current = normalizeRiderConfig(riderStore.current);
     saveRiderStore(localStorage, riderStore); // 自動保存
     clearTimeout(rebuildTimer);
-    if (rebuild) rebuildTimer = setTimeout(() => bikeModel.setRiderConfig(riderStore.current), 90);
-    else bikeModel.setRiderConfig(riderStore.current);
+    const apply = () => {
+      bikeModel.setRiderConfig(riderStore.current);
+      walker.setConfig(riderStore.current);
+      bikeModel.setHelmetHung(onFoot);
+    };
+    if (rebuild) rebuildTimer = setTimeout(apply, 90);
+    else apply();
   };
   const syncInputs = () => {
     nameInput.value = riderStore.current.name;
     for (const [k, el] of Object.entries(headSelects)) el.value = riderStore.current.head[k];
+    for (const [k, el] of Object.entries(outfitSelects)) el.value = riderStore.current.outfit[k];
     for (const [k, el] of Object.entries(sliders)) el.value = riderStore.current.body[k];
     for (const [k, el] of Object.entries(colorInputs)) el.value = riderStore.current.colors[k];
     paintSlots();
@@ -676,6 +708,8 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
     el.addEventListener('input', () => { riderStore.current.colors[k] = el.value; applyCurrent(false); });
   for (const [k, el] of Object.entries(headSelects))
     el.addEventListener('change', () => { riderStore.current.head[k] = el.value; applyCurrent(false); });
+  for (const [k, el] of Object.entries(outfitSelects))
+    el.addEventListener('change', () => { riderStore.current.outfit[k] = el.value; applyCurrent(false); });
   mkBtn('枠に保存', () => {
     riderStore.presets[selectedSlot] = normalizeRiderConfig(riderStore.current);
     saveRiderStore(localStorage, riderStore); paintSlots();
@@ -697,7 +731,8 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   panel.appendChild(btnRow);
   const note = document.createElement('div');
   note.textContent = '変更は自動保存。手と足はグリップ・ステップに固定したまま体格が変わる。'
-    + 'フルフェイスでは顔・短髪は隠れ、ロング／ポニーテール／お団子だけ後ろに出る。';
+    + 'フルフェイスでは顔・短髪は隠れ、ロング／ポニーテール／お団子だけ後ろに出る。'
+    + '流行の私服（ロングコート・スウェット・ワイドパンツ・ローファー・ビーニー）も選べる。';
   note.style.cssText = 'opacity:.75;margin-top:10px;line-height:1.5';
   panel.appendChild(note);
   document.body.appendChild(panel);
@@ -766,13 +801,87 @@ const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
 const camPos = new pc.Vec3(0, 3, 16);
 
+// ---- 降車・乗車（徒歩・走行） ----
+const mountBtn = document.createElement('button');
+mountBtn.textContent = '降りる';
+mountBtn.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;left:50%;transform:translateX(-50%);'
+  + 'bottom:calc(env(safe-area-inset-bottom) + 104px);padding:10px 22px;border:0;border-radius:999px;'
+  + 'background:#000a;color:#fff;font-size:15px';
+document.body.appendChild(mountBtn);
+const runBtn = document.createElement('button');
+runBtn.textContent = '走る（長押し）';
+runBtn.style.cssText = 'position:fixed;z-index:20;touch-action:none;display:none;'
+  + 'right:calc(env(safe-area-inset-right) + 16px);bottom:calc(env(safe-area-inset-bottom) + 104px);'
+  + 'padding:12px 16px;border:0;border-radius:999px;background:#000a;color:#fff;font-size:14px';
+document.body.appendChild(runBtn);
+for (const [ev, v] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false], ['pointercancel', false]])
+  runBtn.addEventListener(ev, (e) => { e.preventDefault(); runHeld = v; });
+function setPadLabels() {
+  document.getElementById('gas').textContent = onFoot ? '前へ' : 'アクセル';
+  document.getElementById('brake').textContent = onFoot ? '後ろへ' : 'ブレーキ';
+  runBtn.style.display = onFoot ? 'block' : 'none';
+}
+function updateMountButton() {
+  const dist = Math.hypot(pos.x - bikePos.x, pos.z - bikePos.z);
+  const label = !onFoot ? (Math.abs(speed) > 1 ? '止まって降りる' : '降りる')
+    : dist <= MOUNT_RANGE ? '乗る' : 'バイクの所へ';
+  if (mountBtn.textContent !== label) mountBtn.textContent = label;
+}
+// 徒歩モードを終わらせる（乗車・ワープ・道に戻る共通。位置は呼び出し側が決める）
+function exitFootMode() {
+  onFoot = false; runHeld = false;
+  walker.setVisible(false);
+  bikeModel.setRiderVisible(true);
+  bikeModel.setHelmetHung(false);
+  setPadLabels();
+}
+function toggleMount() {
+  if (!world) return;
+  if (!onFoot) {
+    if (Math.abs(speed) > 1) return; // 走行中は降りられない
+    bikePos.copy(pos); bikeHeading = heading;
+    const rad = heading * pc.math.DEG_TO_RAD;
+    // 左側（サイドスタンド側）へ降りる。右ベクトルは (cos, -sin)
+    pos.x -= Math.cos(rad) * 0.9;
+    pos.z += Math.sin(rad) * 0.9;
+    pos.y = world.heightAt(pos.x, pos.z, pos.y);
+    walkState.headingDeg = heading; walkState.speed = 0;
+    onFoot = true;
+    phys.impact(0); speed = 0;
+    walker.root.setPosition(pos);
+    walker.root.setEulerAngles(0, heading, 0);
+    walker.animate(walkState.phase, 0);
+    walker.setVisible(true);
+    bikeModel.setRiderVisible(false);
+    bikeModel.setHelmetHung(true); // メットは左ミラーへ掛ける
+    setPadLabels();
+  } else if (Math.hypot(pos.x - bikePos.x, pos.z - bikePos.z) <= MOUNT_RANGE) {
+    pos.copy(bikePos); heading = bikeHeading;
+    phys.impact(0); speed = 0;
+    exitFootMode();
+  } else {
+    // 離れすぎたらバイクの横まで戻る（徒歩のまま）
+    const rad = bikeHeading * pc.math.DEG_TO_RAD;
+    pos.set(bikePos.x - Math.cos(rad) * 0.9, bikePos.y, bikePos.z + Math.sin(rad) * 0.9);
+    pos.y = world.heightAt(pos.x, pos.z, bikePos.y);
+    heading = bikeHeading; walkState.headingDeg = heading; walkState.speed = 0;
+    const back = heading * pc.math.DEG_TO_RAD;
+    camPos.set(pos.x + Math.sin(back) * 4.4, pos.y + 1.95, pos.z + Math.cos(back) * 4.4);
+  }
+  updateMountButton();
+}
+mountBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleMount(); });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyF' || e.code === 'KeyE') toggleMount(); });
+
 // 近くの道へ戻る（草地・建物の裏等で詰まった時の復帰。速度0・道の向きに合わせる）
 function returnToRoad() {
   if (!world) return;
+  if (onFoot) exitFootMode(); // バイクごと戻る
   const r = world.nearestRoad(pos.x, pos.z, heading);
   if (!r) return;
   pos.set(r.x, r.y, r.z);
   heading = r.headingDeg;
+  bikePos.copy(pos); bikeHeading = heading;
   phys.impact(0);
   speed = 0;
   const rad = heading * pc.math.DEG_TO_RAD;
@@ -797,6 +906,7 @@ let warping = false;
 async function warpToStation(st) {
   if (warping) return;
   warping = true;
+  if (onFoot) exitFootMode(); // バイクごとワープする
   stationPanel.style.display = 'none';
   placeEl.textContent = `${st.name}へ移動中…`;
   try {
@@ -811,6 +921,7 @@ async function warpToStation(st) {
     const r = world.nearestRoad(st.x, st.z, heading);
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);
+    bikePos.copy(pos); bikeHeading = heading;
     phys.impact(0);
     speed = 0;
     const rad = heading * pc.math.DEG_TO_RAD;
@@ -853,6 +964,42 @@ app.on('update', (dt) => {
   const steer = (input.left || k.isPressed(pc.KEY_A) || k.isPressed(pc.KEY_LEFT) ? 1 : 0)
               - (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0);
 
+  let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
+  let steerDeg = 0;
+  if (onFoot) {
+    gasNow = false;
+    const wr = updateWalk(walkState, {
+      gas, brake, left: steer > 0, right: steer < 0,
+      run: runHeld || k.isPressed(pc.KEY_SHIFT),
+    }, dt);
+    heading = wr.headingDeg;
+    speed = wr.speed;
+    const res = world.resolveMove(pos.x, pos.z, pos.x + wr.dx, pos.z + wr.dz, pos.y, WALK_RADIUS);
+    pos.set(res.x, res.y, res.z);
+    const rsHit = currentRoadside?.collide(pos.x, pos.z, WALK_RADIUS);
+    if (rsHit) {
+      pos.x += rsHit.nx * (rsHit.depth + 0.005);
+      pos.z += rsHit.nz * (rsHit.depth + 0.005);
+      pos.y = world.heightAt(pos.x, pos.z, pos.y);
+      lastHitKind = rsHit.kind; hitTimer = 0.6;
+    }
+    if (res.hit) { lastHitKind = res.kind; hitTimer = 0.6; }
+    else if (hitTimer > 0) { hitTimer -= rawDt; if (hitTimer <= 0) lastHitKind = null; }
+    // 駐車中のバイクにはぶつかる（すり抜けない）
+    const bdx = pos.x - bikePos.x, bdz = pos.z - bikePos.z;
+    const bd = Math.hypot(bdx, bdz);
+    if (bd > 1e-4 && bd < 0.62) {
+      pos.x = bikePos.x + bdx / bd * 0.62;
+      pos.z = bikePos.z + bdz / bd * 0.62;
+      pos.y = world.heightAt(pos.x, pos.z, pos.y);
+    }
+    walker.root.setPosition(pos);
+    walker.root.setEulerAngles(0, heading, 0);
+    walker.animate(wr.phase, wr.speed);
+    bikeModel.setSteer(0);
+    bikeModel.setSuspension(0.025, 0.025);
+    body.setLocalEulerAngles(pitchDeg, 0, 8); // サイドスタンドで少し傾けて駐車
+  } else {
   gasNow = gas;
   const rad0 = heading * pc.math.DEG_TO_RAD;
   const fx0 = -Math.sin(rad0), fz0 = -Math.cos(rad0);
@@ -861,7 +1008,7 @@ app.on('update', (dt) => {
   const grade = (yAhead0 - yBehind0) / 1.44;
   const rough = Math.abs(yAhead0 - 2 * pos.y + yBehind0); // 路面の凹凸（サスペンション用）
   const onRoad = !!world.roadAt(pos.x, pos.z, pos.y);
-  const pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade, rough });
+  pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade, rough });
   speed = phys.state.speed;
   heading += pr.yawRateDeg * dt;
   const rad = heading * pc.math.DEG_TO_RAD;
@@ -897,11 +1044,12 @@ app.on('update', (dt) => {
 
   bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
   // カウンターステア: 倒し込みで前輪が逆へ切れる。ドリフト中は進行方向へ戻す
-  const steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
+  steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
   bikeModel.setSteer(steerDeg); // 前輪・フォーク・ハンドル連動
   bikeModel.setRider(pr.leanDeg, steerDeg, speed * 3.6, dt); // 頭を曲げるライダー
   bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
   fx.update(dt, speed);
+  bikePos.copy(pos); bikeHeading = heading;
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading + pr.driftDeg, 0); // リアが滑ると車体が内を向く（進行方向は不変）
   // 登りで車体が水平のままだと坂が真っ直ぐな平坦路に見えるため、
@@ -911,6 +1059,12 @@ app.on('update', (dt) => {
   const wantPitch = Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG;
   pitchDeg += (pc.math.clamp(wantPitch, -18, 18) - pitchDeg) * (1 - Math.pow(0.001, dt));
   body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg); // リーン+坂+ウィリー/ストッピー
+  }
+  if (onFoot) {
+    fx.update(dt, 0);
+    bike.setPosition(bikePos);
+    bike.setEulerAngles(0, bikeHeading, 0);
+  }
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
@@ -920,13 +1074,19 @@ app.on('update', (dt) => {
 
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする
-  const sf = speedFx.update(dt, { speed, accel: phys.state.accel, leanDeg: pr.leanDeg, heading });
+  const sf = speedFx.update(dt, { speed: onFoot ? 0 : speed, accel: onFoot ? 0 : phys.state.accel, leanDeg: pr.leanDeg, heading });
+  if (onFoot) { // 徒歩は近く・少し高く・演出なしで人物を見る
+    sf.fov = 62; sf.height = 1.95; sf.lookAhead = 1.6;
+    sf.dist = Math.abs(speed) > 2.5 ? 5.0 : 4.4;
+    sf.rollDeg = 0; sf.vignette = 0; sf.streak = 0; sf.blur = 0;
+    sf.sideOffset = 0; sf.shakeX = 0; sf.shakeY = 0;
+  }
   camera.camera.fov = sf.fov;
   // ビネットは変化が小さい間DOMを触らない
   if (Math.abs(sf.vignette - lastVignette) > 0.004) { lastVignette = sf.vignette; vignetteEl.style.opacity = sf.vignette.toFixed(3); }
   drawStreaks(dt, sf.streak); // 75km/h超で周辺の流れ（補助）
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
-  engineAudio.update(speed, gas);
+  engineAudio.update(onFoot ? 0 : speed, onFoot ? false : gas); // 降車中はアイドリング
   applyTimeWeather(rawDt); // 時間帯・天候（自動は端末時計に追従）
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
@@ -942,14 +1102,18 @@ app.on('update', (dt) => {
   camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.0);
   camera.setPosition(camPos);
   // 注視点も勾配に沿わせる（登りで路面の先が下に逃げて平らに見えるのを防ぐ）
-  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * sf.lookAhead + 1;
+  const lookY = onFoot ? pos.y + 1.25
+    : pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * sf.lookAhead + 1;
   const rollRad = sf.rollDeg * pc.math.DEG_TO_RAD;
   // upベクトルを進行方向まわりに倒してロールさせる
   const upX = -Math.cos(camRad) * Math.sin(rollRad), upZ = Math.sin(camRad) * Math.sin(rollRad);
-  camera.lookAt(pos.x + fwd.x * sf.lookAhead, lookY, pos.z + fwd.z * sf.lookAhead, upX, Math.cos(rollRad), upZ);
+  const lookRad = heading * pc.math.DEG_TO_RAD;
+  camera.lookAt(pos.x - Math.sin(lookRad) * sf.lookAhead, lookY,
+    pos.z - Math.cos(lookRad) * sf.lookAhead, upX, Math.cos(rollRad), upZ);
 
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
+    updateMountButton();
     if (perfEl.style.display === 'block') showPerf();
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
     if (fpsAcc < 2) { hudTimer = 0; return; }

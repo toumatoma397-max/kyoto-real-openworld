@@ -4,7 +4,7 @@
 // 構造: 下半身は sprung（車体固定）、上半身は腰支点、頭は首支点で曲がる。
 // 接続点（体格変更でも固定する）: グローブ [±0.34, 0.93, -0.35]（グリップ上）、
 // ブーツ [±0.21, 0.385, 0.16]（ステップ上）、腰はシート上。
-import { createGeometryKit } from './geometry.js?v=rider3';
+import { createGeometryKit } from './geometry.js?v=rider4';
 
 export const RIDER_HIP = [0, 0.88, 0.34];   // 上体の支点（シート上）
 export const RIDER_NECK = [0, 1.31, -0.07]; // 頭の支点
@@ -24,17 +24,28 @@ export const RIDER_BODY_RANGES = {
 // フルフェイスでは顔・短髪は隠れるため作らない（不要パーツを描画しない）。
 // ロング／ポニーテール／お団子はフルフェイスでも後ろへ出る。
 export const RIDER_HEAD_OPTIONS = {
-  helmet: ['full', 'open', 'half', 'none'],       // フルフェイス／ジェット／半キャップ／なし
+  helmet: ['full', 'open', 'half', 'beanie', 'none'], // フルフェイス／ジェット／半キャップ／ビーニー／なし
   hair: ['none', 'short', 'long', 'ponytail', 'bun', 'mohawk'],
   face: ['standard', 'round', 'slim'],            // 顔の形
+};
+// 服装・装備（実装順序④）。普通服（Tシャツ・パーカー・ジーンズ・短パン・スニーカー）も
+// 性別・体型と結びつけず独立に選ぶ。既定は従来のレーシングスーツで形状は分離前と同一。
+export const RIDER_OUTFIT_OPTIONS = {
+  top: ['racing', 'jacket', 'hoodie', 'tee', 'vest', 'longcoat', 'sweat'], // スーツ／ジャケット／パーカー／Tシャツ／ベスト／ロングコート／スウェット
+  bottom: ['racing', 'denim', 'cargo', 'shorts', 'wide'],      // スーツ／ジーンズ／カーゴ／短パン／ワイドパンツ
+  gloves: ['racing', 'short', 'mesh'],                         // ロング／ショート／メッシュ
+  boots: ['racing', 'touring', 'sneakers', 'loafers'],         // レーシング／ツーリング／スニーカー／ローファー
+  gear: ['none', 'backpack', 'waist', 'protector'],            // なし／リュック／ウエストバッグ／プロテクター
 };
 export const DEFAULT_RIDER_CONFIG = {
   version: RIDER_CONFIG_VERSION,
   name: 'ライダー',
   body: { height: 1, build: 1, shoulder: 1, hips: 1 },
   head: { helmet: 'full', hair: 'none', face: 'standard' },
+  outfit: { top: 'racing', bottom: 'racing', gloves: 'racing', boots: 'racing', gear: 'none' },
   colors: {
     suit: '#36383d', accent: '#969aa0', helmet: '#2b2e36', visor: '#415162', boot: '#303030',
+    pants: '#2e3d55',
     skin: '#e8b48f', hair: '#2a211c',
   },
 };
@@ -50,16 +61,19 @@ export function normalizeRiderConfig(input) {
   const bodySrc = (src.body && typeof src.body === 'object') ? src.body : src;
   const colorSrc = (src.colors && typeof src.colors === 'object') ? src.colors : {};
   const headSrc = (src.head && typeof src.head === 'object') ? src.head : {};
-  const body = {}, colors = {}, head = {};
+  const outfitSrc = (src.outfit && typeof src.outfit === 'object') ? src.outfit : {};
+  const body = {}, colors = {}, head = {}, outfit = {};
   for (const [k, range] of Object.entries(RIDER_BODY_RANGES))
     body[k] = clampNum(bodySrc[k], range, DEFAULT_RIDER_CONFIG.body[k]);
   for (const k of Object.keys(DEFAULT_RIDER_CONFIG.colors))
     colors[k] = normColor(colorSrc[k], DEFAULT_RIDER_CONFIG.colors[k]);
   for (const [k, options] of Object.entries(RIDER_HEAD_OPTIONS))
     head[k] = options.includes(headSrc[k]) ? headSrc[k] : DEFAULT_RIDER_CONFIG.head[k];
+  for (const [k, options] of Object.entries(RIDER_OUTFIT_OPTIONS))
+    outfit[k] = options.includes(outfitSrc[k]) ? outfitSrc[k] : DEFAULT_RIDER_CONFIG.outfit[k];
   const name = typeof src.name === 'string' && src.name.trim()
     ? src.name.trim().slice(0, 16) : DEFAULT_RIDER_CONFIG.name;
-  return { version: RIDER_CONFIG_VERSION, name, body, head, colors };
+  return { version: RIDER_CONFIG_VERSION, name, body, head, outfit, colors };
 }
 export function defaultRiderStore() {
   return {
@@ -95,6 +109,7 @@ const RIDER_PALETTES = [
   ['#175e63', '#e8e3d8', '#f0f0ee', '#274b52', '#22242a'],
 ];
 const RIDER_SKIN_TONES = ['#f2c9a4', '#e8b48f', '#d99a6c', '#b87a4e', '#8a5a38'];
+const RIDER_PANTS_COLORS = ['#2e3d55', '#22262c', '#4a4238', '#5c6650', '#7a6a52', '#3a3f4a'];
 const RIDER_HAIR_COLORS = ['#1c1a18', '#2a211c', '#4a3220', '#7a5a34', '#b8b0a4', '#8c2f2f', '#2f4a8c', '#c96a9a'];
 export function randomRiderConfig(rng = Math.random) {
   const pick = (arr) => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
@@ -104,11 +119,17 @@ export function randomRiderConfig(rng = Math.random) {
     name: DEFAULT_RIDER_CONFIG.name,
     body: Object.fromEntries(Object.entries(RIDER_BODY_RANGES).map(([k, r]) => [k, inRange(r)])),
     head: {
-      helmet: pick(['full', 'full', 'open', 'half', 'none']),
+      helmet: pick(['full', 'full', 'open', 'half', 'beanie', 'none']),
       hair: pick(RIDER_HEAD_OPTIONS.hair),
       face: pick(RIDER_HEAD_OPTIONS.face),
     },
-    colors: { suit, accent, helmet, visor, boot, skin: pick(RIDER_SKIN_TONES), hair: pick(RIDER_HAIR_COLORS) },
+    outfit: {
+      top: pick(RIDER_OUTFIT_OPTIONS.top), bottom: pick(RIDER_OUTFIT_OPTIONS.bottom),
+      gloves: pick(RIDER_OUTFIT_OPTIONS.gloves), boots: pick(RIDER_OUTFIT_OPTIONS.boots),
+      gear: pick(['none', 'none', 'backpack', 'waist', 'protector']),
+    },
+    colors: { suit, accent, helmet, visor, boot, pants: pick(RIDER_PANTS_COLORS),
+      skin: pick(RIDER_SKIN_TONES), hair: pick(RIDER_HAIR_COLORS) },
   });
 }
 // 体格で動く支点。腰はシート上から大きく離さず、首は身長で上下・前後する
@@ -154,31 +175,105 @@ export function riderGeometry(cfgInput = DEFAULT_RIDER_CONFIG) {
   const upZ = (z) => z - (h - 1) * 0.05;                      // 身長で少し前へ
   const secs = (list, w) => list.map(([z, lo, hi, half]) => [upZ(z), upY(lo), upY(hi), half * w]);
 
+  const { top: topType, bottom: bottomType, gloves: gloveType, boots: bootType, gear: gearType } = cfg.outfit;
   const rl = {}; // 下半身（シートに固定）
-  hull(rl, 'suit', secs([[0.16, 0.74, 0.94, 0.15], [0.34, 0.76, 1.0, 0.17], [0.48, 0.8, 0.98, 0.13]], hipW), 2.4); // 腰
+  const bottomMat = bottomType === 'racing' ? 'suit' : 'pants'; // 普通服はパンツ色で独立
+  hull(rl, bottomMat, secs([[0.16, 0.74, 0.94, 0.15], [0.34, 0.76, 1.0, 0.17], [0.48, 0.8, 0.98, 0.13]], hipW), 2.4); // 腰
   for (const k of [-1, 1]) {
     const x = (v) => v * k;
     const knee = [x(0.25 + (b - 1) * 0.03 + (hips - 1) * 0.02), 0.64 + (h - 1) * 0.1, -0.04 - (h - 1) * 0.06];
-    tube(rl, 'suit', [[x(0.13 * (0.65 + 0.35 * hips)), hip[1], hip[2]], knee], 0.088 * thick, 0.07 * thick); // 太もも
-    ball(rl, 'suit', knee, 0.075 * thick);                                                                      // 膝
-    tube(rl, 'suit', [knee, [x(0.21), 0.42, 0.15]], 0.062 * thick, 0.05 * thick);                               // 脛
-    boxX(rl, 'boot', [x(0.21), 0.385, 0.16], 0.09, 0.07, 0.27, 0.08);                                           // ブーツ（固定）
-    tube(rl, 'suitAccent', [[knee[0] * 1.02, knee[1] + 0.06, knee[2] + 0.1], [x(0.23), 0.5, 0.12]], 0.02);       // 脛のライン
+    const legW = bottomType === 'wide' ? 1.38 : 1; // ワイドパンツは太く
+    tube(rl, bottomMat, [[x(0.13 * (0.65 + 0.35 * hips)), hip[1], hip[2]], knee], 0.088 * thick * legW, 0.07 * thick * legW); // 太もも
+    if (bottomType === 'cargo') // カーゴポケット（外側）
+      boxX(rl, 'suitAccent', [x(0.27), 0.74, 0.1], 0.035, 0.13, 0.15, 0.5);
+    if (bottomType === 'shorts') { // 短パン: 膝から下は素肌
+      ball(rl, 'skin', knee, 0.068 * thick);
+      tube(rl, 'skin', [knee, [x(0.21), 0.42, 0.15]], 0.055 * thick, 0.045 * thick);
+    } else {
+      ball(rl, bottomMat, knee, 0.075 * thick * legW);                                                          // 膝
+      tube(rl, bottomMat, [knee, [x(0.21), 0.42, 0.15]], 0.062 * thick * legW, 0.05 * thick * legW);            // 脛
+    }
+    if (gearType === 'protector') // ニースライダー
+      boxX(rl, 'suitAccent', [x(0.29), knee[1], knee[2] - 0.02], 0.05, 0.09, 0.12, 0.4);
+    // 靴（ステップ接続点・底面は固定。形だけ変える）
+    if (bootType === 'sneakers') {
+      boxX(rl, 'boot', [x(0.21), 0.362, 0.16], 0.095, 0.024, 0.28, 0.08);                                       // ソール
+      boxX(rl, 'suitAccent', [x(0.21), 0.395, 0.155], 0.088, 0.045, 0.26, 0.08);                                // スニーカー本体
+    } else if (bootType === 'loafers') {
+      boxX(rl, 'boot', [x(0.21), 0.36, 0.16], 0.09, 0.02, 0.28, 0.08);                                          // ソール
+      boxX(rl, 'boot', [x(0.21), 0.388, 0.15], 0.085, 0.04, 0.25, 0.08);                                       // ローファー本体
+      boxX(rl, 'suitAccent', [x(0.21), 0.405, 0.08], 0.088, 0.016, 0.05, 0.08);                                 // 甲のストラップ
+    } else if (bootType === 'touring') {
+      boxX(rl, 'boot', [x(0.21), 0.41, 0.16], 0.095, 0.12, 0.28, 0.08);                                        // 高いツーリングブーツ
+      boxX(rl, 'suitAccent', [x(0.21), 0.45, 0.14], 0.1, 0.03, 0.2, 0.08);                                     // ストラップ
+    } else {
+      boxX(rl, 'boot', [x(0.21), 0.385, 0.16], 0.09, 0.07, 0.27, 0.08);                                        // ブーツ（固定）
+    }
+    if (bottomType !== 'shorts')
+      tube(rl, 'suitAccent', [[knee[0] * 1.02, knee[1] + 0.06, knee[2] + 0.1], [x(0.23), 0.5, 0.12]], 0.02);    // 脛のライン／ステッチ
   }
   const ru = {}; // 上半身（腰支点でハングオフ・伏せ）
+  const loose = ['hoodie', 'tee', 'sweat', 'longcoat'].includes(topType) ? 1.07 : 1; // 普通服は少しゆったり
   hull(ru, 'suit', secs([[0.42, 0.8, 1.04, 0.165], [0.24, 0.84, 1.16, 0.19],
-    [0.04, 0.9, 1.26, 0.195], [-0.08, 0.96, 1.3, 0.165]], torsoW), 2.4);                                       // 胴
-  hull(ru, 'suit', secs([[0.3, 1.08, 1.24, 0.1], [0.16, 1.14, 1.3, 0.11], [0.04, 1.18, 1.31, 0.08]], 0.65 + 0.35 * b), 2.2); // 背中のエアロハンプ
-  tube(ru, 'suitAccent', [[0, upY(1.02), upZ(0.4)], [0, upY(1.16), upZ(0.2)], [0, upY(1.24), upZ(0.02)]], 0.028); // 背中のライン
+    [0.04, 0.9, 1.26, 0.195], [-0.08, 0.96, 1.3, 0.165]], torsoW * loose), 2.4);                                // 胴
+  if (topType === 'racing') {
+    hull(ru, 'suit', secs([[0.3, 1.08, 1.24, 0.1], [0.16, 1.14, 1.3, 0.11], [0.04, 1.18, 1.31, 0.08]], 0.65 + 0.35 * b), 2.2); // 背中のエアロハンプ
+    tube(ru, 'suitAccent', [[0, upY(1.02), upZ(0.4)], [0, upY(1.16), upZ(0.2)], [0, upY(1.24), upZ(0.02)]], 0.028); // 背中のライン
+  } else if (topType === 'jacket') {
+    tube(ru, 'suitAccent', [[-0.16, upY(1.13), upZ(0.24)], [0, upY(1.2), upZ(0.18)], [0.16, upY(1.13), upZ(0.24)]], 0.022); // 背中の反射ライン
+    boxX(ru, 'suitAccent', [0, upY(0.94), upZ(0.4)], 0.3, 0.05, 0.1, 0.5);                                       // 裾
+  } else if (topType === 'hoodie') {
+    ball(ru, 'suit', [0, upY(1.24), upZ(0.13)], 0.11, [1.15, 0.75, 0.9]);                                        // フード
+    boxX(ru, 'suitAccent', [0, upY(1.1), upZ(0.3)], 0.2, 0.04, 0.16, 0.55);                                      // 背中のポケット風切替
+  } else if (topType === 'longcoat') {
+    hull(ru, 'suit', secs([[0.38, 0.7, 1.04, 0.19], [0.56, 0.56, 0.94, 0.205],
+      [0.74, 0.48, 0.82, 0.185]], torsoW), 2.4);                                                                 // 後ろへ流れるロングコートの裾
+    boxX(ru, 'suit', [0, upY(1.27), upZ(0.02)], 0.26, 0.07, 0.16, 0.4);                                          // 襟
+    tube(ru, 'suitAccent', [[-0.17, upY(1.0), upZ(0.34)], [0, upY(1.06), upZ(0.3)], [0.17, upY(1.0), upZ(0.34)]], 0.02); // ベルト
+  } else if (topType === 'sweat') {
+    boxX(ru, 'suitAccent', [0, upY(0.95), upZ(0.4)], 0.3, 0.06, 0.1, 0.5);                                       // 裾リブ
+    tube(ru, 'suitAccent', [[0, upY(1.28), upZ(0.0)], [0, upY(1.22), upZ(0.14)]], 0.024);                         // 首元リブ
+  } else if (topType === 'vest') {
+    hull(ru, 'suitAccent', secs([[0.4, 0.84, 1.08, 0.175], [0.22, 0.88, 1.19, 0.2],
+      [0.02, 0.94, 1.28, 0.2]], torsoW), 2.4);                                                                   // ベスト（胴の上）
+  }
+  // 装備（背中側。Tシャツ時は描画回数を増やさないよう既存素材で作る）
+  const gearMat = topType === 'tee' ? 'suit' : 'suitAccent';
+  if (gearType === 'backpack') {
+    boxX(ru, gearMat, [0, upY(1.16), upZ(0.26)], 0.3, 0.16, 0.36, 0.55);                                         // リュック本体
+    boxX(ru, 'suit', [0, upY(1.24), upZ(0.2)], 0.24, 0.05, 0.2, 0.55);                                           // フラップ
+    for (const k of [-1, 1])
+      tube(ru, 'suit', [[k * 0.13, upY(1.26), upZ(0.08)], [k * 0.17, upY(1.18), upZ(0.24)]], 0.022);              // 肩ストラップ
+  } else if (gearType === 'waist') {
+    boxX(ru, gearMat, [0, upY(0.99), upZ(0.42)], 0.26, 0.11, 0.12, 0.5);                                         // ウエストバッグ
+    tube(ru, 'suit', [[-0.18, upY(0.96), upZ(0.36)], [0.18, upY(0.96), upZ(0.36)]], 0.018);                       // ベルト
+  } else if (gearType === 'protector') {
+    boxX(ru, gearMat, [0, upY(1.18), upZ(0.2)], 0.27, 0.05, 0.34, 0.55);                                         // 背中プロテクター
+  }
   for (const k of [-1, 1]) {
     const x = (v) => v * k;
     const shoulderPt = [x(0.19 * (0.55 + 0.45 * sh)), upY(1.21), upZ(-0.02)];
     const elbow = [x(0.3 + (sh - 1) * 0.04 + (b - 1) * 0.02), 0.99 + (h - 1) * 0.18, -0.11 - (h - 1) * 0.03];
     ball(ru, 'suit', shoulderPt, 0.085 * thick);                                                                 // 肩
-    tube(ru, 'suit', [shoulderPt, [elbow[0], elbow[1] + 0.01, elbow[2] + 0.01]], 0.062 * thick, 0.052 * thick);  // 上腕
-    ball(ru, 'suit', elbow, 0.055 * thick);                                                                      // 肘
-    tube(ru, 'suit', [elbow, [x(0.335), 0.935, -0.34]], 0.05 * thick, 0.042 * thick);                            // 前腕
-    ball(ru, 'boot', [x(0.34), 0.93, -0.35], 0.052, [1, 0.85, 1.25]);                                            // グローブ（固定）
+    if (topType === 'tee') { // Tシャツ: 半袖＋素肌の腕
+      const sleeveEnd = shoulderPt.map((v, i) => v + (elbow[i] - v) * 0.45);
+      tube(ru, 'suit', [shoulderPt, sleeveEnd], 0.07 * thick, 0.062 * thick);                                    // 半袖
+      tube(ru, 'skin', [sleeveEnd, [elbow[0], elbow[1] + 0.01, elbow[2] + 0.01]], 0.05 * thick, 0.046 * thick);  // 上腕
+      ball(ru, 'skin', elbow, 0.05 * thick);                                                                     // 肘
+      tube(ru, 'skin', [elbow, [x(0.335), 0.935, -0.34]], 0.045 * thick, 0.04 * thick);                          // 前腕
+    } else {
+      tube(ru, 'suit', [shoulderPt, [elbow[0], elbow[1] + 0.01, elbow[2] + 0.01]], 0.062 * thick, 0.052 * thick); // 上腕
+      ball(ru, 'suit', elbow, 0.055 * thick);                                                                    // 肘
+      tube(ru, 'suit', [elbow, [x(0.335), 0.935, -0.34]], 0.05 * thick, 0.042 * thick);                          // 前腕
+    }
+    // グローブ（中心・大きさはグリップ上に固定。形と素材だけ変える）
+    if (gloveType === 'mesh') {
+      ball(ru, topType === 'tee' ? 'skin' : 'suitAccent', [x(0.34), 0.93, -0.35], 0.052, [1, 0.85, 1.25]);
+    } else {
+      ball(ru, 'boot', [x(0.34), 0.93, -0.35], gloveType === 'short' ? 0.048 : 0.052, [1, 0.85, 1.25]);
+      if (gloveType === 'short' && topType !== 'tee')
+        tube(ru, 'suitAccent', [[x(0.335), 0.94, -0.3], [x(0.34), 0.935, -0.33]], 0.045);                        // ショートの袖口
+    }
   }
   const hd = {}; // 頭（首支点で曲げる）
   const headC = [0, 1.45 + (h - 1) * 0.58, -0.09 - (h - 1) * 0.08];
@@ -205,6 +300,9 @@ export function riderGeometry(cfgInput = DEFAULT_RIDER_CONFIG) {
       ball(hd, 'helmet', [0, headC[1] + 0.02, headC[2] + 0.03], headR * 1.02, [0.95, 1.02, 1.1]);                  // ジェットの殻
       boxX(hd, 'visor', [0, headC[1] + 0.065, headC[2] - 0.14], 0.19, 0.07, 0.04, -0.25);                          // 短いシールド
       tube(hd, 'suitAccent', [[0, headC[1] + 0.165, headC[2] - 0.05], [0, headC[1] + 0.17, headC[2] + 0.12]], 0.018); // ライン
+    } else if (helmetType === 'beanie') {
+      ball(hd, 'suitAccent', [0, headC[1] + 0.055, headC[2] + 0.015], headR * 0.99, [0.98, 0.78, 1.06]);          // ビーニー本体
+      ball(hd, 'suitAccent', [0, headC[1] + 0.02, headC[2] + 0.01], headR, [1.0, 0.3, 1.08]);                     // 折り返し
     } else if (helmetType === 'half') {
       ball(hd, 'helmet', [0, headC[1] + 0.075, headC[2] + 0.01], headR, [0.97, 0.72, 1.12]);                       // 半キャップ
       for (const k of [-1, 1])
@@ -243,13 +341,17 @@ export function riderMaterials(std, cfgInput = DEFAULT_RIDER_CONFIG) {
     boot: std(...hexToLinear(c.boot), 0.1, 0.65), helmet: std(...hexToLinear(c.helmet), 0.2, 0.96),
     visor: std(...hexToLinear(c.visor), 0.6, 0.98),
     skin: std(...hexToLinear(c.skin), 0, 0.35), hair: std(...hexToLinear(c.hair), 0.05, 0.45),
+    pants: std(...hexToLinear(c.pants), 0.02, 0.4),
     eye: std(0.015, 0.013, 0.012, 0.2, 0.8),
   };
 }
 // 既存素材の色だけを差し替える（色変更で形状を作り直さない）
 export function applyRiderColors(mats, cfgInput) {
-  const c = normalizeRiderConfig(cfgInput).colors;
-  const map = { suit: c.suit, suitAccent: c.accent, boot: c.boot, helmet: c.helmet, visor: c.visor, skin: c.skin, hair: c.hair };
+  const cfg = normalizeRiderConfig(cfgInput);
+  const c = cfg.colors;
+  if (mats.suit) mats.suit.gloss = { racing: 0.5, jacket: 0.42, hoodie: 0.28, tee: 0.24, vest: 0.38, longcoat: 0.34, sweat: 0.26 }[cfg.outfit.top];
+  if (mats.pants) mats.pants.gloss = cfg.outfit.bottom === 'denim' ? 0.3 : 0.42;
+  const map = { suit: c.suit, suitAccent: c.accent, boot: c.boot, helmet: c.helmet, visor: c.visor, skin: c.skin, hair: c.hair, pants: c.pants };
   for (const [k, hex] of Object.entries(map)) {
     if (!mats[k]) continue;
     mats[k].diffuse.set(...hexToLinear(hex));
@@ -275,6 +377,9 @@ export function createRider(pc, sprung, attach, geo = riderGeometry()) {
   return {
     upper: riderUpper,
     head: riderHead,
+    lower,
+    // 降車中は乗車姿のライダーを消す（徒歩の人物は walk.js）
+    setVisible(v) { lower.enabled = !!v; riderUpper.enabled = !!v; },
     // 体格変更時の作り直し用（下半身と上半身以下を外す）
     destroy() { lower.destroy(); riderUpper.destroy(); },
     // 頭を曲げるライダー: 目標姿勢へ滑らかに寄せる
