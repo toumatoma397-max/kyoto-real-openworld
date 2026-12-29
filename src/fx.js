@@ -68,8 +68,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
       app.graphicsDevice.canvas.style.filter = v ? 'saturate(1.12) contrast(1.05)' : '';
     },
     update(dt, speed) {
-      const a = Math.min(Math.abs(speed) / 38, 1);
-      camera.camera.fov = 62 + 8 * a * a; // モーションブラーの代替
+      // FOV・疾走感は speedfx.js が担当（ここでは触らない）
     },
   };
 }

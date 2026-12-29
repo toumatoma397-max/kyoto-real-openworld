@@ -3,15 +3,16 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=city2slope';
-import { createCityLoader } from './city.js?v=city1';
+import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
-import { buildBuildings } from './buildings.js?v=stage5';
+import { buildBuildings } from './buildings.js?v=kyoto1';
 import { createBike } from './bike.js?v=stage5b';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=phys1';
 import { createExhaust } from './exhaust.js?v=phys1';
+import { createSpeedFx, createEngineAudio } from './speedfx.js?v=speed1';
 
 
 const canvas = document.getElementById('app');
@@ -30,7 +31,7 @@ app.scene.fog.start = 90;
 app.scene.fog.end = 600;
 
 const camera = new pc.Entity('camera');
-camera.addComponent('camera', { clearColor: new pc.Color(0.53, 0.66, 0.78), nearClip: 0.5, farClip: 800, fov: 62 });
+camera.addComponent('camera', { clearColor: new pc.Color(0.53, 0.66, 0.78), nearClip: 0.5, farClip: 800, fov: 65 });
 app.root.addChild(camera);
 
 const sun = new pc.Entity('sun');
@@ -192,8 +193,8 @@ async function loadWorld() {
     for (const [kind, data] of Object.entries(buildStation(world))) addMesh(data, sm[kind], `station_${kind}`, kind !== 'brick');
     addStationName();
     pos.y = world.heightAt(pos.x, pos.z);
-    // 亀岡市全域マップの目録を裏で読む（失敗しても駅周辺はそのまま遊べる）
-    city.init().catch((err) => window.__showError?.(`市全域マップ読込失敗: ${err.message}`));
+    // 亀岡＋京都市マップの目録を裏で読む（失敗しても駅周辺はそのまま遊べる）
+    city.init().catch((err) => window.__showError?.(`マップ読込失敗: ${err.message}`));
   } catch (err) {
     window.__showError?.(`区画データ読込失敗: ${err.message}`);
   }
@@ -319,6 +320,22 @@ const phys = createPhysics(); // 前作の走行物理（リーン旋回・坂�
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
 createExhaust(pc, app, body, camera, () => ({ v: speed, gas: gasNow })); // 前作の排気粒子
+const speedFx = createSpeedFx(); // 疾走感: FOV/カメラ追従/ロール/微振動
+const engineAudio = createEngineAudio(); // エンジン+風切り音（初回タップで開始）
+// 高速時の周辺ビネット（モーションブラーの軽量代替。操作は邪魔しない）
+const vignetteEl = document.createElement('div');
+vignetteEl.style.cssText = 'position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;'
+  + 'background:radial-gradient(ellipse at center,transparent 52%,rgba(10,18,28,.55) 100%)';
+document.body.appendChild(vignetteEl);
+const soundEl = document.createElement('button');
+soundEl.textContent = '音：入';
+soundEl.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 102px);right:12px;'
+  + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
+soundEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  soundEl.textContent = engineAudio.toggleMute() ? '音：切' : '音：入';
+});
+document.body.appendChild(soundEl);
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
@@ -384,13 +401,26 @@ app.on('update', (dt) => {
   maybeRecenter(cx, cz);
   minimap.update(rawDt, pos, heading, world);
 
-  const want = pos.clone().sub(fwd.clone().scale(7.5)).add(new pc.Vec3(0, 3.1, 0));
-  camPos.lerp(camPos, want, 1 - Math.pow(0.001, dt));
-  camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.2);
+  // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
+  // カメラの向きは車体より遅れて追い、リーンに合わせてロールする
+  const sf = speedFx.update(dt, { speed, accel: phys.state.accel, leanDeg: pr.leanDeg, heading });
+  camera.camera.fov = sf.fov;
+  vignetteEl.style.opacity = sf.vignette.toFixed(3);
+  engineAudio.update(speed, gas);
+  app.scene.fog.end = 600 - Math.min(Math.abs(speed) / 40, 1) * 140; // 高速ほど遠景が流れて消える
+  body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 高速時の微振動
+  const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
+  const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
+  const want = pos.clone().sub(camFwd.clone().scale(sf.dist)).add(new pc.Vec3(sf.shakeX, sf.height + sf.shakeY, 0));
+  camPos.lerp(camPos, want, 1 - Math.pow(0.0005, dt));
+  camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.0);
   camera.setPosition(camPos);
   // 注視点も勾配に沿わせる（登りで路面の先が下に逃げて平らに見えるのを防ぐ）
-  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * 6 + 1;
-  camera.lookAt(pos.x + fwd.x * 6, lookY, pos.z + fwd.z * 6);
+  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * sf.lookAhead + 1;
+  const rollRad = sf.rollDeg * pc.math.DEG_TO_RAD;
+  // upベクトルを進行方向まわりに倒してロールさせる
+  const upX = -Math.cos(camRad) * Math.sin(rollRad), upZ = Math.sin(camRad) * Math.sin(rollRad);
+  camera.lookAt(pos.x + fwd.x * sf.lookAhead, lookY, pos.z + fwd.z * sf.lookAhead, upX, Math.cos(rollRad), upZ);
 
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
