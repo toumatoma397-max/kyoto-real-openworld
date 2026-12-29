@@ -214,11 +214,17 @@ export function buildStation(world) {
         slab('white', seg(t0, t1, g0, g1), lo.map((v) => v - 0.08), lo);
       }
     }
-    // 下端の出入口。北西は写真どおり開いていて段と手すりが見える
-    if (name === 'northWest') {
+    // 下端の出入口は開ける（ガラス壁で塞がない）。中は段と手すりが見える
+    for (let i = 0; i < n; i++)
+      slab('pale', seg(i / n, (i + 1) / n, -hw + 0.14, hw - 0.14), base, floor((i + 1) / n));
+    for (const s of [-hw + 0.14, hw - 0.22])
+      slab('pale', seg(0, 1, s, s + 0.08),
+        [floor(0) + 0.9, floor(1) + 0.9, floor(1) + 0.9, floor(0) + 0.9],
+        [floor(0) + 1.0, floor(1) + 1.0, floor(1) + 1.0, floor(0) + 1.0]);
+    if (name === 'northWest') { // 北西は写真どおり外にも段と手すりが出ている
       for (let i = 0; i < 7; i++) slab('pale', seg(-0.06 + i * 0.012, -0.048 + i * 0.012, -hw + 0.14, hw - 0.14), base, g + 0.17 * (i + 1));
       for (const s of [-hw + 0.14, hw - 0.22]) slab('pale', seg(-0.06, 0.04, s, s + 0.08), [g + 0.9, g + 2.0, g + 2.0, g + 0.9], [g + 1.0, g + 2.1, g + 2.1, g + 1.0]);
-    } else slab('glass', seg(0, 0.015, -hw + 0.2, hw - 0.2), base, floor(0) + 2.45);
+    }
     slab('white', seg(0, 0.03, -hw, hw), floor(0) + 2.45, floor(0) + 2.6);
     // 屋根は南北の階段で下が緩くなる流線形
     const roof = roofY;
