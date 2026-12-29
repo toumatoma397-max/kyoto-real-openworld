@@ -51,12 +51,18 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     src.destroy(); sky.destroy();
     return atlas;
   };
+  let envIntensity = 0.55;
   const setEnv = (hq) => {
     try {
       if (!envs.has(hq)) envs.set(hq, hq ? makeEnv(1024, 512, true) : makeEnv(256, 128, false));
       app.scene.envAtlas = envs.get(hq);
-      if ('skyboxIntensity' in app.scene) app.scene.skyboxIntensity = 0.55; // 環境光の白飛び抑制
+      if ('skyboxIntensity' in app.scene) app.scene.skyboxIntensity = envIntensity; // 環境光の白飛び抑制
     } catch (err) { window.__showError?.(`環境光の生成失敗: ${err.message}`); }
+  };
+  // 時間帯で環境反射を弱める（夜に昼の空が映って白くならないように）
+  const setEnvIntensity = (v) => {
+    envIntensity = v;
+    if ('skyboxIntensity' in app.scene) app.scene.skyboxIntensity = v;
   };
   setEnv(false);
 
@@ -66,7 +72,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
 
   let high = false;
   return {
-    walls, roof, roofs, setEnv,
+    walls, roof, roofs, setEnv, setEnvIntensity,
     setQuality(v, roadMat) {
       high = v;
       roadMat.normalMap = v ? normal : null; roadMat.bumpiness = 0.5; roadMat.update();

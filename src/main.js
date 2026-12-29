@@ -10,7 +10,8 @@ import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1'
 import { buildBuildings } from './buildings.js?v=landscape1';
 import { createBike } from './bike.js?v=shadowwhite1';
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=whitefix1';
+import { createFx } from './fx.js?v=timeweather1';
+import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from './timeweather.js?v=timeweather1';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=counter1';
 import { createExhaust } from './exhaust.js?v=whitefix1';
@@ -347,6 +348,63 @@ const bikeModel = createBike(pc, app, body, bike);
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
+// ---- 時間帯・天候（端末時計の自動＋手動切替。外部APIなし） ----
+// 昼・快晴の値は現行（whitefix後）と同等に保ち、白飛びを再発させない。
+// 夜は前照灯と街灯の発光で道路が見えるようにする。雨雪のグリップは物理へ入れない。
+const twStore = (k, list, fallback) => {
+  try { const v = localStorage.getItem(k); return list.includes(v) ? v : fallback; } catch { return fallback; }
+};
+let mode = 'lite'; // 画質（切替は下の画質セクション。天候粒子数の判定にも使う）
+let timePreset = twStore('kr-time', TIME_PRESETS, 'auto');
+let weatherPreset = twStore('kr-weather', WEATHER_PRESETS, 'clear');
+let twTarget = null, twCur = null, twTimer = 0, twLampApplied = -1;
+// バイク前照灯（夜だけ点くスポットライト。車体と一緒に回る）
+const headlight = new pc.Entity('headlight');
+headlight.addComponent('light', {
+  type: 'spot', color: new pc.Color(1, 0.93, 0.78), intensity: 0,
+  range: 38, innerConeAngle: 18, outerConeAngle: 34, castShadows: false,
+});
+headlight.setLocalPosition(0, 0.82, -0.9);
+headlight.setLocalEulerAngles(-7, 0, 0); // 前方やや下向き
+bike.addChild(headlight);
+
+function refreshTimeWeather(snap = false) {
+  twTarget = lightingFor({ preset: timePreset, weather: weatherPreset, quality: mode });
+  if (snap || !twCur) twCur = structuredClone(twTarget);
+}
+function applyTimeWeather(dt) {
+  twTimer += dt;
+  if (twTimer > 0.5) { twTimer = 0; refreshTimeWeather(); } // 自動は端末時計に追従
+  const k = 1 - Math.pow(0.02, dt); // 約1秒でなめらかに移る（急変させない）
+  const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * k);
+  const num = (key) => { twCur[key] += (twTarget[key] - twCur[key]) * k; return twCur[key]; };
+  twCur.sky = mix(twCur.sky, twTarget.sky);
+  twCur.fogColor = mix(twCur.fogColor, twTarget.fogColor);
+  twCur.ambient = mix(twCur.ambient, twTarget.ambient);
+  twCur.sunColor = mix(twCur.sunColor, twTarget.sunColor);
+  twCur.sunEuler = mix(twCur.sunEuler, twTarget.sunEuler);
+  camera.camera.clearColor.set(...twCur.sky);
+  app.scene.fog.color.set(...twCur.fogColor);
+  app.scene.fog.start = num('fogStart');
+  num('fogEnd'); // 速度フォグと合成するため値だけ追従させる
+  app.scene.ambientLight.set(...twCur.ambient);
+  app.scene.exposure = num('exposure');
+  sun.light.color.set(...twCur.sunColor);
+  sun.light.intensity = num('sunIntensity');
+  sun.setEulerAngles(...twCur.sunEuler);
+  fx.setEnvIntensity(num('envIntensity'));
+  const head = num('headlight');
+  headlight.light.intensity = head > 0.02 ? head * 3.2 : 0;
+  const lamp = num('streetlight');
+  if (Math.abs(lamp - twLampApplied) > 0.03) {
+    twLampApplied = lamp;
+    ROADSIDE_MATS.lamp.emissive.set(0.95 * lamp, 0.78 * lamp, 0.42 * lamp);
+    ROADSIDE_MATS.lamp.update();
+  }
+}
+refreshTimeWeather(true);
+applyTimeWeather(10); // 起動直後から現在の時間帯で描く
+
 // ---- 入力 ----
 const input = { gas: false, brake: false, left: false, right: false };
 for (const key of Object.keys(input)) {
@@ -366,7 +424,7 @@ const DPR = { lite: 1.0, standard: 1.25, high: 1.5 };
 const gd = app.graphicsDevice;
 // 高画質はまず試し、失敗したら標準へ戻す（事前判定でiPhoneを弾かない）
 let highOk = !!pc.CameraFrame;
-let mode = 'lite', frame = null;
+let frame = null;
 const perf = createPerf(MODES);
 const qualityEl = document.getElementById('quality');
 const perfEl = document.getElementById('perf');
@@ -381,6 +439,7 @@ function applyQuality(next) {
   sun.light.shadowResolution = mode === 'high' ? 2048 : 1024;
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');
+  refreshTimeWeather(); // 環境反射の強さと雨雪粒子数を画質に合わせ直す
   try { motionBlur.setSuspended(mode === 'high'); } catch { /* 初期化前は無視 */ }
   frame?.destroy();
   frame = null;
@@ -493,6 +552,69 @@ function toggleButton(label, top, onTap) {
 }
 toggleButton('音', 102, () => !engineAudio.toggleMute());
 toggleButton('ブラー', 148, () => motionBlur.toggle());
+// 時間帯・天候ボタン（右上スタックの続き。選択は端末に保存する）
+const timeBtn = actionButton(`時間：${TIME_LABELS[timePreset]}`, 286, () => {
+  timePreset = nextPreset(TIME_PRESETS, timePreset);
+  timeBtn.textContent = `時間：${TIME_LABELS[timePreset]}`;
+  try { localStorage.setItem('kr-time', timePreset); } catch { /* 保存できなくても切替は効く */ }
+  refreshTimeWeather();
+});
+const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332, () => {
+  weatherPreset = nextPreset(WEATHER_PRESETS, weatherPreset);
+  weatherBtn.textContent = `天候：${WEATHER_LABELS[weatherPreset]}`;
+  try { localStorage.setItem('kr-weather', weatherPreset); } catch { /* 保存できなくても切替は効く */ }
+  refreshTimeWeather();
+});
+// 雨・雪の粒子（2Dキャンバス。3D粒子より軽く、画質で量が変わる）
+const precipEl = document.createElement('canvas');
+precipEl.style.cssText = 'position:fixed;inset:0;z-index:6;pointer-events:none;width:100%;height:100%';
+document.body.appendChild(precipEl);
+const precipCtx = precipEl.getContext('2d');
+let precipSeed = 17;
+const precipRnd = () => (precipSeed = (precipSeed * 16807) % 2147483647) / 2147483647;
+const precip = Array.from({ length: 340 }, () => ({
+  x: precipRnd(), y: precipRnd(), v: 0.55 + precipRnd() * 0.7, s: 0.6 + precipRnd() * 0.9, ph: precipRnd() * 6.28,
+}));
+let precipDrawn = false;
+function drawPrecip(dt, kmh) {
+  const kind = twTarget?.weather;
+  const count = (kind === 'rain' || kind === 'snow')
+    ? Math.min(precip.length, Math.round(twTarget.particleCount / 3)) : 0;
+  if (!count) {
+    if (precipDrawn) { precipCtx.clearRect(0, 0, precipEl.width, precipEl.height); precipDrawn = false; }
+    return;
+  }
+  const w = precipEl.clientWidth, h = precipEl.clientHeight;
+  if (precipEl.width !== w || precipEl.height !== h) { precipEl.width = w; precipEl.height = h; }
+  precipCtx.clearRect(0, 0, w, h);
+  precipDrawn = true;
+  const slant = Math.min(0.35, Math.abs(kmh) / 320); // 走ると雨が斜めに流れる
+  if (kind === 'rain') {
+    precipCtx.strokeStyle = 'rgba(190,210,230,0.45)';
+    precipCtx.lineWidth = 1.2;
+    precipCtx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const p = precip[i];
+      p.y += dt * p.v * 1.5; p.x -= dt * slant * p.v;
+      if (p.y > 1.05) { p.y = -0.05; p.x = precipRnd(); }
+      if (p.x < -0.05) p.x += 1.1;
+      const x = p.x * w, y = p.y * h, len = 14 * p.s;
+      precipCtx.moveTo(x, y); precipCtx.lineTo(x - slant * len, y + len);
+    }
+    precipCtx.stroke();
+  } else {
+    precipCtx.fillStyle = 'rgba(245,248,252,0.85)';
+    const t = performance.now() / 1000;
+    for (let i = 0; i < count; i++) {
+      const p = precip[i];
+      p.y += dt * p.v * 0.16; p.x -= dt * slant * p.v * 0.4;
+      if (p.y > 1.03) { p.y = -0.03; p.x = precipRnd(); }
+      if (p.x < -0.03) p.x += 1.06;
+      const x = (p.x + Math.sin(t * 1.6 + p.ph) * 0.008) * w, y = p.y * h;
+      precipCtx.beginPath(); precipCtx.arc(x, y, 1.9 * p.s, 0, 6.29); precipCtx.fill();
+    }
+  }
+}
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
@@ -663,7 +785,10 @@ app.on('update', (dt) => {
   drawStreaks(dt, sf.streak); // 75km/h超で周辺の流れ（補助）
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
   engineAudio.update(speed, gas);
-  app.scene.fog.end = sf.fogEnd; // 高速でだけ遠景が流れて消える（40km/h以下は通常）
+  applyTimeWeather(rawDt); // 時間帯・天候（自動は端末時計に追従）
+  // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
+  app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
+  drawPrecip(rawDt, sf.kmh);
   body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
