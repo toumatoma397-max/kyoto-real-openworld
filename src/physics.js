@@ -1,12 +1,219 @@
-// 前作（京都バイクワールド PlayCanvas版 index.html updateBike）の走行物理を移植し、
-// バイクらしく調整: スロットル/ブレーキの立ち上がり、エンジンブレーキ、
-// リーン中の縦グリップ低下、発進時の後輪スリップ、前後サスペンション（バネ・ダンパー）。
+// バイク剛体物理（ChatGPT仕様をClaudeが補完実装。PDFに回答コードが無かったため）
+// 状態: 位置・速度3D・ヨー/ピッチ/ロール・角速度近似。重力9.81。
+// 前後輪接地点で路面高さをサンプルし、サスペンション(ばね+ダンパー)の
+// 圧縮から荷重を求め、タイヤ縦/横力を摩擦上限(μ×荷重)で制限する。
+// 地面から離れれば抗力ゼロで自然に滞空・落下・着地する。120Hzサブステップ。
 // heading: 度、0=北(-Z)、左旋回で増加。steer入力: 左=+1、右=-1。
 import { clamp, damp } from './util.js?v=util1';
 const RAD = 180 / Math.PI;
-export const SUSP_BASE = 0.025; // 静止時の沈み込み(m)
+export const SUSP_BASE = 0.025;
+export const PHYS = {
+  gravity: 9.81,
+  mass: 260,            // 250ccバイク約170kg+ライダー約65kg+装備（推定）
+  wheelbase: 1.44,
+  cgHeight: 0.55,
+  engineForce: 3600,    // 後輪駆動力上限N（推定）
+  brakeForce: 4200,
+  muRoad: 0.9, muLight: 0.8, muDirt: 0.55, muOffroad: 0.5,
+  dragK: 0.32,          // 空気抵抗 F=k v|v|
+  rolling: 0.012,
+  suspK: 26000, suspC: 1800, // 前後合計のばね/ダンパー（推定）
+  substepHz: 120,
+};
+export function muForSurface(surface, onRoad) {
+  if (!onRoad) return PHYS.muOffroad;
+  return surface === 'roadDirt' ? PHYS.muDirt : surface === 'roadLight' ? PHYS.muLight : PHYS.muRoad;
+}
+// 純粋関数: 摩擦上限で力を制限
+export const frictionCap = (force, mu, load) => clamp(force, -mu * Math.max(0, load), mu * Math.max(0, load));
 
 export function createPhysics() {
+  const s = {
+    x: 0, z: 8, y: 0, vx: 0, vz: 0, vy: 0,
+    heading: 0, yawRate: 0, lean: 0, leanRate: 0, pitch: 0, pitchRate: 0,
+    speed: 0, accel: 0, steer: 0, gasLevel: 0, brakeLevel: 0, slip: 0,
+    suspF: SUSP_BASE, suspR: SUSP_BASE, grounded: true, airborne: false,
+    displayY: 0, grade: 0, drift: 0, wheelie: 0, surface: 'road', onRoad: true,
+    landing: null, // {impactSpeed, surface} 1フレームだけ
+  };
+  let suspVel = 0, airTime = 0;
+  const fwdOf = (h) => { const r = h / RAD; return [-Math.sin(r), -Math.cos(r)]; };
+
+  function reset(x = 0, z = 8, y = 0, heading = 0) {
+    Object.assign(s, { x, z, y, displayY: y, vx: 0, vz: 0, vy: 0, heading, yawRate: 0,
+      lean: 0, leanRate: 0, pitch: 0, pitchRate: 0, speed: 0, accel: 0, steer: 0,
+      gasLevel: 0, brakeLevel: 0, slip: 0, suspF: SUSP_BASE, suspR: SUSP_BASE,
+      grounded: true, airborne: false, drift: 0, wheelie: 0, landing: null });
+    suspVel = 0; airTime = 0;
+  }
+  function syncPosition(x, z, y) { // 衝突補正後の位置合わせ（速度は維持）
+    s.x = x; s.z = z; if (y !== undefined && s.grounded) { s.y = y; s.displayY = Math.max(s.displayY, y - 0.05); }
+  }
+  function impact(factor) {
+    s.vx *= factor; s.vz *= factor; s.speed *= factor;
+    if (Math.abs(s.speed) < 0.3) { s.speed = 0; s.vx = 0; s.vz = 0; }
+    if (factor < 0.5) { s.gasLevel = 0; s.slip = 0; }
+  }
+
+  // env.ground(x,z,refY) -> {y,onRoad,surface,bridge}（描画路面と同一データ）
+  // env.frictionScale 0..1（濡れ路面）
+  function substep(dt, input, env) {
+    const ground = env.ground;
+    const [fx, fz] = fwdOf(s.heading);
+    const rx = -fz, rz = fx; // 右方向
+    let vf = s.vx * fx + s.vz * fz;
+    let vr = s.vx * rx + s.vz * rz;
+    // 接地点サンプル（前後輪）
+    const half = PHYS.wheelbase / 2;
+    const gF = ground(s.x + fx * half, s.z + fz * half, s.y);
+    const gR = ground(s.x - fx * half, s.z - fz * half, s.y);
+    const gC = ground(s.x, s.z, s.y);
+    const groundY = Math.max(gC.y, Math.min(gF.y, gR.y) + 0.0);
+    const grade = (gF.y - gR.y) / PHYS.wheelbase;
+    s.grade = grade;
+    s.onRoad = !!(gC.onRoad || gF.onRoad || gR.onRoad);
+    s.surface = gC.surface || 'road';
+    const wasAirborne = s.airborne;
+    const contact = s.y <= groundY + 0.03;
+    const slopeVy = vf * grade;
+    // 坂の頂点: 路面に追従するのに重力以上の下向き加速度が要るなら飛び出す
+    const launch = !wasAirborne && contact && Math.abs(vf) > 6
+      && (s._prevSlopeVy ?? slopeVy) - slopeVy > PHYS.gravity * dt * 0.85
+      && (s._prevSlopeVy ?? 0) > 1.2;
+    if (launch) {
+      s.grounded = false; s.airborne = true; airTime = dt;
+      s.vy = s._prevSlopeVy;
+      s.y += s.vy * dt;
+    } else if (contact && s.vy <= vf * grade + 1.2) {
+      // 着地判定
+      if (wasAirborne && airTime > 0.08) {
+        const impactSpeed = Math.max(0, vf * grade - s.vy);
+        if (impactSpeed > 0.6) {
+          s.landing = { impactSpeed, surface: s.surface };
+          suspVel -= impactSpeed * 0.55; // サスペンションが沈む
+          vf *= 1 - Math.min(0.18, impactSpeed * 0.02);
+        }
+      }
+      s.grounded = true; s.airborne = false; airTime = 0;
+      s.y = groundY; // 貫通補正: 路面より下へ行かない
+      s.vy = vf * grade;
+    } else {
+      s.grounded = false; s.airborne = true; airTime += dt;
+      s.vy -= PHYS.gravity * dt;
+      s.y += s.vy * dt;
+      if (s.y < groundY) s.y = groundY; // 次サブステップで着地処理
+    }
+    s._prevSlopeVy = s.grounded ? slopeVy : s.vy;
+    // 入力の立ち上がり
+    s.steer = damp(s.steer, input.steer || 0, Math.abs(vf) > 18 ? 5.2 : 8.5, dt);
+    s.gasLevel = damp(s.gasLevel, input.gas ? 1 : 0, input.gas ? 5.5 : 11, dt);
+    s.brakeLevel = damp(s.brakeLevel, input.brake ? 1 : 0, input.brake ? 9 : 7, dt);
+    // 荷重（前後配分+加減速の荷重移動）
+    const mu = muForSurface(s.surface, s.onRoad) * (env.frictionScale ?? 1);
+    const loadTotal = s.grounded ? PHYS.mass * PHYS.gravity * Math.cos(Math.atan(grade)) : 0;
+    const loadTransfer = clamp(s.accel * PHYS.cgHeight / PHYS.wheelbase, -0.35, 0.35);
+    const loadR = loadTotal * (0.52 + loadTransfer);
+    const loadF = loadTotal * (0.48 - loadTransfer);
+    // 縦力
+    let force = 0;
+    if (s.grounded) {
+      const leanGrip = 1 - 0.28 * clamp((Math.abs(s.lean) - 0.45) / 0.3, 0, 1);
+      if (s.gasLevel > 0.01) {
+        const launch = 0.72 + 0.28 * clamp(Math.abs(vf) / 9, 0, 1);
+        const powerFade = clamp(1 - vf / 50, 0, 1);
+        force += frictionCap(s.gasLevel * PHYS.engineForce * launch * powerFade, mu * leanGrip, loadR);
+      }
+      if (!input.gas && vf > 0.6) force -= (220 + vf * 12) * clamp(vf / 4, 0, 1); // エンジンブレーキ
+      if (s.brakeLevel > 0.01) {
+        if (vf > 0.4) force -= frictionCap(s.brakeLevel * PHYS.brakeForce, mu * leanGrip, loadTotal);
+        else force -= s.brakeLevel * 800; // 停止後はバック
+      }
+      force -= PHYS.mass * PHYS.gravity * Math.sin(Math.atan(grade)); // 坂の重力成分
+      force -= PHYS.rolling * loadTotal * Math.sign(vf);
+      if (!s.onRoad) force -= vf * 90; // 草地抵抗
+    }
+    force -= PHYS.dragK * vf * Math.abs(vf);
+    const acc = force / PHYS.mass;
+    s.accel = acc;
+    vf = clamp(vf + acc * dt, -4, 44);
+    if (s.grounded && !input.gas && !input.brake && Math.abs(vf) < 0.35 && Math.abs(grade) < 0.04) vf = 0;
+    // 横力: タイヤが横滑りを抑える（摩擦上限内）。滞空時は効かない
+    if (s.grounded) {
+      const latCap = mu * PHYS.gravity;
+      vr -= clamp(vr * 9, -latCap, latCap) * dt;
+    }
+    // 旋回: 舵角→ヨーレート、摩擦とリーン上限で制限
+    const maxSteer = 0.55 / (1 + Math.abs(vf) * 0.20);
+    let yawRate = s.grounded ? vf / PHYS.wheelbase * Math.tan(s.steer * maxSteer) : s.yawRate * 0.4;
+    if (s.grounded) {
+      const cap = Math.min(9.81 * Math.tan(0.80), mu * PHYS.gravity) / Math.max(Math.abs(vf), 2.5);
+      yawRate = clamp(yawRate, -cap, cap);
+    }
+    s.yawRate = yawRate;
+    s.heading += yawRate * RAD * dt;
+    // リーン: 重力と遠心力のつり合いへ、ライダー体重移動の安定化トルクで寄せる
+    const leanTarget = s.grounded ? clamp(Math.atan2(vf * yawRate, PHYS.gravity), -0.73, 0.73) : s.lean * 0.98;
+    const leanAcc = (leanTarget - s.lean) * 26 - s.leanRate * 7.5;
+    s.leanRate += leanAcc * dt;
+    s.lean = clamp(s.lean + s.leanRate * dt, -0.8, 0.8);
+    // ピッチ: 路面勾配＋荷重移動。滞空時は角速度を保ってゆっくり戻る
+    const pitchTarget = s.grounded
+      ? Math.atan(grade) + clamp(acc * 0.006, -0.09, 0.09)
+      : clamp(s.pitch + s.pitchRate * dt, -0.5, 0.5);
+    const pitchAcc = (pitchTarget - s.pitch) * 30 - s.pitchRate * 9;
+    s.pitchRate += pitchAcc * dt;
+    s.pitch = clamp(s.pitch + s.pitchRate * dt, -0.55, 0.55);
+    // サスペンション圧縮（荷重移動+凹凸+着地）。表示用だが力の配分と連動
+    const rough = Math.abs(gF.y - 2 * gC.y + gR.y);
+    const bump = s.grounded ? clamp(rough * Math.min(Math.abs(vf) / 12, 1), 0, 0.035) : -0.02;
+    const targetF = clamp(SUSP_BASE - acc * 0.0042 + bump, 0.002, 0.1);
+    const targetR = clamp(SUSP_BASE + acc * 0.0036 + bump * 0.8, 0.002, 0.1);
+    const springTo = (x, target) => x + (target - x) * Math.min(1, dt * 14) + suspVel * dt * 0.4;
+    s.suspF = clamp(springTo(s.suspF, targetF), 0.002, 0.11);
+    s.suspR = clamp(springTo(s.suspR, targetR), 0.002, 0.11);
+    suspVel *= Math.exp(-dt * 9);
+    // 速度ベクトル再構成（新しい向き基準）
+    const [nfx, nfz] = fwdOf(s.heading);
+    const nrx = -nfz, nrz = nfx;
+    s.vx = nfx * vf + nrx * vr;
+    s.vz = nfz * vf + nrz * vr;
+    s.speed = vf;
+    s.x += s.vx * dt;
+    s.z += s.vz * dt;
+    // 表示高さ: 物理yへばねで追従しつつ路面より下へ出さない（坂のカクカク抑制）
+    const dispTarget = s.y;
+    s.displayY += (dispTarget - s.displayY) * Math.min(1, dt * 22);
+    if (s.grounded) s.displayY = Math.max(s.displayY, groundY - 0.01);
+    // 見た目系（旧演出互換: ドリフト/ウィリー/スリップは物理量から導出）
+    const slide = clamp((Math.abs(s.lean) - 0.35) / 0.35, 0, 1) * clamp(Math.abs(vf) / 14, 0, 1);
+    s.drift = damp(s.drift, s.lean * RAD * 0.22 * slide * Math.max(s.brakeLevel, s.gasLevel * 0.7), 4.5, dt);
+    s.wheelie = s.airborne ? clamp(s.pitch * RAD * 0.5, -8, 12)
+      : damp(s.wheelie, (input.gas && vf > 3 && vf < 19 && acc > 3.5)
+        ? Math.min(11, (acc - 3.5) * 2.2) * clamp((19 - vf) / 8, 0, 1)
+        : (input.brake && vf > 4 && vf < 13 && acc < -7) ? -Math.min(6, (-acc - 7) * 1.2) : 0, 3.2, dt);
+    s.slip = damp(s.slip, input.gas && s.grounded && s.onRoad && vf >= 0 && vf < 7 ? 0.35 * (1 - vf / 7) : 0, 6, dt);
+  }
+
+  return {
+    state: s, reset, syncPosition, impact,
+    update(dt, input, env = {}) {
+      s.landing = null;
+      const ground = env.ground || (() => ({ y: 0, onRoad: true, surface: 'road' }));
+      const steps = Math.max(1, Math.min(12, Math.round(dt * PHYS.substepHz)));
+      const h = Math.min(dt, 0.05) / steps;
+      for (let i = 0; i < steps; i++) substep(h, input, { ...env, ground });
+      return {
+        yawRateDeg: s.yawRate * RAD, leanDeg: s.lean * RAD,
+        leanRateDeg: s.leanRate * RAD, driftDeg: s.drift, wheelieDeg: s.wheelie,
+        pitchDeg: s.pitch * RAD, suspFront: s.suspF, suspRear: s.suspR, slip: s.slip,
+        grounded: s.grounded, airborne: s.airborne, landing: s.landing,
+      };
+    },
+  };
+}
+
+// ---- 旧物理（?phys=legacy で切り離し可能。既存操作が壊れた場合の退避） ----
+export function createLegacyPhysics() {
   const s = {
     speed: 0, steer: 0, lean: 0, accel: 0, pitchDyn: 0, grade: 0,
     gasLevel: 0, brakeLevel: 0, slip: 0,

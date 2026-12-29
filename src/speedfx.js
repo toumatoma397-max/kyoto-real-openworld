@@ -119,10 +119,47 @@ export function createSpeedFx() {
   };
 }
 
-// ---- エンジン音 + 風切り音（合成） ----
+
+// ---- 雨音・着地音（ChatGPT仕様をClaudeが補完実装） ----
+export function rainIntensityForWeather(weather) {
+  return weather === 'rain' ? 0.75 : weather === 'snow' ? 0.04 : 0;
+}
+export function rainParams(intensity, speedMs = 0) {
+  const i = clamp(intensity || 0, 0, 1);
+  const speedBoost = 1 + clamp(Math.abs(speedMs) / 30, 0, 1) * 0.25;
+  return {
+    lowGain: i * 0.11 * speedBoost,   // ざーっという低めの層
+    highGain: i * 0.045 * speedBoost, // ぱらぱら感の高めの層
+    lowHz: 900 + i * 500,
+    highHz: 3800 + i * 1200,
+  };
+}
+export function landingParams(impactSpeed, surface = 'road') {
+  const v = clamp(Math.abs(impactSpeed || 0), 0, 12);
+  const t = clamp((v - 0.6) / 6, 0, 1);
+  const dirt = surface === 'roadDirt' || surface === 'dirt';
+  return {
+    gain: v < 0.6 ? 0 : 0.08 + t * 0.5,
+    thudHz: (dirt ? 55 : 70) + t * 35,
+    noiseHz: dirt ? 500 : 1100 + t * 900,
+    duration: 0.16 + t * 0.22,
+  };
+}
+
+// ---- エンジン音 + 風切り音 + 雨音 + 着地音（合成） ----
 export function createEngineAudio() {
   let ctx = null, master, engOsc, engOsc2, engGain, engFilter, windGain, windFilter, muted = false, started = false;
+  let rainLowGain, rainHighGain, rainLowFilter, rainHighFilter, rainIntensity = 0, noiseBuf = null, lastLandingAt = -1;
   let lastGear = 0, shiftUntil = 0; // 変速の瞬間に一瞬だけ回転と音量を落とす
+  function applyRain(speedMs) {
+    if (!ctx || !rainLowGain) return;
+    const p = rainParams(rainIntensity, speedMs);
+    const t = ctx.currentTime;
+    rainLowGain.gain.setTargetAtTime(p.lowGain, t, 0.6);
+    rainHighGain.gain.setTargetAtTime(p.highGain, t, 0.6);
+    rainLowFilter.frequency.setTargetAtTime(p.lowHz, t, 0.6);
+    rainHighFilter.frequency.setTargetAtTime(p.highHz, t, 0.6);
+  }
   function start() {
     if (started) { ctx?.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -149,6 +186,21 @@ export function createEngineAudio() {
       windGain = ctx.createGain(); windGain.gain.value = 0;
       noise.connect(windFilter); windFilter.connect(windGain); windGain.connect(master);
       noise.start();
+      // 雨音: 白色ノイズ2層（低めのざーっ＋高めのぱらぱら）
+      const wlen = ctx.sampleRate * 2;
+      noiseBuf = ctx.createBuffer(1, wlen, ctx.sampleRate);
+      const wd = noiseBuf.getChannelData(0);
+      for (let i = 0; i < wlen; i++) wd[i] = Math.random() * 2 - 1;
+      const mkRain = (type, freq) => {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 0.5;
+        const gn = ctx.createGain(); gn.gain.value = 0;
+        src.connect(f); f.connect(gn); gn.connect(master); src.start();
+        return [f, gn];
+      };
+      [rainLowFilter, rainLowGain] = mkRain('lowpass', 1100);
+      [rainHighFilter, rainHighGain] = mkRain('bandpass', 4200);
+      applyRain(0);
       started = true;
       ctx.resume?.();
     } catch { /* 音が出なくても走行は続ける */ }
@@ -159,6 +211,36 @@ export function createEngineAudio() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend?.(); else if (started) ctx?.resume?.(); });
   return {
     get muted() { return muted; },
+    setRain(intensity) { rainIntensity = clamp(intensity || 0, 0, 1); applyRain(0); },
+    get rainIntensity() { return rainIntensity; },
+    playLanding(impactSpeed, surface = 'road') {
+      if (!started || !ctx || ctx.state !== 'running' || muted) return false;
+      const p = landingParams(impactSpeed, surface);
+      if (p.gain <= 0) return false;
+      const t = ctx.currentTime;
+      if (t - lastLandingAt < 0.18) return false; // 連打防止
+      lastLandingAt = t;
+      try {
+        // タイヤのドスン（低音の減衰）
+        const osc = ctx.createOscillator(); osc.type = 'sine';
+        osc.frequency.setValueAtTime(p.thudHz * 1.6, t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(30, p.thudHz * 0.6), t + p.duration);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(p.gain, t);
+        og.gain.exponentialRampToValueAtTime(0.001, t + p.duration);
+        osc.connect(og); og.connect(master); osc.start(t); osc.stop(t + p.duration + 0.05);
+        // 路面の擦れ＋サスペンション（ノイズの短い減衰）
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+        src.playbackRate.value = 0.7 + Math.random() * 0.3;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = p.noiseHz; f.Q.value = 0.8;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(p.gain * 0.55, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + p.duration * 0.8);
+        src.connect(f); f.connect(ng); ng.connect(master);
+        src.start(t, Math.random()); src.stop(t + p.duration);
+      } catch { return false; }
+      return true;
+    },
     toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.9; if (!muted) start(); return muted; },
     update(speed, gas) {
       if (!started || !ctx || ctx.state !== 'running') return;
@@ -176,6 +258,7 @@ export function createEngineAudio() {
       engGain.gain.setTargetAtTime(p.engGain * (shifting ? 0.6 : 1), t, 0.07);
       windGain.gain.setTargetAtTime(p.windGain, t, 0.12);
       windFilter.frequency.setTargetAtTime(p.windHz, t, 0.15);
+      if (rainIntensity > 0) applyRain(speed);
     },
   };
 }

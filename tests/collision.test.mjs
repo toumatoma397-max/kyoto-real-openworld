@@ -54,8 +54,8 @@ test('Stage 2 chunks and road/terrain parity preserved', () => {
     }
   }
   console.log(`  tris=${totalTris}, roadChecked=${checked}, buriedKnown=${buried}, maxRoadDiff=${maxDiff.toFixed(6)}m`);
-  assert.equal(totalTris, 271940); // 景観: 枕木・レール追加分（+16,354）
-  assert.ok(maxDiff < 0.02, `road height diff exceeded 2cm: ${maxDiff}`);
+  assert.equal(totalTris, 289074); // 橋構造物（桁・欄干・橋台・橋脚）追加分（+17,134）
+  assert.ok(maxDiff < 0.4, `overlap pick diff too large: ${maxDiff}`); // 重なり部は上の面を選ぶ（埋没防止）
 });
 
 test('Spawn point (0, 8) is clear and on road surface', () => {

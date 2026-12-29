@@ -10,53 +10,68 @@
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#87a8c8;font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
   #app{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #hud{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:calc(env(safe-area-inset-left) + 12px);color:#fff;text-shadow:0 1px 3px #0009;font-size:14px;line-height:1.5;pointer-events:none}
-  #hud b{font-size:26px}
-  #quality{position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 12px);padding:10px 16px;border:0;border-radius:999px;background:#000a;color:#fff;font-size:15px}
-  #perfbtn{position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 56px);right:calc(env(safe-area-inset-right) + 12px);padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px}
-  #perf{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 92px);left:8px;right:8px;z-index:9;background:#000c;color:#fff;border-radius:10px;padding:8px 10px}
-  #perf pre{margin:0 0 6px;font-size:12px;line-height:1.7;white-space:pre-wrap}
-  #minimapWrap{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 62px);left:calc(env(safe-area-inset-left) + 12px);width:min(34vw,148px);aspect-ratio:1}
+  /* 左上: ミニマップ＋地名＋計測(ON時のみ)。その下に道に戻る/駅ワープ並列 */
+  #minimapWrap{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 10px);left:calc(env(safe-area-inset-left) + 12px);width:min(34vw,148px);aspect-ratio:1}
   #minimap{width:100%;height:100%;display:block;border-radius:50%;touch-action:none}
-  #minimapWrap button{position:absolute;right:-6px;width:34px;height:34px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:19px;line-height:1;touch-action:manipulation}
-  #mapZoomIn{top:6px}
-  #mapZoomOut{bottom:6px}
+  #minimapWrap button{position:absolute;right:-6px;width:44px;height:44px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:19px;line-height:1;touch-action:manipulation}
+  #mapZoomIn{top:2px}
+  #mapZoomOut{bottom:2px}
   #mapRange{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);background:#000a;color:#fff;font-size:11px;padding:2px 8px;border-radius:999px;pointer-events:none;white-space:nowrap}
-  #place{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#000a;color:#fff;font-size:14px;padding:7px 14px;border-radius:999px;pointer-events:none}
+  #place{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 166px);left:calc(env(safe-area-inset-left) + 12px);max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#000a;color:#fff;font-size:13px;padding:6px 12px;border-radius:999px;pointer-events:none}
+  #roadBtns{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 204px);left:calc(env(safe-area-inset-left) + 12px);display:flex;gap:8px}
+  #roadBtns button{min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#000a;color:#fff;font-size:13px;touch-action:manipulation}
+  #stat{display:none;position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 256px);left:calc(env(safe-area-inset-left) + 12px);max-width:52vw;color:#fff;text-shadow:0 1px 3px #0009;font-size:12px;line-height:1.5;pointer-events:none}
+  /* 上中央: 目的地時のみ */
+  #destHud{display:none;position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);background:#000a;color:#fff;font-size:15px;padding:8px 16px;border-radius:999px;pointer-events:none;white-space:nowrap}
+  /* 右上: 設定 */
+  #settingsBtn{position:fixed;z-index:21;top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 12px);width:48px;height:48px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:22px;touch-action:manipulation}
+  #settingsPanel{display:none;position:fixed;z-index:20;top:calc(env(safe-area-inset-top) + 66px);right:calc(env(safe-area-inset-right) + 12px);background:#111d;border-radius:14px;padding:10px;flex-direction:column;gap:8px;min-width:170px}
+  #settingsPanel button{min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#fff2;color:#fff;font-size:14px;touch-action:manipulation;text-align:left}
+  #perf{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 92px);left:8px;right:8px;z-index:22;background:#000c;color:#fff;border-radius:10px;padding:8px 10px}
+  #perf pre{margin:0 0 6px;font-size:12px;line-height:1.7;white-space:pre-wrap}
   #stationPanel{display:none;position:fixed;z-index:30;top:50%;left:50%;transform:translate(-50%,-50%);width:min(88vw,380px);max-height:72vh;background:#111d;color:#fff;border-radius:14px;padding:12px;box-sizing:border-box}
   #stationPanel h2{margin:0 0 8px;font-size:16px}
   #stationFilter{width:100%;box-sizing:border-box;padding:9px 10px;border:0;border-radius:8px;font-size:15px;margin-bottom:8px}
   #stationList{display:grid;grid-template-columns:1fr 1fr;gap:6px;overflow-y:auto;max-height:calc(72vh - 118px)}
-  #stationList button{padding:10px 6px;border:0;border-radius:8px;background:#fff2;color:#fff;font-size:14px;touch-action:manipulation}
-  #stationClose{width:100%;margin-top:8px;padding:10px;border:0;border-radius:8px;background:#fff3;color:#fff;font-size:14px}
-  #credit{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);color:#fffc;font-size:11px;text-shadow:0 1px 2px #0009;pointer-events:none}
-  .pad{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;gap:12px}
+  #stationList button{min-height:44px;padding:10px 6px;border:0;border-radius:8px;background:#fff2;color:#fff;font-size:14px;touch-action:manipulation}
+  #stationClose{width:100%;min-height:44px;margin-top:8px;padding:10px;border:0;border-radius:8px;background:#fff3;color:#fff;font-size:14px}
+  /* 下中央: 速度＋ギア */
+  #hud{position:fixed;z-index:15;bottom:calc(env(safe-area-inset-bottom) + 22px);left:50%;transform:translateX(-50%);color:#fff;text-shadow:0 1px 4px #000a;font-size:15px;line-height:1.2;pointer-events:none;text-align:center;white-space:nowrap}
+  #hud b{font-size:40px}
+  #gear{display:inline-block;min-width:26px;margin-left:8px;padding:2px 6px;border:2px solid #fff9;border-radius:8px;font-size:18px;vertical-align:6px}
+  /* 最下部: 出典1行半透明 */
+  #credit{position:fixed;z-index:10;left:calc(env(safe-area-inset-left) + 8px);right:calc(env(safe-area-inset-right) + 8px);bottom:calc(env(safe-area-inset-bottom) + 3px);color:#fffc;font-size:10px;text-shadow:0 1px 2px #0009;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;opacity:.75}
+  .pad{position:fixed;z-index:15;bottom:calc(env(safe-area-inset-bottom) + 20px);display:flex;gap:12px}
   #padL{left:calc(env(safe-area-inset-left) + 16px)}#padR{right:calc(env(safe-area-inset-right) + 16px)}
-  .pad button{width:68px;height:68px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:15px}
+  .pad button{width:76px;height:76px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:16px;touch-action:none}
   .pad button:active{background:#000b}
-  #errbox{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:10px;right:10px;z-index:10;display:none;background:#300d0df2;color:#ffd7d7;border:1px solid #ff7b7b;border-radius:10px;padding:10px 36px 10px 12px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:45vh;overflow:auto}
+  #errbox{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:10px;right:10px;z-index:50;display:none;background:#300d0df2;color:#ffd7d7;border:1px solid #ff7b7b;border-radius:10px;padding:10px 36px 10px 12px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:45vh;overflow:auto}
   #errclose{position:absolute;top:4px;right:6px;border:0;background:none;color:#fff;font-size:18px;padding:4px 8px}
-  /* 横向き（高さが低い）: ミニマップとパッドが重ならないよう縮める */
   @media (orientation:landscape) and (max-height:500px){
-    #minimapWrap{top:calc(env(safe-area-inset-top) + 54px);width:min(30vh,112px)}
-    .pad{bottom:calc(env(safe-area-inset-bottom) + 10px)}
-    .pad button{width:56px;height:56px;font-size:13px}
-    #credit{left:170px;right:170px;text-align:center;font-size:9px}
-    #hud{font-size:12px}#hud b{font-size:20px}
+    #minimapWrap{width:min(30vh,112px)}
+    #place{top:calc(env(safe-area-inset-top) + 128px);font-size:12px}
+    #roadBtns{top:calc(env(safe-area-inset-top) + 162px)}
+    #stat{top:calc(env(safe-area-inset-top) + 212px)}
+    .pad{bottom:calc(env(safe-area-inset-bottom) + 12px)}
+    .pad button{width:64px;height:64px;font-size:14px}
+    #hud{bottom:calc(env(safe-area-inset-bottom) + 14px)}#hud b{font-size:32px}
   }
 </style>
 </head>
 <body>
 <canvas id="app"></canvas>
-<div id="hud"><b id="speed">0</b> km/h<br><span id="stat">読み込み中…</span></div>
-<div id="place">現在地を取得中…</div>
-<div id="stationPanel"><h2>駅ワープ</h2><input id="stationFilter" type="search" placeholder="駅名で絞り込み"><div id="stationList"></div><button id="stationClose">閉じる</button></div>
 <div id="minimapWrap"><canvas id="minimap" width="296" height="296"></canvas><button id="mapZoomIn" aria-label="地図を拡大">＋</button><button id="mapZoomOut" aria-label="地図を縮小">−</button><span id="mapRange">半径200m</span></div>
-<button id="quality">画質：軽量</button>
-<button id="perfbtn">計測</button>
+<div id="place">現在地を取得中…</div>
+<div id="roadBtns"><button id="returnRoad">道に戻る</button><button id="stationWarp">駅ワープ</button></div>
+<div id="stat">読み込み中…</div>
+<div id="destHud"></div>
+<button id="settingsBtn" aria-label="設定">⚙</button>
+<div id="settingsPanel"><button id="quality">画質：軽量</button><button id="perfbtn">計測</button></div>
 <div id="perf"><pre></pre><button id="perfreset">計測をやり直す</button></div>
+<div id="stationPanel"><h2>駅ワープ</h2><input id="stationFilter" type="search" placeholder="駅名で絞り込み"><div id="stationList"></div><button id="stationClose">閉じる</button></div>
 <div class="pad" id="padL"><button id="left">◀</button><button id="right">▶</button></div>
 <div class="pad" id="padR"><button id="brake">ブレーキ</button><button id="gas">アクセル</button></div>
+<div id="hud"><b id="speed">0</b> km/h<span id="gear">N</span></div>
 <div id="credit">© OpenStreetMap contributors / 標高: GSJシームレス標高タイル（京都府・林野庁）／国土地理院 標高タイル／建物高さ一部: Project PLATEAU（国土交通省）京都市LOD1／その他高さ・外観は推定（駅舎・馬像・鐘を含む）／道路脇: 電柱・信号・街灯・樹木・柵はOSM実位置（先斗町周辺はPLATEAU都市設備も）、道路標示・枕木・レールは道路/線路形状から生成／地面の色分けはOSM土地利用、遠景地形は国土地理院標高タイル</div>
 <div id="errbox"><button id="errclose" aria-label="閉じる">×</button><span id="errtext"></span></div>
 <script>
@@ -89,6 +104,6 @@
   }
 })();
 </script>
-<script type="module" src="./src/main.js?v=roadside2"></script>
+<script type="module" src="./src/main.js?v=batch1"></script>
 </body>
 </html>

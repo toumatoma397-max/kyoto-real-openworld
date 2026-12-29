@@ -23,9 +23,10 @@ export function worldToMap(x, z, px, pz, range, cx, cy, radiusPx) {
 
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 6, service: 4, track: 3, path: 2, footway: 2, cycleway: 2.5, pedestrian: 4, living_street: 5 };
 
-export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile }) {
+export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile, onTap }) {
   const g = canvas.getContext('2d');
   let range = 200;
+  let destination = null;
   let dirty = true;
   let timer = 0;
   let lastX = Infinity, lastZ = Infinity, lastHeading = Infinity;
@@ -59,7 +60,11 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile }) {
   // ピンチで連続ズーム
   const pointers = new Map();
   let pinchDist = 0, pinchRange = range;
-  canvas.addEventListener('pointerdown', (e) => { pointers.set(e.pointerId, [e.clientX, e.clientY]); });
+  let downInfo = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 1) downInfo = { x: e.clientX, y: e.clientY, t: Date.now() };
+  });
   canvas.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -70,7 +75,14 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile }) {
       else if (d > 0) setRange(pinchRange * pinchDist / d);
     }
   });
-  const endPointer = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinchDist = 0; };
+  const endPointer = (e) => {
+    const wasTap = downInfo && pointers.size === 1 && e.type === 'pointerup'
+      && Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) < 10 && Date.now() - downInfo.t < 400;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchDist = 0;
+    if (pointers.size === 0) downInfo = null;
+    if (wasTap) onTap?.();
+  };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
 
@@ -181,6 +193,24 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile }) {
     g.fillText('N', cx, cy - R + 14);
     g.shadowBlur = 0;
 
+    // 目的地ピン（範囲外は縁に方向矢印）
+    if (destination) {
+      const [mx, my] = worldToMap(destination.x, destination.z, pos.x, pos.z, range, cx, cy, R);
+      const ddx = mx - cx, ddy = my - cy, dd = Math.hypot(ddx, ddy);
+      if (dd <= R - 12) {
+        g.fillStyle = '#e33';
+        g.beginPath(); g.arc(mx, my - 10, 8, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.moveTo(mx - 6, my - 5); g.lineTo(mx + 6, my - 5); g.lineTo(mx, my + 3); g.closePath(); g.fill();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, my - 10, 3, 0, Math.PI * 2); g.fill();
+      } else if (dd > 0) {
+        const ex = cx + ddx / dd * (R - 16), ey = cy + ddy / dd * (R - 16);
+        const ang = Math.atan2(ddy, ddx);
+        g.save(); g.translate(ex, ey); g.rotate(ang);
+        g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -8); g.lineTo(-7, 8); g.closePath();
+        g.fillStyle = '#e33'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke();
+        g.restore();
+      }
+    }
     // プレイヤー矢印（中心・進行方向）
     const [dx, dy] = headingVector(heading);
     const px2 = -dy, py2 = dx;
@@ -198,6 +228,7 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile }) {
     getRange: () => range,
     setRange,
     markDirty: () => { dirty = true; },
+    setDestination: (dest) => { destination = dest; dirty = true; },
     update(dt, pos, heading, world) {
       timer += dt;
       ensureExtra(pos);

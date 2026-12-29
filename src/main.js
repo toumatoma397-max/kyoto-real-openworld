@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=shadowwhite1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=batch1';
 import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
 import { createCityLoader } from './city.js?v=kyoto1';
@@ -12,10 +12,12 @@ import { createBike } from './bike.js?v=noperson1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=precip3d1';
-import { createMinimap } from './minimap.js?v=minimap2';
-import { createPhysics } from './physics.js?v=counter1';
+import { createMinimap } from './minimap.js?v=batch1';
+import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
+import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
+import { createPhysics, createLegacyPhysics } from './physics.js?v=batch1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
-import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?v=counter1';
+import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=batch1';
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
@@ -142,6 +144,8 @@ const MATS = {
   sleeper: mat(0.30, 0.24, 0.18),             // 枕木
   steel: mat(0.62, 0.64, 0.66, { metalness: 0.9, gloss: 0.85 }), // レール
   water: mat(0.16, 0.34, 0.48, { gloss: 0.9, opacity: 0.94 }),
+  bridge: Object.assign(mat(0.55, 0.54, 0.5), { cull: pc.CULLFACE_NONE }),       // 橋桁・橋脚・橋台（コンクリート）
+  bridgeRail: Object.assign(mat(0.62, 0.65, 0.68, { metalness: 0.6, gloss: 0.55 }), { cull: pc.CULLFACE_NONE }), // 欄干
 };
 
 let world = null;
@@ -265,12 +269,14 @@ if (!document.getElementById('minimap')) {
     + '<span id="mapRange">半径200m</span>';
   document.body.appendChild(wrap);
 }
+let bigmap = null;
 const minimap = createMinimap({
   canvas: document.getElementById('minimap'),
   label: document.getElementById('mapRange'),
   zoomIn: document.getElementById('mapZoomIn'),
   zoomOut: document.getElementById('mapZoomOut'),
   fetchTile: (cx, cz) => (city.ready() ? city.getTile(cx, cz) : Promise.resolve(null)),
+  onTap: () => { if (bigmap) bigmap.open(pos, heading, destination); },
 });
 let centerTile = { cx: 0, cz: 0 };
 let loadingTile = null;
@@ -492,14 +498,17 @@ function showPerf() {
   perfEl.querySelector('pre').textContent = rows.join('\n');
 }
 document.getElementById('perfbtn').addEventListener('click', () => {
-  perfEl.style.display = perfEl.style.display === 'block' ? 'none' : 'block';
+  const on = perfEl.style.display !== 'block';
+  perfEl.style.display = on ? 'block' : 'none';
+  document.getElementById('stat').style.display = on ? 'block' : 'none'; // 計測表示はON時のみ
   showPerf();
 });
 document.getElementById('perfreset').addEventListener('click', () => { perf.reset(); showPerf(); });
 
 // ---- 走行 ----
 let heading = 0;        // 度。0=北(-Z)
-const phys = createPhysics(); // 前作の走行物理（リーン旋回・坂・ダイブ）
+const LEGACY_PHYS = new URLSearchParams(location.search).get('phys') === 'legacy';
+const phys = LEGACY_PHYS ? createLegacyPhysics() : createPhysics(); // 剛体物理（?phys=legacyで旧物理へ退避）
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
 createExhaust(pc, app, bikeModel.sprung, camera, () => ({
@@ -552,13 +561,16 @@ function drawStreaks(dt, strength) {
   }
 }
 // 右上のボタン（音・ブラー・道に戻る共通）
-function actionButton(text, top, onTap) {
+const settingsPanel = document.getElementById('settingsPanel');
+document.getElementById('settingsBtn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  settingsPanel.style.display = settingsPanel.style.display === 'flex' ? 'none' : 'flex';
+});
+function actionButton(text, top, onTap) { // 設定パネル内ボタン（topは旧配置互換で未使用）
   const el = document.createElement('button');
   el.textContent = text;
-  el.style.cssText = `position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + ${top}px);right:calc(env(safe-area-inset-right) + 12px);`
-    + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); onTap(el); });
-  document.body.appendChild(el);
+  settingsPanel.appendChild(el);
   return el;
 }
 function toggleButton(label, top, onTap) {
@@ -577,8 +589,10 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   weatherPreset = nextPreset(WEATHER_PRESETS, weatherPreset);
   weatherBtn.textContent = `天候：${WEATHER_LABELS[weatherPreset]}`;
   try { localStorage.setItem('kr-weather', weatherPreset); } catch { /* 保存できなくても切替は効く */ }
+  engineAudio.setRain(rainIntensityForWeather(weatherPreset));
   refreshTimeWeather();
 });
+engineAudio.setRain(rainIntensityForWeather(weatherPreset));
 
 // 雨・雪は実空間の3D粒子（src/precip.js）。近い粒は大きく速く、遠い粒は小さく、
 // 建物の後ろでは隠れる。雪は揺れ・回転・個体差、雨は落下方向の筋＋地面の水しぶき
@@ -599,12 +613,12 @@ function returnToRoad() {
   if (!r) return;
   pos.set(r.x, r.y, r.z);
   heading = r.headingDeg;
-  phys.impact(0);
+  if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
   speed = 0;
   const rad = heading * pc.math.DEG_TO_RAD;
   camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76); // カメラも後ろへ瞬間移動
 }
-actionButton('道に戻る', 194, returnToRoad);
+document.getElementById('returnRoad').addEventListener('pointerdown', (e) => { e.preventDefault(); returnToRoad(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyR') returnToRoad(); });
 
 // 現在地名（OSM Nominatim逆ジオ。120m以上動いた時だけ・5秒に1回まで問い合わせ）
@@ -637,7 +651,7 @@ async function warpToStation(st) {
     const r = world.nearestRoad(st.x, st.z, heading);
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);
-    phys.impact(0);
+    if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
     speed = 0;
     const rad = heading * pc.math.DEG_TO_RAD;
     camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76);
@@ -663,15 +677,62 @@ function renderStationList() {
 }
 stationFilter.addEventListener('input', renderStationList);
 document.getElementById('stationClose').addEventListener('click', () => { stationPanel.style.display = 'none'; });
-actionButton('駅ワープ', 240, () => {
+document.getElementById('stationWarp').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
   renderStationList();
   stationPanel.style.display = stationPanel.style.display === 'block' ? 'none' : 'block';
 });
+
+// ---- 目的地（全体マップで設定、localStorage保存、到着で解除） ----
+let destination = null;
+try {
+  const saved = JSON.parse(localStorage.getItem('kr-destination') || 'null');
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.z)) destination = saved;
+} catch { /* 壊れた保存は無視 */ }
+const destHud = document.getElementById('destHud');
+function setDestination(dest) {
+  destination = dest;
+  try {
+    if (dest) localStorage.setItem('kr-destination', JSON.stringify(dest));
+    else localStorage.removeItem('kr-destination');
+  } catch { /* 保存できなくても設定は効く */ }
+  minimap.setDestination(dest);
+  bigmap?.setDestination(dest);
+  destHud.style.display = dest ? 'block' : 'none';
+}
+bigmap = createBigMap({
+  fetchTile: (cx, cz) => (city.ready() ? city.getTile(cx, cz) : Promise.resolve(null)),
+  stations: STATIONS,
+  onSetDestination: setDestination,
+  onClose: () => {},
+});
+if (destination) setDestination(destination);
+// ---- 濡れ路面 ----
+let wetness = weatherPreset === 'rain' ? 0.6 : 0, wetApplied = -1;
+const wetBase = { road: [1, 1, 1], roadLight: [0.62, 0.61, 0.58], roadDirt: [0.45, 0.38, 0.27] };
+function applyWetness() {
+  if (Math.abs(wetness - wetApplied) < 0.01) return;
+  wetApplied = wetness;
+  for (const kind of ['road', 'roadLight', 'roadDirt']) {
+    const p = wetMaterialParams(kind, wetness);
+    const m = MATS[kind], b = wetBase[kind];
+    m.gloss = p.gloss; m.metalness = p.metalness;
+    m.diffuse.set(b[0] * p.diffuseScale, b[1] * p.diffuseScale, b[2] * p.diffuseScale);
+    m.update();
+  }
+}
+applyWetness();
 
 app.on('update', (dt) => {
   const rawDt = dt;
   dt = Math.min(dt, 0.05);
   if (!world) return;
+  if (bigmap?.isOpen()) { // マップ表示中は走行入力停止
+    applyTimeWeather(rawDt);
+    return;
+  }
+  wetness = updateWetness(wetness, weatherPreset, rawDt);
+  applyWetness();
   perf.add(mode, rawDt);
   const k = app.keyboard;
   const gas = input.gas || k.isPressed(pc.KEY_W) || k.isPressed(pc.KEY_UP);
@@ -680,52 +741,71 @@ app.on('update', (dt) => {
               - (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0);
 
   let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
-  let steerDeg = 0;
   gasNow = gas;
-  const rad0 = heading * pc.math.DEG_TO_RAD;
-  const fx0 = -Math.sin(rad0), fz0 = -Math.cos(rad0);
-  const yAhead0 = world.heightAt(pos.x + fx0 * 0.72, pos.z + fz0 * 0.72, pos.y);
-  const yBehind0 = world.heightAt(pos.x - fx0 * 0.72, pos.z - fz0 * 0.72, pos.y);
-  const grade = (yAhead0 - yBehind0) / 1.44;
-  const rough = Math.abs(yAhead0 - 2 * pos.y + yBehind0); // 路面の凹凸（サスペンション用）
-  const onRoad = !!world.roadAt(pos.x, pos.z, pos.y);
-  pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade, rough });
-  speed = phys.state.speed;
-  heading += pr.yawRateDeg * dt;
+  if (LEGACY_PHYS) {
+    const rad0 = heading * pc.math.DEG_TO_RAD;
+    const fx0 = -Math.sin(rad0), fz0 = -Math.cos(rad0);
+    const yAhead0 = world.heightAt(pos.x + fx0 * 0.72, pos.z + fz0 * 0.72, pos.y);
+    const yBehind0 = world.heightAt(pos.x - fx0 * 0.72, pos.z - fz0 * 0.72, pos.y);
+    const grade = (yAhead0 - yBehind0) / 1.44;
+    const rough = Math.abs(yAhead0 - 2 * pos.y + yBehind0);
+    const onRoad = !!world.roadAt(pos.x, pos.z, pos.y);
+    pr = phys.update(dt, { gas, brake, steer }, { onRoad, grade, rough });
+    speed = phys.state.speed;
+    heading += pr.yawRateDeg * dt;
+    const radL = heading * pc.math.DEG_TO_RAD;
+    const fwdL = new pc.Vec3(-Math.sin(radL), 0, -Math.cos(radL));
+    const res = world.resolveMove(pos.x, pos.z, pos.x + fwdL.x * speed * dt, pos.z + fwdL.z * speed * dt, pos.y, BIKE_RADIUS);
+    pos.set(res.x, res.y, res.z);
+    if (res.hit) {
+      const vn = fwdL.x * res.nx + fwdL.z * res.nz;
+      if (speed * vn < 0) { phys.impact(Math.abs(vn) > 0.7 ? 0.15 : Math.max(0.25, 1 - Math.abs(vn) * 0.7)); speed = phys.state.speed; }
+      lastHitKind = res.kind; hitTimer = 0.6;
+    }
+  } else {
+    // 剛体物理: 位置・速度・姿勢はphysが持ち、衝突だけresolveMoveで補正する
+    if (!phys.state.initialized) { phys.reset(pos.x, pos.z, pos.y, heading); phys.state.initialized = true; }
+    const prevX = pos.x, prevZ = pos.z;
+    pr = phys.update(dt, { gas, brake, steer }, {
+      ground: (x, z, refY) => world.surfaceAt(x, z, refY),
+      frictionScale: wetFrictionScale(phys.state.surface, wetness),
+    });
+    speed = phys.state.speed;
+    heading = phys.state.heading;
+    pos.set(phys.state.x, phys.state.displayY, phys.state.z);
+    if (pr.landing) engineAudio.playLanding(pr.landing.impactSpeed, pr.landing.surface);
+    // 建物・線路・水路・橋欄干との衝突（滞空中は橋欄干の落下防止を適用しない）
+    const res = world.resolveMove(prevX, prevZ, pos.x, pos.z, phys.state.y, BIKE_RADIUS);
+    if (res.hit && !(pr.airborne && res.kind === 'bridge_edge')) {
+      const radC = heading * pc.math.DEG_TO_RAD;
+      const vn = -Math.sin(radC) * res.nx - Math.cos(radC) * res.nz;
+      pos.set(res.x, pr.airborne ? pos.y : res.y, res.z);
+      phys.syncPosition(res.x, res.z, pr.airborne ? undefined : res.y);
+      if (speed * vn < 0) { phys.impact(Math.abs(vn) > 0.7 ? 0.15 : Math.max(0.25, 1 - Math.abs(vn) * 0.7)); speed = phys.state.speed; }
+      lastHitKind = res.kind; hitTimer = 0.6;
+    } else if (hitTimer > 0) {
+      hitTimer -= rawDt;
+      if (hitTimer <= 0) lastHitKind = null;
+    }
+  }
   const rad = heading * pc.math.DEG_TO_RAD;
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
-  const nextX = pos.x + fwd.x * speed * dt;
-  const nextZ = pos.z + fwd.z * speed * dt;
-  const res = world.resolveMove(pos.x, pos.z, nextX, nextZ, pos.y, BIKE_RADIUS);
-  pos.set(res.x, res.y, res.z);
   // 道路脇（電柱・樹木・柵等）との衝突: 法線方向へ押し出す
   const rsHit = currentRoadside?.collide(pos.x, pos.z, BIKE_RADIUS);
   if (rsHit) {
     pos.x += rsHit.nx * (rsHit.depth + 0.005);
     pos.z += rsHit.nz * (rsHit.depth + 0.005);
-    pos.y = world.heightAt(pos.x, pos.z, pos.y);
+    if (!pr.airborne) pos.y = world.heightAt(pos.x, pos.z, pos.y);
+    if (phys.syncPosition) phys.syncPosition(pos.x, pos.z, pr.airborne ? undefined : pos.y);
     const vn = fwd.x * rsHit.nx + fwd.z * rsHit.nz;
     if (speed * vn < 0) { phys.impact(Math.abs(vn) > 0.7 ? 0.15 : 0.4); speed = phys.state.speed; }
     lastHitKind = rsHit.kind;
     hitTimer = 0.6;
   }
-  if (res.hit) {
-    const vn = fwd.x * res.nx + fwd.z * res.nz;
-    if (speed * vn < 0) {
-      const impact = Math.abs(vn);
-      phys.impact(impact > 0.7 ? 0.15 : Math.max(0.25, 1 - impact * 0.7));
-      speed = phys.state.speed;
-    }
-    lastHitKind = res.kind;
-    hitTimer = 0.6;
-  } else if (hitTimer > 0) {
-    hitTimer -= rawDt;
-    if (hitTimer <= 0) lastHitKind = null;
-  }
 
   bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
   // カウンターステア: 倒し込みで前輪が逆へ切れる。ドリフト中は進行方向へ戻す
-  steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
+  const steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
   bikeModel.setSteer(steerDeg); // 前輪・フォーク・ハンドル連動
   bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
   fx.update(dt, speed);
@@ -735,13 +815,24 @@ app.on('update', (dt) => {
   // 前後輪位置の高さ差からピッチを付ける（ホイールベース約1.44m）
   const yAhead = world.heightAt(pos.x + fwd.x * 0.72, pos.z + fwd.z * 0.72, pos.y);
   const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
-  const wantPitch = Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG;
-  pitchDeg += (pc.math.clamp(wantPitch, -18, 18) - pitchDeg) * (1 - Math.pow(0.001, dt));
+  const wantPitch = LEGACY_PHYS
+    ? Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG
+    : pr.pitchDeg;
+  pitchDeg += (pc.math.clamp(wantPitch, -25, 25) - pitchDeg) * (1 - Math.pow(0.001, dt));
   body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg); // リーン+坂+ウィリー/ストッピー
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
   minimap.update(rawDt, pos, heading, world);
+  if (destination) {
+    if (hasArrived(pos, destination)) setDestination(null);
+    else {
+      const b = destinationBearing(pos, heading, destination);
+      const arrow = Math.abs(b.bearingDeg) < 20 ? '⬆' : b.bearingDeg > 160 || b.bearingDeg < -160 ? '⬇'
+        : b.bearingDeg > 0 ? '➡' : '⬅';
+      destHud.textContent = `${arrow} 目的地まで${formatDistance(b.dist)}（直線）`;
+    }
+  }
   placeTimer += rawDt;
   if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); }
 
@@ -796,6 +887,7 @@ app.on('update', (dt) => {
   if (hudTimer > 0.25) {
     if (perfEl.style.display === 'block') showPerf();
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
+    document.getElementById('gear').textContent = speed < -0.3 ? 'R' : Math.abs(speed) < 0.3 ? 'N' : String(gearForKmh(Math.abs(speed) * 3.6) + 1);
     if (fpsAcc < 2) { hudTimer = 0; return; }
     const hitLabel = lastHitKind ? ` / 衝突:${HIT_LABEL[lastHitKind] || lastHitKind}` : '';
     statEl.textContent = `${loadingTile ? '区画読込中 / ' : ''}${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}${hitLabel}`;
