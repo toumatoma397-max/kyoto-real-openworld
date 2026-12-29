@@ -29,7 +29,8 @@ void main(void) {
   float mask = smoothstep(0.16, 0.72, dist);
   float amount = uStrength * mask * 0.055;
   if (amount < 0.0004) {
-    gl_FragColor = texture2D(uColorBuffer, vUv0);
+    vec4 c = texture2D(uColorBuffer, vUv0);
+    gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), 1.0);
     return;
   }
   // 中心方向へ12タップ。手前ほど重みを大きくして残像らしくする
@@ -41,7 +42,7 @@ void main(void) {
     sum += texture2D(uColorBuffer, vUv0 - dir * amount * t) * w;
     wsum += w;
   }
-  gl_FragColor = sum / wsum;
+  gl_FragColor = vec4(clamp((sum / wsum).rgb, 0.0, 1.0), 1.0);
 }`;
 
 export function createMotionBlur(pc, app, cameraComponent) {
@@ -50,6 +51,7 @@ export function createMotionBlur(pc, app, cameraComponent) {
   let active = false;   // ポストエフェクトがキューに入っているか
   let enabled = true;   // ユーザー切替（既定: 入）
   let failed = false;   // 生成失敗時は二度と試さない（ビネットのみで継続）
+  let suspended = false; // 高画質CameraFrame併用時は止める（HDR入力で白飛び防止）
   let strength = 0;
 
   class RadialBlurEffect extends pc.PostEffect {
@@ -94,7 +96,8 @@ export function createMotionBlur(pc, app, cameraComponent) {
   });
 
   return {
-    get enabled() { return enabled; },
+    get enabled() { return enabled && !suspended; },
+    setSuspended(v) { suspended = !!v; if (suspended) setActive(false); return suspended; },
     get active() { return active; },
     toggle() {
       enabled = !enabled;
@@ -104,7 +107,7 @@ export function createMotionBlur(pc, app, cameraComponent) {
     // kmh: 現在速度。strengthはspeedfx側で滑らかにした値(0..1)を受け取る
     update(kmh, smoothedStrength) {
       strength = clamp(smoothedStrength || 0, 0, 1);
-      if (!enabled) { setActive(false); return; }
+      if (!enabled || suspended) { setActive(false); return; }
       // ヒステリシス付きで有効化/解除（境界での付け外し連打を防ぐ）
       if (!active && kmh > 55 && strength > 0.01) setActive(true);
       else if (active && kmh < 45) setActive(false);

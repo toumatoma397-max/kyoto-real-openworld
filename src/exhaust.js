@@ -7,7 +7,7 @@ import { clamp } from './util.js?v=util1';
   const mix = (a, b, t) => a + (b - a) * t;
 
   export function createExhaust(pc, app, bodyEntity, camera, getState) {
-    const maxDistance = 25, brightness = 0.92, wind = [0.25, 0.05, 0.1];
+    const maxDistance = 25, brightness = 0.52, wind = [0.25, 0.05, 0.1];
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 64;
     const g = canvas.getContext('2d');
@@ -121,8 +121,8 @@ import { clamp } from './util.js?v=util1';
           p.age = 0;
           p.life = mix(0.7, 1.15, load) * (0.85 + Math.random() * 0.3);
           p.size0 = mix(0.06, 0.09, load);
-          p.size1 = mix(0.18, 0.40, load) * (0.8 + Math.random() * 0.4);
-          p.alpha = (coast ? 0.16 : 0.28) + 0.18 * load;
+          p.size1 = mix(0.14, 0.28, load) * (0.8 + Math.random() * 0.4);
+          p.alpha = (coast ? 0.07 : 0.13) + 0.08 * load;
         }
         for (let i = cap; i < MAX; i++) parts[i].life = 0;
       }
@@ -145,6 +145,9 @@ import { clamp } from './util.js?v=util1';
           p.p[1] += 0.12 * dt; // 温かい水蒸気は少し上る
           size = mix(p.size0, p.size1, Math.sqrt(t));
           alpha = p.alpha * Math.min(t * 8, 1) * (1 - t) * (1 - t * 0.3);
+          // カメラ直前で白い雲が画面を覆わないよう、近すぎる粒子は消す
+          const camDist = Math.hypot(p.p[0] - cam.getPosition().x, p.p[1] - cam.getPosition().y, p.p[2] - cam.getPosition().z);
+          alpha *= clamp((camDist - 1.4) / 2.4, 0, 1);
           if (t < 1) alive++;
         }
         const h = size / 2;

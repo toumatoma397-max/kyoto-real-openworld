@@ -72,4 +72,20 @@ function fakePc({ failAdd = false } = {}) {
   mb.update(120, 0.7);
   assert.equal(mb.active, false);
 }
+{
+  // 高画質CameraFrame併用時の停止（HDR入力で白飛びさせない）
+  const { pc, app, camera, queue } = fakePc();
+  const mb = createMotionBlur(pc, app, camera);
+  mb.update(120, 0.7);
+  assert.equal(mb.active, true);
+  mb.setSuspended(true);
+  assert.equal(mb.active, false, '停止で即解除');
+  assert.equal(mb.enabled, false, '停止中は無効表示');
+  mb.update(120, 0.7);
+  assert.equal(mb.active, false, '停止中は高速でも有効化しない');
+  assert.equal(queue.effects.length, 0);
+  mb.setSuspended(false);
+  mb.update(120, 0.7);
+  assert.equal(mb.active, true, '解除後は戻る');
+}
 console.log('motionblur test PASS');

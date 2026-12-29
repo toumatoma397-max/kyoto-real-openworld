@@ -25,7 +25,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     g.putImageData(img, 0, 0);
   }), false);
   const mat = (diffuse, extra) => Object.assign(new pc.StandardMaterial(), { useMetalness: true, metalness: 0, diffuseMap: diffuse, ...extra });
-  const walls = ['#c9c2b4', '#a9aaa8', '#b89f8a', '#e3e0d8', '#8a6f5c'].map((c) => mat(facade(c), { gloss: 0.9, glossMap: gloss }));
+  const walls = ['#c9c2b4', '#a9aaa8', '#b89f8a', '#e3e0d8', '#8a6f5c'].map((c) => mat(facade(c), { gloss: 0.42, glossMap: gloss }));
   const roof = mat(null, { diffuse: new pc.Color(0.24, 0.26, 0.29), gloss: 0.45 });
   // 屋根色のバリエーション（瓦の濃灰・茶・青灰。推定の外観）
   const roofs = [roof,
@@ -55,6 +55,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     try {
       if (!envs.has(hq)) envs.set(hq, hq ? makeEnv(1024, 512, true) : makeEnv(256, 128, false));
       app.scene.envAtlas = envs.get(hq);
+      if ('skyboxIntensity' in app.scene) app.scene.skyboxIntensity = 0.55; // 環境光の白飛び抑制
     } catch (err) { window.__showError?.(`環境光の生成失敗: ${err.message}`); }
   };
   setEnv(false);
@@ -69,7 +70,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     setQuality(v, roadMat) {
       high = v;
       roadMat.normalMap = v ? normal : null; roadMat.bumpiness = 0.5; roadMat.update();
-      app.graphicsDevice.canvas.style.filter = v ? 'saturate(1.12) contrast(1.05)' : '';
+      app.graphicsDevice.canvas.style.filter = v ? 'saturate(1.05) contrast(1.01)' : '';
     },
     update(dt, speed) {
       // FOV・疾走感は speedfx.js が担当（ここでは触らない）

@@ -10,12 +10,12 @@ import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=landscape1';
 import { createBike } from './bike.js?v=rider1';
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=landscape1';
+import { createFx } from './fx.js?v=whitefix1';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=counter1';
-import { createExhaust } from './exhaust.js?v=util1';
+import { createExhaust } from './exhaust.js?v=whitefix1';
 import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?v=counter1';
-import { createMotionBlur } from './motionblur.js?v=util1';
+import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=placewarp1';
 
@@ -40,25 +40,28 @@ window.addEventListener('resize', fitCanvas);
 window.addEventListener('orientationchange', () => { fitCanvas(); setTimeout(fitCanvas, 120); setTimeout(fitCanvas, 400); });
 window.visualViewport?.addEventListener('resize', fitCanvas);
 app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
-app.scene.ambientLight = new pc.Color(0.55, 0.6, 0.68);
+// 白飛び対策: 既定の線形トーンマップは明部が白へ張り付くため、
+// 露出を少し落として中立トーンマップでハイライトを丸める
+app.scene.exposure = 0.82;
+app.scene.ambientLight = new pc.Color(0.36, 0.41, 0.5);
 app.scene.fog.type = pc.FOG_LINEAR;
-app.scene.fog.color = new pc.Color(0.62, 0.73, 0.84);
+app.scene.fog.color = new pc.Color(0.5, 0.64, 0.78);
 app.scene.fog.start = 220; // 空気遠近法: 遠景の山並みを霞ませる
 app.scene.fog.end = 6500;
 
 const camera = new pc.Entity('camera');
-camera.addComponent('camera', { clearColor: new pc.Color(0.62, 0.73, 0.84), nearClip: 0.7, farClip: 9500, fov: 65 });
+camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.64, 0.78), nearClip: 0.7, farClip: 9500, fov: 65, toneMapping: pc.TONEMAP_NEUTRAL, gammaCorrection: pc.GAMMA_SRGB });
 app.root.addChild(camera);
 
 const sun = new pc.Entity('sun');
-sun.addComponent('light', { type: 'directional', intensity: 1.6, castShadows: false, shadowResolution: 1024, shadowDistance: 40 });
+sun.addComponent('light', { type: 'directional', intensity: 1.22, castShadows: false, shadowResolution: 1024, shadowDistance: 40 });
 sun.setEulerAngles(50, 35, 0);
 app.root.addChild(sun);
 
 function mat(r, g, b, opts = {}) {
   const m = new pc.StandardMaterial();
   m.diffuse = new pc.Color(r, g, b);
-  m.emissive = new pc.Color(r * 0.1, g * 0.1, b * 0.1);
+  m.emissive = new pc.Color(0, 0, 0); // 発光を足すと地形・道路が白く洗われる
   if (opts.metalness !== undefined) m.metalness = opts.metalness;
   if (opts.gloss !== undefined) m.gloss = opts.gloss;
   if (opts.opacity !== undefined) { m.opacity = opts.opacity; m.blendType = pc.BLEND_NORMAL; }
@@ -101,7 +104,7 @@ function asphaltTexture() {
   return t;
 }
 const roadMat = mat(1, 1, 1, { gloss: 0.2 });
-roadMat.diffuseMap = roadMat.emissiveMap = asphaltTexture();
+roadMat.diffuseMap = asphaltTexture();
 roadMat.update();
 // 地面: 土地利用の頂点色 × 細かい粒テクスチャ
 function groundTexture() {
@@ -372,13 +375,15 @@ function applyQuality(next) {
   sun.light.shadowResolution = mode === 'high' ? 2048 : 1024;
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');
+  try { motionBlur.setSuspended(mode === 'high'); } catch { /* 初期化前は無視 */ }
   frame?.destroy();
   frame = null;
   if (mode === 'high') {
     try {
       frame = new pc.CameraFrame(app, camera.camera);
       frame.rendering.samples = 4;
-      frame.bloom.intensity = 0.02;
+      frame.rendering.toneMapping = pc.TONEMAP_NEUTRAL;
+      frame.bloom.intensity = 0.008;
       frame.update();
     } catch (err) {
       highOk = false;
@@ -428,6 +433,7 @@ createExhaust(pc, app, bikeModel.sprung, camera, () => ({ v: speed, gas: gasNow 
 const speedFx = createSpeedFx(); // 疾走感: FOV/カメラ追従/ロール/微振動
 const engineAudio = createEngineAudio(); // エンジン+風切り音（初回タップで開始）
 const motionBlur = createMotionBlur(pc, app, camera.camera); // 高速時の周辺モーションブラー
+motionBlur.setSuspended(mode === 'high'); // CameraFrame(HDR)と旧PostEffectの併用で白飛びさせない
 // 高速時の周辺ビネット（ブラーと併用。操作は邪魔しない）
 const vignetteEl = document.createElement('div');
 vignetteEl.style.cssText = 'position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;'
