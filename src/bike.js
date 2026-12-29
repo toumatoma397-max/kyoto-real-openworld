@@ -312,19 +312,22 @@ export function createBike(pc, app, leanParent, root) {
   // 既定は軽量版(28,998面)。?bike=mid は約10万面、?bike=full は原寸407,382面。
   // アセットはGitHub反映の都合でbase64テキストとして置き、ここで復号する。
   const variant = ['mid', 'full'].includes(params?.get('bike')) ? params.get('bike') : 'light';
-  const binUrl = new URL(`../assets/bike-meshy-${variant}.bin.gz.b64?v=meshybike1`, import.meta.url);
+  // 原寸版は反映経路のサイズ上限のため3分割して置き、連結して復号する
+  const binUrls = variant === 'full'
+    ? [0, 1, 2].map((i) => new URL(`../assets/bike-meshy-full.bin.gz.b64.part0${i}?v=meshybike1`, import.meta.url))
+    : [new URL(`../assets/bike-meshy-${variant}.bin.gz.b64?v=meshybike1`, import.meta.url)];
   const texUrl = new URL('../assets/bike-meshy.jpg.b64?v=meshybike1', import.meta.url);
-  const fetchB64 = (url) => fetch(url).then((r) => {
+  const fetchB64 = (urls) => Promise.all([].concat(urls).map((url) => fetch(url).then((r) => {
     if (!r.ok) throw new Error(`asset ${r.status}`);
     return r.text();
-  }).then((t) => {
+  }))).then((parts) => parts.join('')).then((t) => {
     const bin = atob(t.replace(/\s/g, ''));
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
   });
   Promise.all([
-    fetchB64(binUrl).then(async (b) => {
+    fetchB64(binUrls).then(async (b) => {
       const stream = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));
       return new Response(stream).arrayBuffer();
     }),
