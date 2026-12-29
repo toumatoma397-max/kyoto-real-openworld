@@ -6,13 +6,13 @@ import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=city2slope';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=kyoto1';
-import { createBike } from './bike.js?v=stage5b';
+import { createBike } from './bike.js?v=speed2';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=phys1';
 import { createExhaust } from './exhaust.js?v=phys1';
-import { createSpeedFx, createEngineAudio } from './speedfx.js?v=blur1';
+import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=speed2';
 import { createMotionBlur } from './motionblur.js?v=blur1';
 
 
@@ -329,6 +329,32 @@ const vignetteEl = document.createElement('div');
 vignetteEl.style.cssText = 'position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;'
   + 'background:radial-gradient(ellipse at center,transparent 52%,rgba(10,18,28,.55) 100%)';
 document.body.appendChild(vignetteEl);
+// 高速時の周辺の流れ（電柱等を勝手に生やさない代替。85km/h超だけ・ブラー切で消える）
+const streakEl = document.createElement('canvas');
+streakEl.style.cssText = 'position:fixed;inset:0;z-index:6;pointer-events:none;width:100%;height:100%';
+document.body.appendChild(streakEl);
+const streakCtx = streakEl.getContext('2d');
+let streakSeed = 3;
+const streakRnd = () => (streakSeed = (streakSeed * 16807) % 2147483647) / 2147483647;
+const streaks = Array.from({ length: 26 }, () => ({ a: streakRnd() * Math.PI * 2, r: 0.55 + streakRnd() * 0.5, v: 0.7 + streakRnd() * 0.9 }));
+function drawStreaks(dt, strength) {
+  const w = streakEl.clientWidth, h = streakEl.clientHeight;
+  if (streakEl.width !== w || streakEl.height !== h) { streakEl.width = w; streakEl.height = h; }
+  streakCtx.clearRect(0, 0, w, h);
+  if (strength < 0.02 || !motionBlur.enabled) return;
+  const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy);
+  streakCtx.lineCap = 'round';
+  for (const s of streaks) {
+    s.r += dt * s.v * (0.35 + strength);
+    if (s.r > 1.15) { s.r = 0.5 + streakRnd() * 0.15; s.a = streakRnd() * Math.PI * 2; }
+    const len = 0.05 + strength * 0.13;
+    const x0 = cx + Math.cos(s.a) * s.r * R, y0 = cy + Math.sin(s.a) * s.r * R;
+    const x1 = cx + Math.cos(s.a) * (s.r + len) * R, y1 = cy + Math.sin(s.a) * (s.r + len) * R;
+    streakCtx.strokeStyle = `rgba(235,242,248,${(0.10 * strength).toFixed(3)})`;
+    streakCtx.lineWidth = 1.6;
+    streakCtx.beginPath(); streakCtx.moveTo(x0, y0); streakCtx.lineTo(x1, y1); streakCtx.stroke();
+  }
+}
 const soundEl = document.createElement('button');
 soundEl.textContent = '音：入';
 soundEl.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 102px);right:12px;'
@@ -397,6 +423,7 @@ app.on('update', (dt) => {
   }
 
   bikeModel.spin(speed * dt);
+  bikeModel.setSteer(steerVisualDeg(phys.state.steer, speed)); // 前輪の見た目の操舵
   fx.update(dt, speed);
   bike.setPosition(pos);
   bike.setEulerAngles(0, heading, 0);
@@ -417,13 +444,17 @@ app.on('update', (dt) => {
   const sf = speedFx.update(dt, { speed, accel: phys.state.accel, leanDeg: pr.leanDeg, heading });
   camera.camera.fov = sf.fov;
   vignetteEl.style.opacity = sf.vignette.toFixed(3);
+  drawStreaks(dt, sf.streak); // 85km/h超で周辺の流れ
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
   engineAudio.update(speed, gas);
   app.scene.fog.end = 600 - Math.min(Math.abs(speed) / 40, 1) * 140; // 高速ほど遠景が流れて消える
-  body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 高速時の微振動
+  body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5 + sf.squatY, 0); // 微振動＋荷重移動の沈み込み
   const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
-  const want = pos.clone().sub(camFwd.clone().scale(sf.dist)).add(new pc.Vec3(sf.shakeX, sf.height + sf.shakeY, 0));
+  const camRight = new pc.Vec3(-camFwd.z, 0, camFwd.x);
+  const want = pos.clone().sub(camFwd.clone().scale(sf.dist))
+    .add(camRight.scale(sf.sideOffset)) // コーナー外側へ少し膨らむ
+    .add(new pc.Vec3(sf.shakeX, sf.height + sf.shakeY, 0));
   camPos.lerp(camPos, want, 1 - Math.pow(0.0005, dt));
   camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.0);
   camera.setPosition(camPos);

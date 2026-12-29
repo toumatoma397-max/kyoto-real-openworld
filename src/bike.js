@@ -138,6 +138,16 @@ export function createBike(pc, app, parent) {
   };
   const geo = bikeGeometry();
   attach(geo.body, parent);
-  const wheels = geo.wheels.map(({ z, g }) => { const e = attach(g, parent); e.setLocalPosition(0, 0.3, z); return e; });
-  return { spin(dist) { for (const w of wheels) w.rotateLocal(-dist / 0.3 * pc.math.RAD_TO_DEG, 0, 0); } };
+  // 車輪は操舵ピボット（Y回転）の中にスピン用エンティティ（X回転）を入れる
+  const wheels = geo.wheels.map(({ z, g }) => {
+    const pivot = new pc.Entity();
+    pivot.setLocalPosition(0, 0.3, z);
+    parent.addChild(pivot);
+    return { pivot, spinE: attach(g, pivot) };
+  });
+  return {
+    spin(dist) { for (const w of wheels) w.spinE.rotateLocal(-dist / 0.3 * pc.math.RAD_TO_DEG, 0, 0); },
+    // 前輪だけ見た目の操舵角を付ける（物理・衝突には影響しない）
+    setSteer(deg) { wheels[0].pivot.setLocalEulerAngles(0, deg, 0); },
+  };
 }

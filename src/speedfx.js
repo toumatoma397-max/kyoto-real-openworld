@@ -22,18 +22,28 @@ export const blurForKmh = (kmh) => {
   const v = Math.abs(kmh);
   return v <= 55 ? 0 : clamp((v - 55) / 100, 0, 1) ** 0.8;
 };
-// 疑似ギアで回転数(0..1)。アクセルで少し跳ね、オフで落ちる
+// 周辺の流れ（スピードライン）の強さ 0..1。85km/h超でだけ弱く出る
+export const streakForKmh = (kmh) => clamp((Math.abs(kmh) - 85) / 65, 0, 1) ** 1.4;
+// 前輪の見た目の操舵角（度）。低速で大きく、高速ではほぼ真っ直ぐ。物理には影響しない
+export const steerVisualDeg = (steer, speedMs) =>
+  clamp((steer || 0) * 26 / (1 + Math.abs(speedMs) * 0.45), -18, 18);
+// 疑似ギア（0始まり）と回転数(0..1)。アクセルで少し跳ね、オフで落ちる
+const GEARS = [0, 38, 62, 92, 126, 165];
+export function gearForKmh(kmh) {
+  const v = Math.abs(kmh);
+  let g = 0;
+  while (g < GEARS.length - 2 && v > GEARS[g + 1]) g++;
+  return g;
+}
 export function rpmNorm(kmh, gas) {
   const v = Math.abs(kmh);
-  const gears = [0, 38, 62, 92, 126, 165];
-  let g = 0;
-  while (g < gears.length - 2 && v > gears[g + 1]) g++;
-  const t = clamp((v - gears[g]) / (gears[g + 1] - gears[g]), 0, 1);
+  const g = gearForKmh(v);
+  const t = clamp((v - GEARS[g]) / (GEARS[g + 1] - GEARS[g]), 0, 1);
   return clamp(0.16 + t * 0.72 + (gas ? 0.10 : -0.04), 0.08, 1);
 }
 
 export function createSpeedFx() {
-  const s = { fov: 65, dist: 6.4, height: 2.15, camHeading: null, kick: 0, t: 0, vignette: 0, blur: 0 };
+  const s = { fov: 65, dist: 6.4, height: 2.15, camHeading: null, kick: 0, t: 0, vignette: 0, blur: 0, side: 0, squat: 0, streak: 0 };
   return {
     state: s,
     // input {speed m/s, accel m/s2, leanDeg, heading deg}
@@ -59,11 +69,17 @@ export function createSpeedFx() {
       s.vignette = damp(s.vignette, clamp((kmh - 75) / 85, 0, 1) * 0.28, 2.2, dt);
       // モーションブラー強さ（急に切り替わらないよう滑らかに）
       s.blur = damp(s.blur, blurForKmh(kmh), 2.4, dt);
+      // コーナーでカメラが少し外側へ膨らみ、視線がコーナー内側へ向く（最大0.85m）
+      s.side = damp(s.side, clamp(leanDeg * 0.022, -0.85, 0.85) * clamp(kmh / 60, 0.25, 1), 2.4, dt);
+      // 荷重移動の見た目: 加速でリアが沈み、ブレーキでフロントが沈む分の車体沈み込み（最大2.5cm）
+      s.squat = damp(s.squat, clamp(Math.abs(accel) / 11, 0, 1) * 0.025, 6, dt);
+      s.streak = damp(s.streak, streakForKmh(kmh), 2.0, dt);
       return {
         fov: s.fov, dist: s.dist, height: s.height, camHeading: s.camHeading,
         lookAhead: 5 + clamp(kmh / 22, 0, 6), // 高速ほど遠くを見る
         rollDeg: clamp(leanDeg * 0.35, -15, 15), // 車体の傾きにカメラも自然に追従
         shakeX, shakeY, vignette: s.vignette, blur: s.blur, kmh,
+        sideOffset: s.side, squatY: -s.squat, streak: s.streak,
       };
     },
   };
@@ -72,6 +88,7 @@ export function createSpeedFx() {
 // ---- エンジン音 + 風切り音（合成） ----
 export function createEngineAudio() {
   let ctx = null, master, engOsc, engOsc2, engGain, engFilter, windGain, windFilter, muted = false, started = false;
+  let lastGear = 0, shiftUntil = 0; // 変速の瞬間に一瞬だけ回転と音量を落とす
   function start() {
     if (started) { ctx?.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -112,13 +129,16 @@ export function createEngineAudio() {
     update(speed, gas) {
       if (!started || !ctx || ctx.state !== 'running') return;
       const kmh = Math.abs(speed) * 3.6;
-      const rpm = rpmNorm(kmh, gas);
+      const gear = gearForKmh(kmh);
       const t = ctx.currentTime;
+      if (gear !== lastGear) { if (gas && gear > lastGear) shiftUntil = t + 0.16; lastGear = gear; }
+      const shifting = t < shiftUntil;
+      const rpm = rpmNorm(kmh, gas) * (shifting ? 0.82 : 1);
       const hz = 42 + rpm * 165; // アイドル〜高回転の基本周波数（推定の演出値）
       engOsc.frequency.setTargetAtTime(hz, t, 0.045);
       engOsc2.frequency.setTargetAtTime(hz * 0.5, t, 0.045);
       engFilter.frequency.setTargetAtTime(420 + rpm * 2400 + (gas ? 500 : 0), t, 0.06);
-      engGain.gain.setTargetAtTime(0.035 + rpm * 0.05 + (gas ? 0.025 : 0), t, 0.07);
+      engGain.gain.setTargetAtTime((0.035 + rpm * 0.05 + (gas ? 0.025 : 0)) * (shifting ? 0.55 : 1), t, 0.07);
       const wind = clamp((kmh - 25) / 125, 0, 1);
       windGain.gain.setTargetAtTime(wind * wind * 0.16, t, 0.12);
       windFilter.frequency.setTargetAtTime(380 + kmh * 7, t, 0.15);

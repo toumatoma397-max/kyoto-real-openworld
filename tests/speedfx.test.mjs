@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { createSpeedFx, fovForKmh, camDistForKmh, rpmNorm } from '../src/speedfx.js';
+import { createSpeedFx, fovForKmh, camDistForKmh, rpmNorm, streakForKmh, steerVisualDeg, gearForKmh } from '../src/speedfx.js';
 
 // FOV初期案: 低速65 / 60kmh70 / 100kmh78 / 140kmh85
 assert.equal(fovForKmh(0), 65);
@@ -54,4 +54,23 @@ for (const kmh of [30, 60, 100]) {
 assert.ok(rpmNorm(90, true) > rpmNorm(30, true));
 assert.ok(rpmNorm(60, true) > rpmNorm(60, false));
 assert.ok(rpmNorm(0, false) < 0.25);
+// 追加強化: 周辺の流れは85km/h超だけ、前輪操舵は低速で大きく高速で小さい
+assert.equal(streakForKmh(85), 0);
+assert.ok(streakForKmh(120) > 0.2 && streakForKmh(150) <= 1);
+assert.ok(steerVisualDeg(1, 2) > 12, '低速は大きく切れる');
+assert.ok(Math.abs(steerVisualDeg(1, 40)) < 2, '高速はほぼ真っ直ぐ');
+assert.equal(steerVisualDeg(-1, 2), -steerVisualDeg(1, 2));
+assert.equal(gearForKmh(0), 0); assert.equal(gearForKmh(50), 1); assert.equal(gearForKmh(150), 4);
+// コーナーでカメラが外側へ膨らみ、加速で車体が沈む（上限つき）
+{
+  const fx = createSpeedFx();
+  let r;
+  for (let i = 0; i < 600; i++) r = fx.update(1 / 60, { speed: 25, accel: 8, leanDeg: 35, heading: 0 });
+  assert.ok(r.sideOffset > 0.4 && r.sideOffset <= 0.85, `side ${r.sideOffset}`);
+  assert.ok(r.squatY < -0.01 && r.squatY >= -0.025, `squat ${r.squatY}`);
+  assert.ok(r.streak > 0, '90km/hで流れが出る');
+  const fx2 = createSpeedFx();
+  for (let i = 0; i < 600; i++) r = fx2.update(1 / 60, { speed: 8, accel: 0, leanDeg: 0, heading: 0 });
+  assert.ok(Math.abs(r.sideOffset) < 0.01 && Math.abs(r.squatY) < 0.001 && r.streak === 0, '低速直進では何も出ない');
+}
 console.log('speedfx test PASS');
