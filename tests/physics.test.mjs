@@ -54,4 +54,23 @@ run(leaned, 6, { gas: true, steer: 0 }, { onRoad: true, grade: 0 });
 run(leaned, 2, { gas: true, steer: 1 }, { onRoad: true, grade: 0 });
 run(straight, 2, { gas: true, steer: 0 }, { onRoad: true, grade: 0 });
 assert(Math.abs(leaned.state.lean) > 0.4 && leaned.state.speed < straight.state.speed, 'lean grip');
+// GTA風の動き: 倒し込みでリーン変化率が立ち、深いリーン+加速でリアが滑り出し、
+// 低速急加速でウィリー、低速急ブレーキでストッピー（いずれも見た目のみ）
+{
+  const p = createPhysics(); p.state.speed = 16.7;
+  let maxRate = 0, drift = 0;
+  for (let i = 0; i < 180; i++) {
+    const r = p.update(1 / 60, { gas: true, steer: i > 10 ? 1 : 0 }, { onRoad: true });
+    maxRate = Math.max(maxRate, r.leanRateDeg); drift = r.driftDeg;
+  }
+  assert.ok(maxRate > 60, `leanRate ${maxRate}`);
+  assert.ok(drift > 3, `drift into turn ${drift}`);
+  const w = createPhysics(); let wheelie = 0;
+  for (let i = 0; i < 240; i++) wheelie = Math.max(wheelie, w.update(1 / 60, { gas: true, steer: 0 }, { onRoad: true }).wheelieDeg);
+  assert.ok(wheelie > 3 && wheelie < 12, `wheelie ${wheelie}`);
+  const st = createPhysics(); st.state.speed = 10; let stoppie = 0;
+  for (let i = 0; i < 120; i++) stoppie = Math.min(stoppie, st.update(1 / 60, { brake: true, steer: 0 }, { onRoad: true }).wheelieDeg);
+  assert.ok(stoppie < -2, `stoppie ${stoppie}`);
+}
+
 console.log('physics bike-realism PASS');

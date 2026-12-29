@@ -12,9 +12,9 @@ import { createBike } from './bike.js?v=rider1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=landscape1';
 import { createMinimap } from './minimap.js?v=minimap2';
-import { createPhysics } from './physics.js?v=bike1';
+import { createPhysics } from './physics.js?v=counter1';
 import { createExhaust } from './exhaust.js?v=util1';
-import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=landscape1';
+import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?v=counter1';
 import { createMotionBlur } from './motionblur.js?v=util1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=placewarp1';
@@ -620,20 +620,21 @@ app.on('update', (dt) => {
   }
 
   bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
-  const steerDeg = steerVisualDeg(phys.state.steer, speed);
+  // カウンターステア: 倒し込みで前輪が逆へ切れる。ドリフト中は進行方向へ戻す
+  const steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
   bikeModel.setSteer(steerDeg); // 前輪・フォーク・ハンドル連動
   bikeModel.setRider(pr.leanDeg, steerDeg, speed * 3.6, dt); // 頭を曲げるライダー
   bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
   fx.update(dt, speed);
   bike.setPosition(pos);
-  bike.setEulerAngles(0, heading, 0);
+  bike.setEulerAngles(0, heading + pr.driftDeg, 0); // リアが滑ると車体が内を向く（進行方向は不変）
   // 登りで車体が水平のままだと坂が真っ直ぐな平坦路に見えるため、
   // 前後輪位置の高さ差からピッチを付ける（ホイールベース約1.44m）
   const yAhead = world.heightAt(pos.x + fwd.x * 0.72, pos.z + fwd.z * 0.72, pos.y);
   const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
   const wantPitch = Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG;
   pitchDeg += (pc.math.clamp(wantPitch, -18, 18) - pitchDeg) * (1 - Math.pow(0.001, dt));
-  body.setLocalEulerAngles(pitchDeg, 0, pr.leanDeg); // リーン+坂。ダイブはサスペンション側
+  body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg); // リーン+坂+ウィリー/ストッピー
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);

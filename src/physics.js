@@ -11,6 +11,7 @@ export function createPhysics() {
     speed: 0, steer: 0, lean: 0, accel: 0, pitchDyn: 0, grade: 0,
     gasLevel: 0, brakeLevel: 0, slip: 0,
     suspF: SUSP_BASE, suspR: SUSP_BASE, suspFV: 0, suspRV: 0,
+    leanRate: 0, drift: 0, wheelie: 0,
   };
   // バネ・ダンパー1輪分。targetへ約1.6Hzで寄り、少しだけ行き過ぎて収まる
   const spring = (x, v, target, dt) => {
@@ -59,7 +60,24 @@ export function createPhysics() {
       const leanCap = 9.8 * Math.tan(0.80) / Math.max(Math.abs(s.speed), 2.5); // 最大リーン約46°
       yawRate = clamp(yawRate, -leanCap, leanCap);
       const leanTarget = clamp(Math.atan2(s.speed * yawRate, 9.8), -0.73, 0.73); // 上限42°
+      const prevLean = s.lean;
       s.lean = damp(s.lean, leanTarget, 5.2, dt);
+      // リーンの変化率（カウンターステア表示用。倒し込みの瞬間に前輪が逆へ切れる）
+      s.leanRate = damp(s.leanRate, (s.lean - prevLean) / dt, 18, dt);
+      // GTA風のリアの滑り出し（見た目のヨーずれ。進行方向は変えない）:
+      // 深いリーンで強くブレーキ/加速すると後輪が外へ流れ、車体が内を向く
+      const slide = clamp((Math.abs(s.lean) - 0.35) / 0.35, 0, 1) * clamp(Math.abs(s.speed) / 14, 0, 1);
+      const driftTarget = s.lean * RAD * 0.22 * slide // 後輪が外へ流れ、車体は内を向く
+        * Math.max(s.brakeLevel, s.gasLevel * 0.7);
+      s.drift = damp(s.drift, driftTarget, 4.5, dt);
+      // ウィリー/ストッピー（見た目のピッチ）: 低速の急加速で前が浮き、
+      // 低速の急ブレーキで後ろが浮く。GTAのバイクらしい荷重移動の誇張
+      let wheelieTarget = 0;
+      if (input.gas && s.speed > 3 && s.speed < 19 && acc > 3.5)
+        wheelieTarget = Math.min(11, (acc - 3.5) * 2.2) * clamp((19 - s.speed) / 8, 0, 1);
+      else if (input.brake && s.speed > 4 && s.speed < 13 && acc < -7)
+        wheelieTarget = -Math.min(6, (-acc - 7) * 1.2);
+      s.wheelie = damp(s.wheelie, wheelieTarget, 3.2, dt);
       // サスペンション: 荷重移動で前後が沈み、路面の凹凸でも動く。
       // ブレーキでフロントが沈み（ダイブ）、加速でリアが沈んでノーズが上がる
       const bump = clamp((env.rough || 0) * Math.min(Math.abs(s.speed) / 12, 1), 0, 0.035);
@@ -70,6 +88,7 @@ export function createPhysics() {
       s.pitchDyn = Math.atan2(s.suspR - s.suspF, 1.36);
       return {
         yawRateDeg: yawRate * RAD, leanDeg: s.lean * RAD, pitchDynDeg: s.pitchDyn * RAD,
+        leanRateDeg: s.leanRate * RAD, driftDeg: s.drift, wheelieDeg: s.wheelie,
         suspFront: s.suspF, suspRear: s.suspR, slip: s.slip,
       };
     },

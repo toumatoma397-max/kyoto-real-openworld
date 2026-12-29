@@ -31,6 +31,16 @@ export const vignetteForKmh = (kmh) => clamp((Math.abs(kmh) - 60) / 95, 0, 1) * 
 // 前輪の見た目の操舵角（度）。低速で大きく、高速ではほぼ真っ直ぐ。物理には影響しない
 export const steerVisualDeg = (steer, speedMs) =>
   clamp((steer || 0) * 26 / (1 + Math.abs(speedMs) * 0.45), -18, 18);
+// カウンターステア: 倒し込みの瞬間だけ前輪が旋回と逆へ切れ、リーンが
+// 落ち着くと旋回方向の小さい角へ戻る。低速（直接操舵）では効かせない。
+// leanRateDeg はリーンの変化率（左へ倒れ込む時+）
+export function counterSteerDeg(steer, speedMs, leanRateDeg = 0) {
+  const base = steerVisualDeg(steer, speedMs);
+  const kmh = Math.abs(speedMs) * 3.6;
+  const speedFactor = clamp((kmh - 25) / 55, 0, 1);
+  const counter = -clamp(leanRateDeg * 0.12, -12, 12) * speedFactor;
+  return clamp(base + counter, -18, 18);
+}
 // 疑似ギア（0始まり）と回転数(0..1)。
 // 旧実装はギア境界で回転数が半分以下まで落ち、100km/hで一番眠い音になっていた。
 // 速度そのもので土台を上げ、ギア内は小さなノコギリ波（変速で約0.17落ちる）にする。

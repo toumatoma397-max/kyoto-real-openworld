@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { createSpeedFx, fovForKmh, camDistForKmh, camHeightForKmh, lookAheadForKmh, fogEndForKmh, vignetteForKmh, audioParams, rpmNorm, streakForKmh, steerVisualDeg, gearForKmh } from '../src/speedfx.js';
+import { createSpeedFx, fovForKmh, camDistForKmh, camHeightForKmh, lookAheadForKmh, fogEndForKmh, vignetteForKmh, audioParams, rpmNorm, streakForKmh, steerVisualDeg, counterSteerDeg, gearForKmh } from '../src/speedfx.js';
 
 // FOV初期案: 低速65 / 60kmh70 / 100kmh78 / 140kmh85
 assert.equal(fovForKmh(0), 65);
@@ -66,6 +66,12 @@ assert.ok(streakForKmh(90) > 0, '常用域の上端から弱く出る');
 assert.ok(steerVisualDeg(1, 2) > 12, '低速は大きく切れる');
 assert.ok(Math.abs(steerVisualDeg(1, 40)) < 2, '高速はほぼ真っ直ぐ');
 assert.equal(steerVisualDeg(-1, 2), -steerVisualDeg(1, 2));
+// カウンターステア: 60km/hで左へ倒し込む瞬間は前輪が右（逆）へ切れ、
+// リーンが落ち着く（変化率0）と旋回方向の小さい角に戻る。低速では効かない
+assert.ok(counterSteerDeg(1, 16.7, 120) < -4, `counter ${counterSteerDeg(1, 16.7, 120)}`);
+assert.ok(counterSteerDeg(1, 16.7, 0) > 0 && counterSteerDeg(1, 16.7, 0) < 5, 'steady small into-turn');
+assert.ok(counterSteerDeg(-1, 16.7, -120) > 4, 'right turn mirrored');
+assert.equal(counterSteerDeg(1, 3, 120), steerVisualDeg(1, 3));
 assert.equal(gearForKmh(0), 0); assert.equal(gearForKmh(50), 1); assert.equal(gearForKmh(150), 4);
 // 変速で回転数が落ちすぎない（旧実装は100km/hで一番眠かった）
 assert.ok(rpmNorm(100, true) > 0.6, `100km/h rpm ${rpmNorm(100, true)}`);
