@@ -1,100 +1,20 @@
-// 黒の200ccクラス・フルカウル＋黒いライダー（独自デザイン。ロゴ・文字なし）。前方は -Z
+// 黒の200ccクラス・フルカウル（独自デザイン。ロゴ・文字なし）。前方は -Z
+// ライダーは rider.js、形状プリミティブは geometry.js に分離済み。
 // 形状は素材ごとに1メッシュへ結合し、描画回数を抑える。
 // 構造: sprung（車体・タンク・シート・排気・フォーク上部。サスペンションで沈む）
 //       steerUpper / steerLower（操舵軸まわりに前輪・フォーク・ハンドル・ミラーが連動）
 //       swing（スイングアーム・チェーン）/ wheels（回転）/ 接地影（車体ルート直下）
-const V = (a, b) => [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const U = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=rider1';
+import { createRider, riderGeometry, riderMaterials } from './rider.js?v=rider1';
+export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=rider1';
 // 操舵軸: トップブリッジ付近を通り、キャスター角約22度で前輪接地点の少し前へ抜ける
 export const STEER_PIVOT = [0, 0.92, -0.43];
-export const STEER_AXIS = U([0, 0.62, 0.25]); // 上向き（正の回転で左へ切れる）
+export const STEER_AXIS = unit([0, 0.62, 0.25]); // 上向き（正の回転で左へ切れる）
 export const WHEEL_R = 0.3;
-export const RIDER_HIP = [0, 0.88, 0.34];   // 上体の支点（シート上）
-export const RIDER_NECK = [0, 1.31, -0.07]; // 頭の支点
-// ライダーの姿勢: コーナーで上体を内側へ入れ、頭は水平に戻しつつ
-// 進行方向（コーナーの先）へ曲げる。高速では伏せる
-export function riderPose(leanDeg = 0, steerDeg = 0, kmh = 0) {
-  const lean = Math.max(-42, Math.min(42, leanDeg));
-  const tuck = Math.max(0, Math.min(1, (Math.abs(kmh) - 40) / 100));
-  return {
-    upperRoll: lean * 0.16,                                   // ハングオフ
-    upperShiftX: -Math.sin(lean * Math.PI / 180) * 0.14,      // 内側へ腰をずらす（左旋回=左=-X）
-    upperPitch: -tuck * 7,                                    // 高速で伏せる
-    headRoll: -lean * 0.52,                                   // 頭は水平に近づける
-    headYaw: Math.max(-38, Math.min(38, steerDeg * 0.9 + lean * 0.38)), // コーナーの先を見る
-    headPitch: 9 - tuck * 5,                                  // 伏せても前を見る
-  };
-}
 
 export function bikeGeometry() {
   const parts = [];
-  // 断面の列を面で結ぶ。断面は進行方向から見て反時計回り
-  const skin = (g, mat, rings, closed = false) => {
-    const m = g[mat] || (g[mat] = { positions: [], indices: [] });
-    const n = rings[0].length, base = m.positions.length / 3, R = rings.length;
-    rings.forEach((r) => r.forEach((p) => m.positions.push(...p)));
-    for (let s = 0; s < (closed ? R : R - 1); s++) for (let k = 0; k < n; k++) {
-      const a = base + s * n + k, b = base + s * n + (k + 1) % n, c = base + ((s + 1) % R) * n + k, d = base + ((s + 1) % R) * n + (k + 1) % n;
-      m.indices.push(a, b, c, b, d, c);
-    }
-    if (!closed) for (const [r, front] of [[rings[0], true], [rings[R - 1], false]]) {
-      const q = m.positions.length / 3;
-      r.forEach((p) => m.positions.push(...p));
-      for (let k = 1; k < n - 1; k++) m.indices.push(q, q + (front ? k + 1 : k), q + (front ? k : k + 1));
-    }
-    const pts = rings.flat();
-    parts.push({ g, lo: [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))), hi: [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i]))) });
-  };
-  const ang = (n) => Array.from({ length: n }, (_, i) => i / n * Math.PI * 2);
-  // 曲面の外装。断面 [z, 下y, 上y, 半幅] をCatmull-Romで補間。e が大きいほど角張る
-  const hull = (g, mat, secs, e = 2.6) => {
-    const S = [];
-    for (let i = 0; i < secs.length - 1; i++) {
-      const p = [secs[i - 1] || secs[i], secs[i], secs[i + 1], secs[i + 2] || secs[i + 1]];
-      for (let j = 0; j < 4; j++) {
-        const t = j / 4;
-        S.push(p[1].map((_, k) => 0.5 * (2 * p[1][k] + (p[2][k] - p[0][k]) * t + (2 * p[0][k] - 5 * p[1][k] + 4 * p[2][k] - p[3][k]) * t * t + (3 * p[1][k] - p[0][k] - 3 * p[2][k] + p[3][k]) * t ** 3)));
-      }
-    }
-    S.push(secs[secs.length - 1]);
-    const pw = (v) => Math.sign(v) * Math.abs(v) ** (2 / e);
-    skin(g, mat, S.map(([z, b, t, w]) => ang(20).map((a) => [w * pw(Math.cos(a)), (b + t) / 2 + (t - b) / 2 * pw(Math.sin(a)), z])));
-  };
-  const tube = (g, mat, pts, r0, r1 = r0) => {
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], d = U(V(a, b)), u = U(X(Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)), v = X(d, u);
-      skin(g, mat, [[a, r0], [b, r1]].map(([p, r]) => ang(10).map((t) => p.map((c, k) => c + r * (Math.cos(t) * u[k] + Math.sin(t) * v[k])))));
-    }
-  };
-  // YZ面の輪（タイヤ・ディスク・フェンダー）。wx=幅の半分、rr=厚みの半分
-  const hoop = (g, mat, c, R, wx, rr, from = 0, to = Math.PI * 2, seg = 36, crossSeg = 12) => {
-    const closed = to - from >= Math.PI * 2 - 1e-6, n = closed ? seg : Math.ceil(seg / 2);
-    skin(g, mat, Array.from({ length: closed ? n : n + 1 }, (_, i) => {
-      const th = from + (to - from) * i / n;
-      return ang(crossSeg).map((a) => { const r = R + rr * Math.sin(a); return [c[0] + wx * Math.cos(a), c[1] + r * Math.cos(th), c[2] + r * Math.sin(th)]; });
-    }), closed);
-  };
-  // 楕円体（ヘルメット・肩・膝など）
-  const ball = (g, mat, c, r, scale = [1, 1, 1]) => {
-    const rings = [];
-    for (let i = 0; i <= 10; i++) {
-      const phi = i / 10 * Math.PI, rr = Math.max(Math.sin(phi), 0.001);
-      rings.push(ang(16).map((a) => [c[0] + r * scale[0] * rr * Math.cos(a),
-        c[1] + r * scale[1] * Math.cos(phi), c[2] + r * scale[2] * rr * Math.sin(a)]));
-    }
-    skin(g, mat, rings);
-  };
-  // 向き付き直方体。basis は [x軸, y軸, z軸]（単位ベクトル）、size は各軸の半分
-  const box = (g, mat, c, size, basis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) => {
-    const corner = (sx, sy, sz) => c.map((v, k) => v + sx * size[0] * basis[0][k] + sy * size[1] * basis[1][k] + sz * size[2] * basis[2][k]);
-    const ring = (sx) => [corner(sx, -1, -1), corner(sx, 1, -1), corner(sx, 1, 1), corner(sx, -1, 1)];
-    skin(g, mat, [ring(-1), ring(1)]);
-  };
-  const boxX = (g, mat, c, sx, sy, sz, rx = 0) => { // X軸まわり回転（前後傾き）
-    const co = Math.cos(rx), si = Math.sin(rx);
-    box(g, mat, c, [sx / 2, sy / 2, sz / 2], [[1, 0, 0], [0, co, si], [0, -si, co]]);
-  };
+  const { hull, tube, hoop, box, boxX, ang } = createGeometryKit(parts);
 
   // ---- 車輪（前: 細め+大径ディスク / 後: 太め+スプロケット） ----
   const wheels = [[-0.68, 0.058, -0.066, 0.15, false], [0.68, 0.082, 0.088, 0.115, true]].map(([z, w, dx, dr, rear]) => {
@@ -228,49 +148,12 @@ export function bikeGeometry() {
   tube(sw, 'darkMetal', [[-0.115, 0.34, 0.18], [-0.102, 0.208, 0.68]], 0.011);
   boxX(sw, 'darkMetal', [0.085, 0.4, 0.6], 0.04, 0.09, 0.06, -0.3);                 // 後キャリパー
 
-  // ---- ライダー（黒いレーシングスーツ＋フルフェイス。ロゴなし） ----
-  const rl = {}; // 下半身（シートに固定）
-  hull(rl, 'suit', [[0.16, 0.74, 0.94, 0.15], [0.34, 0.76, 1.0, 0.17], [0.48, 0.8, 0.98, 0.13]], 2.4); // 腰
-  for (const k of [-1, 1]) {
-    const x = (v) => v * k;
-    tube(rl, 'suit', [[x(0.13), 0.88, 0.34], [x(0.24), 0.66, -0.02]], 0.088, 0.07);   // 太もも
-    ball(rl, 'suit', [x(0.25), 0.64, -0.04], 0.075);                                 // 膝
-    tube(rl, 'suit', [[x(0.25), 0.64, -0.04], [x(0.21), 0.42, 0.15]], 0.062, 0.05);   // 脛
-    boxX(rl, 'boot', [x(0.21), 0.385, 0.16], 0.09, 0.07, 0.27, 0.08);                 // ブーツ
-    tube(rl, 'suitAccent', [[x(0.255), 0.7, 0.06], [x(0.23), 0.5, 0.12]], 0.02);      // 脛のライン
-  }
-  const ru = {}; // 上半身（腰支点でハングオフ・伏せ）
-  hull(ru, 'suit', [[0.42, 0.8, 1.04, 0.165], [0.24, 0.84, 1.16, 0.19],
-    [0.04, 0.9, 1.26, 0.195], [-0.08, 0.96, 1.3, 0.165]], 2.4);                      // 胴
-  hull(ru, 'suit', [[0.3, 1.08, 1.24, 0.1], [0.16, 1.14, 1.3, 0.11], [0.04, 1.18, 1.31, 0.08]], 2.2); // 背中のエアロハンプ
-  tube(ru, 'suitAccent', [[0, 1.02, 0.4], [0, 1.16, 0.2], [0, 1.24, 0.02]], 0.028);   // 背中のライン
-  for (const k of [-1, 1]) {
-    const x = (v) => v * k;
-    ball(ru, 'suit', [x(0.19), 1.21, -0.02], 0.085);                                 // 肩
-    tube(ru, 'suit', [[x(0.19), 1.21, -0.02], [x(0.3), 1.0, -0.1]], 0.062, 0.052);    // 上腕
-    ball(ru, 'suit', [x(0.3), 0.99, -0.11], 0.055);                                  // 肘
-    tube(ru, 'suit', [[x(0.3), 0.99, -0.11], [x(0.335), 0.935, -0.34]], 0.05, 0.042); // 前腕
-    ball(ru, 'boot', [x(0.34), 0.93, -0.35], 0.052, [1, 0.85, 1.25]);                // グローブ（グリップ上）
-  }
-  const hd = {}; // 頭（首支点で曲げる）
-  ball(hd, 'helmet', [0, 1.45, -0.09], 0.145, [0.92, 1.04, 1.14]);                   // フルフェイス
-  tube(hd, 'helmet', [[0, 1.36, -0.16], [0, 1.34, -0.24]], 0.075, 0.06);             // チンバー
-  boxX(hd, 'visor', [0, 1.475, -0.225], 0.2, 0.085, 0.05, -0.32);                    // シールド
-  tube(hd, 'suitAccent', [[0, 1.59, -0.16], [0, 1.6, 0.02]], 0.02);                  // ヘルメットのライン
-  tube(hd, 'suit', [[0, 1.28, -0.05], [0, 1.36, -0.07]], 0.06);                      // 首まわり
+  // ---- ライダー（rider.js。形状・姿勢・接続点は分離前と同一） ----
+  const rider = riderGeometry();
 
-  return { body: s, steerUpper: su, steerLower: sl, swing: sw, wheels, parts,
-    riderLower: rl, riderUpper: ru, riderHead: hd };
-}
-
-function normals(m) {
-  const P = m.positions, N = new Array(P.length).fill(0);
-  for (let i = 0; i < m.indices.length; i += 3) {
-    const t = m.indices.slice(i, i + 3), [a, b, c] = t.map((q) => P.slice(q * 3, q * 3 + 3)), n = X(V(a, b), V(a, c));
-    for (const q of t) for (let k = 0; k < 3; k++) N[q * 3 + k] += n[k];
-  }
-  for (let i = 0; i < N.length; i += 3) N.splice(i, 3, ...U(N.slice(i, i + 3)));
-  return N;
+  return { body: s, steerUpper: su, steerLower: sl, swing: sw, wheels,
+    parts: [...parts, ...rider.parts],
+    riderLower: rider.riderLower, riderUpper: rider.riderUpper, riderHead: rider.riderHead };
 }
 
 // leanParent: リーン・坂ピッチを受けるエンティティ / root: 位置・向きのみ（接地影用）
@@ -290,16 +173,14 @@ export function createBike(pc, app, leanParent, root) {
     amber: std(0.55, 0.28, 0.03, 0, 0.7, [0.45, 0.2, 0.01]),
     lamp: std(0.9, 0.95, 1, 0, 0.9, [1.3, 1.4, 1.5]), tail: std(0.5, 0.02, 0.02, 0, 0.8, [1, 0.04, 0.03]),
     dash: std(0.02, 0.05, 0.06, 0, 0.6, [0.05, 0.22, 0.26]),
-    suit: std(0.035, 0.037, 0.042, 0.05, 0.5), suitAccent: std(0.32, 0.34, 0.36, 0.1, 0.55),
-    boot: std(0.025, 0.025, 0.027, 0.1, 0.65), helmet: std(0.02, 0.022, 0.028, 0.2, 0.96),
-    visor: std(0.05, 0.08, 0.11, 0.6, 0.98),
+    ...riderMaterials(std),
   };
   const attach = (group, to, offset = [0, 0, 0]) => {
     const list = Object.entries(group).map(([k, d]) => {
       const mesh = new pc.Mesh(app.graphicsDevice);
       mesh.setPositions(offset.some((v) => v)
         ? d.positions.map((v, i) => v - offset[i % 3]) : d.positions);
-      mesh.setNormals(normals(d)); mesh.setIndices(d.indices); mesh.update();
+      mesh.setNormals(geometryNormals(d)); mesh.setIndices(d.indices); mesh.update();
       return new pc.MeshInstance(mesh, mats[k]);
     });
     const e = new pc.Entity();
@@ -311,18 +192,8 @@ export function createBike(pc, app, leanParent, root) {
   const sprung = new pc.Entity('sprung');
   leanParent.addChild(sprung);
   attach(geo.body, sprung);
-  // ライダー: 下半身は車体固定、上半身は腰支点、頭は首支点で曲がる
-  attach(geo.riderLower, sprung);
-  const riderUpper = new pc.Entity('riderUpper');
-  riderUpper.setLocalPosition(...RIDER_HIP);
-  sprung.addChild(riderUpper);
-  attach(geo.riderUpper, riderUpper, RIDER_HIP);
-  const riderHead = new pc.Entity('riderHead');
-  riderHead.setLocalPosition(RIDER_NECK[0] - RIDER_HIP[0], RIDER_NECK[1] - RIDER_HIP[1],
-    RIDER_NECK[2] - RIDER_HIP[2]);
-  riderUpper.addChild(riderHead);
-  attach(geo.riderHead, riderHead, RIDER_NECK);
-  let pose = riderPose(0, 0, 0);
+  // ライダー: 下半身は車体固定、上半身は腰支点、頭は首支点（rider.js）
+  const rider = createRider(pc, sprung, attach, geo);
   const steerUpper = new pc.Entity('steerUpper');
   steerUpper.setLocalPosition(...STEER_PIVOT);
   sprung.addChild(steerUpper);
@@ -382,14 +253,9 @@ export function createBike(pc, app, leanParent, root) {
     },
     // サスペンション: 前後の沈み込み量(m)で車体だけを落として前後傾きを付ける。
     // 車輪・フェンダー・スイングアームは接地したままなので、フォークの重なりが変わって見える
-    // 頭を曲げるライダー: 目標姿勢へ滑らかに寄せる
+    // 頭を曲げるライダー（rider.js へ委譲）
     setRider(leanDeg, steerDeg, kmh, dt = 1 / 60) {
-      const target = riderPose(leanDeg, steerDeg, kmh);
-      const k = 1 - Math.pow(0.001, Math.min(dt, 0.05));
-      for (const key of Object.keys(pose)) pose[key] += (target[key] - pose[key]) * k;
-      riderUpper.setLocalPosition(RIDER_HIP[0] + pose.upperShiftX, RIDER_HIP[1], RIDER_HIP[2]);
-      riderUpper.setLocalEulerAngles(pose.upperPitch, 0, pose.upperRoll);
-      riderHead.setLocalEulerAngles(pose.headPitch, pose.headYaw, pose.headRoll);
+      rider.setRider(leanDeg, steerDeg, kmh, dt);
     },
     setSuspension(front, rear) {
       const base = 0.025;
