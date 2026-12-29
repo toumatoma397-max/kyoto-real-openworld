@@ -173,8 +173,8 @@ const MODES = ['lite', 'standard', 'high'];
 const LABEL = { lite: '軽量', standard: '標準', high: '高画質' };
 const DPR = { lite: 1.0, standard: 1.25, high: 1.5 };
 const gd = app.graphicsDevice;
-// 高画質はWebGL2とHDR描画先が必要。使えない端末では選べない
-let highOk = !!(gd.isWebGL2 && gd.textureHalfFloatRenderable && gd.maxTextureSize >= 2048 && pc.CameraFrame);
+// 高画質はまず試し、失敗したら標準へ戻す（事前判定でiPhoneを弾かない）
+let highOk = !!pc.CameraFrame;
 let mode = 'lite', frame = null;
 const perf = createPerf(MODES);
 const qualityEl = document.getElementById('quality');
@@ -182,6 +182,7 @@ const perfEl = document.getElementById('perf');
 
 function applyQuality(next) {
   mode = next;
+  qualityEl.textContent = `画質：${LABEL[mode]}`;
   const rich = mode !== 'lite';
   gd.maxPixelRatio = DPR[mode];
   sun.light.castShadows = rich;
@@ -207,10 +208,17 @@ function applyQuality(next) {
   app.resizeCanvas();
   perf.pause();
 }
-qualityEl.addEventListener('click', () => {
+let lastQualityTap = 0;
+const cycleQuality = (e) => {
+  e.preventDefault();
+  const now = Date.now();
+  if (now - lastQualityTap < 350) return;
+  lastQualityTap = now;
   const list = highOk ? MODES : MODES.slice(0, 2);
   applyQuality(list[(list.indexOf(mode) + 1) % list.length]);
-});
+};
+qualityEl.addEventListener('pointerdown', cycleQuality);
+qualityEl.addEventListener('click', cycleQuality);
 canvas.addEventListener('webglcontextrestored', () => applyQuality('lite'));
 document.addEventListener('visibilitychange', () => perf.pause());
 
