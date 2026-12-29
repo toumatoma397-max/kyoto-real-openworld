@@ -9,6 +9,24 @@ export const WEATHER_LABELS = { clear: '晴', cloudy: '曇', rain: '雨', snow: 
 // 疾走感の速度フォグと天候フォグは、近い方を採用する（雨で遠景が消える）
 export const fogEndCombined = (speedFogEnd, weatherFogEnd) => Math.min(speedFogEnd, weatherFogEnd);
 
+// バイク前照灯の照射仕様。PlayCanvas のスポットライトは Entity の -Y が光軸なので、
+// 前方（-Z）へ向けるには X 回転が約90°必要（-7°だとほぼ真下を照らしてしまう）。
+// 87° = 水平から3°下向きロービームで、ランプ高0.82mなら光軸は約16m先の路面に当たる。
+export const HEADLIGHT_BEAM = {
+  eulerXDeg: 87,        // -Y光軸を前方(-Z)・3°下向きへ倒す
+  downDeg: 3,
+  heightM: 0.82,
+  rangeM: 55,
+  innerConeDeg: 18,
+  outerConeDeg: 34,
+  intensity: 2.8,       // 夜間全開時。昼は lightingFor().headlight=0 で消灯
+};
+// 光軸の単位ベクトル（バイク局所座標。前方=-Z、上=+Y）
+export function headlightDirection() {
+  const r = HEADLIGHT_BEAM.downDeg * Math.PI / 180;
+  return [0, -Math.sin(r), -Math.cos(r)];
+}
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];

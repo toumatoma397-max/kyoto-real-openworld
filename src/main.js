@@ -12,7 +12,7 @@ import { createBike } from './bike.js?v=walk1';
 import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES, RIDER_HEAD_OPTIONS, RIDER_OUTFIT_OPTIONS } from './rider.js?v=walk1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
-import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from './timeweather.js?v=timeweather1';
+import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=headlight1';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=counter1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
@@ -372,13 +372,18 @@ let timePreset = twStore('kr-time', TIME_PRESETS, 'auto');
 let weatherPreset = twStore('kr-weather', WEATHER_PRESETS, 'clear');
 let twTarget = null, twCur = null, twTimer = 0, twLampApplied = -1;
 // バイク前照灯（夜だけ点くスポットライト。車体と一緒に回る）
+// PlayCanvas のスポットは -Y が光軸。X=87°で前方(-Z)・3°下向きになり、
+// 光軸は約16m先の路面を照らす（-7°だと真下だけが明るくなっていた）。
 const headlight = new pc.Entity('headlight');
 headlight.addComponent('light', {
   type: 'spot', color: new pc.Color(1, 0.93, 0.78), intensity: 0,
-  range: 38, innerConeAngle: 18, outerConeAngle: 34, castShadows: false,
+  range: HEADLIGHT_BEAM.rangeM,
+  innerConeAngle: HEADLIGHT_BEAM.innerConeDeg,
+  outerConeAngle: HEADLIGHT_BEAM.outerConeDeg,
+  castShadows: false,
 });
-headlight.setLocalPosition(0, 0.82, -0.9);
-headlight.setLocalEulerAngles(-7, 0, 0); // 前方やや下向き
+headlight.setLocalPosition(0, HEADLIGHT_BEAM.heightM, -0.9);
+headlight.setLocalEulerAngles(HEADLIGHT_BEAM.eulerXDeg, 0, 0);
 bike.addChild(headlight);
 
 function refreshTimeWeather(snap = false) {
@@ -407,7 +412,7 @@ function applyTimeWeather(dt) {
   sun.setEulerAngles(...twCur.sunEuler);
   fx.setEnvIntensity(num('envIntensity'));
   const head = num('headlight');
-  headlight.light.intensity = head > 0.02 ? head * 3.2 : 0;
+  headlight.light.intensity = head > 0.02 ? head * HEADLIGHT_BEAM.intensity : 0;
   const lamp = num('streetlight');
   if (Math.abs(lamp - twLampApplied) > 0.03) {
     twLampApplied = lamp;

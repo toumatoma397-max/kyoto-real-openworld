@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { lightingFor, hourForPreset, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from '../src/timeweather.js';
+import { lightingFor, hourForPreset, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM, headlightDirection } from '../src/timeweather.js';
 
 const noon = lightingFor({ preset: 'day' });
 assert.ok(noon.sunElevationDeg > 20 && noon.sunIntensity > 1, '昼は太陽が高い');
@@ -37,4 +37,14 @@ for (let h = 1; h < 24; h++) {
   assert.ok(Math.abs(e - prev) < 0.15, `露出が急変しない h=${h}`);
   prev = e;
 }
+// 前照灯: PlayCanvas スポットの光軸は -Y。X回転87°で前方(-Z)・3°下向きになる。
+// 以前の -7° はほぼ真下を照らしていた回帰を防ぐ。
+assert.strictEqual(HEADLIGHT_BEAM.eulerXDeg, 90 - HEADLIGHT_BEAM.downDeg, '光軸は前方から downDeg だけ下向き');
+const beam = headlightDirection();
+assert.ok(beam[2] < -0.99 && Math.abs(beam[1]) < 0.06, `光軸は下でなく前を向く (${beam})`);
+const groundHitM = HEADLIGHT_BEAM.heightM / Math.tan(HEADLIGHT_BEAM.downDeg * Math.PI / 180);
+assert.ok(groundHitM > 10 && groundHitM < 25, `光軸は前方10〜25mの路面に当たる (${groundHitM.toFixed(1)}m)`);
+assert.ok(HEADLIGHT_BEAM.rangeM > groundHitM * 2, '照射距離は路面到達点より十分先まで届く');
+assert.ok(HEADLIGHT_BEAM.innerConeDeg < HEADLIGHT_BEAM.outerConeDeg, 'コーン角の大小');
+
 console.log('timeweather ok');
