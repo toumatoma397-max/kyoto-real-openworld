@@ -16,6 +16,10 @@ assert.ok(manifest.stats.points[3] > 10000, 'OSM trees present');
 assert.ok(manifest.stats.points[4] > 2000, 'real traffic signals present');
 assert.ok(manifest.plateau_frn?.added?.['電柱'] >= 10, 'PLATEAU frn poles merged');
 assert.ok(manifest.stats.points[5] > 0, 'PLATEAU signs present');
+assert.equal(manifest.stats.points[6], 330, 'OSM curve mirrors (Kameoka 44 + Kyoto 286)');
+assert.equal(manifest.stats.candidates.bus_stop, 3005, 'bus stop survey count');
+assert.equal(manifest.stats.candidates.vending_machine, 2996, 'vending survey count');
+assert.equal(manifest.stats.candidates.level_crossing, 467, 'level crossing survey count');
 
 // 亀岡駅（coreタイル）: 実位置オブジェクト＋標示が入り、開始地点は塞がない。
 // 推定電柱・電線は無い（実位置のみ）
@@ -32,6 +36,16 @@ assert.ok(rs.stats.edgeLines > 500, 'edge lines on arterials');
 assert.ok(rs.stats.signals > 0 && rs.stats.lamps > 0, 'real signals/lamps');
 assert.equal(rs.collide(0, 8, BIKE_RADIUS), null, 'spawn not blocked');
 assert.ok(rs.stats.tris < 80000, 'triangle budget');
+assert.ok(rs.stats.mirrors >= 5, 'curve mirrors near Kameoka station');
+// ChatGPT版ミラー: フレーム12梁(96)+鏡面12=108三角形/基（支柱・アーム32はpole側、計140）
+let mirrorTris = 0;
+for (const c of rs.chunks.values())
+  mirrorTris += (c.mirrorFrame.indices.length + c.mirrorFace.indices.length) / 3;
+assert.equal(mirrorTris, rs.stats.mirrors * 108, 'ChatGPT mirror frame+face triangles');
+// 性能予算（仮置き）: 描画は chunk(最大9)×kind(15) 以内、区画あたり三角形と生成時間に上限
+assert.ok(rs.stats.draws <= 9 * 15, 'draw budget');
+assert.ok(rs.stats.maxChunkTris < 8000, 'per-chunk triangle budget');
+assert.ok(rs.stats.buildMs < 2000, 'build time budget');
 
 // 衝突円が登録されていることを間接確認する（実位置オブジェクト由来）
 let foundHit = false;
@@ -48,6 +62,8 @@ console.log('kyoto station roadside', krs.stats, `${Date.now() - t0}ms`);
 assert.ok(krs.stats.trees > 100, 'real trees in Kyoto');
 assert.ok(krs.stats.signals > 30, 'real signals in Kyoto');
 assert.ok(krs.stats.tris < 90000, 'kyoto triangle budget');
+assert.ok(krs.stats.draws <= 9 * 15, 'kyoto draw budget');
+assert.ok(krs.stats.maxChunkTris < 8000, 'kyoto per-chunk triangle budget');
 assert.ok(Date.now() - t0 < 2000, 'build time sane');
 
 console.log('PASS roadside');

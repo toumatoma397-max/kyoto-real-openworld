@@ -3,7 +3,7 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=shadowwhite1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=landscape1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1';
@@ -165,6 +165,8 @@ const ROADSIDE_MATS = {
   pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17),
   canopy: mat(0.24, 0.42, 0.22), canopy2: mat(0.18, 0.36, 0.18), canopy3: mat(0.34, 0.50, 0.22),
   lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13), sign: mat(0.85, 0.86, 0.88),
+  mirrorFrame: cullNone(mat(0.95, 0.30, 0.045)), // ChatGPT提案：橙色枠
+  mirrorFace: cullNone(mat(0.72, 0.78, 0.82, { metalness: 0.85, gloss: 0.9 })), // 銀色鏡面
   barrier: cullNone(mat(0.55, 0.53, 0.5)), hedge: cullNone(mat(0.2, 0.36, 0.2)),
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
   marking: cullNone(mat(0.92, 0.92, 0.9)), markingY: cullNone(mat(0.92, 0.72, 0.18)),

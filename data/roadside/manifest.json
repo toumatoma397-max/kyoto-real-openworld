@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29T06:34:28+0000",
+ "generated": "2026-12-29T13:31:12+0000",
  "spec": "OSM roadside objects per 2.5km supertile; codes in tools/fetch_roadside.py",
  "sources": [
   {
@@ -19,6 +19,7 @@
    "1": 930,
    "3": 10945,
    "2": 1453,
+   "6": 330,
    "0": 498,
    "5": 17
   },
@@ -28,7 +29,12 @@
    "0": 55,
    "2": 1812
   },
-  "dropped_outside": 0
+  "dropped_outside": 0,
+  "candidates": {
+   "bus_stop": 3005,
+   "vending_machine": 2996,
+   "level_crossing": 467
+  }
  },
  "supers": [
   {
@@ -107,19 +113,19 @@
    "file": "super_m3_m1.json",
    "sx": -3,
    "sz": -1,
-   "points": 33,
+   "points": 38,
    "lines": 1,
-   "bytes": 774,
-   "sha256": "257099c92722b29c4c127d4d2094cf86c5e7a04f147d22b996a68d40eaa5c0ae"
+   "bytes": 878,
+   "sha256": "94268974e333a454616b116efe5e16a522d673bb11e2af2f8b7cd933688c43c7"
   },
   {
    "file": "super_m3_p0.json",
    "sx": -3,
    "sz": 0,
-   "points": 7,
+   "points": 8,
    "lines": 0,
-   "bytes": 178,
-   "sha256": "27290456817887c73cf6086cd01dcb076884bd70e5b25164cf59cdc8741991ee"
+   "bytes": 198,
+   "sha256": "72a7fa538d2178abeb2cba27bfea91dae9d46fb8a40dfb2b42470b5bed32a76d"
   },
   {
    "file": "super_m3_p1.json",
@@ -242,10 +248,10 @@
    "file": "super_m1_p0.json",
    "sx": -1,
    "sz": 0,
-   "points": 41,
+   "points": 46,
    "lines": 23,
-   "bytes": 2782,
-   "sha256": "9d7af9104304ba4cc6a5956da35d3fd54093665c0b15fd94f3e727d05fa1deb4"
+   "bytes": 2884,
+   "sha256": "cf470cacbacfada9ef47dace9492e159db6fa3dd135dc243a54b397ae9c2a29c"
   },
   {
    "file": "super_m1_p1.json",
@@ -359,10 +365,10 @@
    "file": "super_p0_m1.json",
    "sx": 0,
    "sz": -1,
-   "points": 66,
+   "points": 99,
    "lines": 18,
-   "bytes": 2318,
-   "sha256": "c0f0940559ed854874cf67cec92fc8cf99cba1ecec3513b5632673fce27b52ce"
+   "bytes": 2968,
+   "sha256": "92f87ebe96f4eca3235831e46304891059475785788452d3acdc8e9bba75c673"
   },
   {
    "file": "super_p0_p0.json",
@@ -575,10 +581,10 @@
    "file": "super_p2_m1.json",
    "sx": 2,
    "sz": -1,
-   "points": 5,
+   "points": 17,
    "lines": 4,
-   "bytes": 358,
-   "sha256": "6b428c3b0108d5a85166d4a1dbda2060596efb5a91a2ed66247dcff967e15460"
+   "bytes": 602,
+   "sha256": "6626605b1732d45fe68be0a4275c528d3a04317a4fc8dd0ead5e989537005d86"
   },
   {
    "file": "super_p2_p1.json",
@@ -647,28 +653,28 @@
    "file": "super_p3_m2.json",
    "sx": 3,
    "sz": -2,
-   "points": 40,
+   "points": 41,
    "lines": 64,
-   "bytes": 4745,
-   "sha256": "b9fd5103b8238bc058afd396075446f4a6382d25e1bced3ff38119b82b00f95d"
+   "bytes": 4765,
+   "sha256": "6fbd9f6d04ba0c617263a7fa64debf3e25405f771d5dcea6285a5460077f25f8"
   },
   {
    "file": "super_p3_m1.json",
    "sx": 3,
    "sz": -1,
-   "points": 165,
+   "points": 170,
    "lines": 205,
-   "bytes": 17456,
-   "sha256": "4d70ea32ed00665cf1705f7168aaabc1eff0d587962f91e97568d54739976ac8"
+   "bytes": 17560,
+   "sha256": "737440e56572a85f5cb3429436776ac3684adaf38a0fee487369969f9150bda9"
   },
   {
    "file": "super_p3_p0.json",
    "sx": 3,
    "sz": 0,
-   "points": 198,
+   "points": 206,
    "lines": 305,
-   "bytes": 22194,
-   "sha256": "29e7a659947dfaeb645683bfc995af8ed640a672da1d1fd3be45b2e76a657230"
+   "bytes": 22355,
+   "sha256": "acfd81c9eeda989c0ba2ed8e99266309e7b3ea133caab3a227b4f61e8874919e"
   },
   {
    "file": "super_p3_p1.json",
@@ -719,10 +725,10 @@
    "file": "super_p4_m3.json",
    "sx": 4,
    "sz": -3,
-   "points": 1,
+   "points": 2,
    "lines": 0,
-   "bytes": 70,
-   "sha256": "4a4ae0ae0a563ebb2a419e22d69146f07fc9d72437de1c69b215b2e9225cf6b7"
+   "bytes": 91,
+   "sha256": "2381cc33d7871211d7bb4fa03d49f55e23615666f6d01609e3d19534fdee970a"
   },
   {
    "file": "super_p4_m2.json",
@@ -755,19 +761,19 @@
    "file": "super_p4_p1.json",
    "sx": 4,
    "sz": 1,
-   "points": 100,
+   "points": 101,
    "lines": 28,
-   "bytes": 5648,
-   "sha256": "7cfd8449ff2b8ff5cfb9f7d2d0012047330bdba75ce20f444fa5b81c48d153b1"
+   "bytes": 5668,
+   "sha256": "4e42b2557775b65c5840e9375dbffe4dadcdf6054aa7508515fa5b21e25ca761"
   },
   {
    "file": "super_p4_p2.json",
    "sx": 4,
    "sz": 2,
-   "points": 110,
+   "points": 111,
    "lines": 9,
-   "bytes": 2654,
-   "sha256": "8654b4c8bc5d3ee2b04123c5cbe1a52e5094931af2db21e802e7ea58c1767fab"
+   "bytes": 2675,
+   "sha256": "cb9f99df01c5b937a5a1358ffb26f5719e471b9aeeca6082d6e6057453230521"
   },
   {
    "file": "super_p4_p3.json",
@@ -782,19 +788,19 @@
    "file": "super_p4_p4.json",
    "sx": 4,
    "sz": 4,
-   "points": 25,
+   "points": 26,
    "lines": 31,
-   "bytes": 3507,
-   "sha256": "3da77085889d919651bd0b86094eae8f963d8c0f6deb634000210247c7f0de75"
+   "bytes": 3528,
+   "sha256": "6a03fe4a798b84c96aa9a1dd8a0df6edd6d5daebc362685e5c01dedc44190b26"
   },
   {
    "file": "super_p4_p5.json",
    "sx": 4,
    "sz": 5,
-   "points": 85,
+   "points": 89,
    "lines": 12,
-   "bytes": 2863,
-   "sha256": "f2cee1540146b37087438ffe272d69c655dba322ce778150d1ca83020d84339f"
+   "bytes": 2943,
+   "sha256": "43f0c4e7ea51b128cc64c5d271f60a4d9abb9ff8e70868fd3e7a9ac1e0bff8f8"
   },
   {
    "file": "super_p5_m9.json",
@@ -836,82 +842,82 @@
    "file": "super_p5_m3.json",
    "sx": 5,
    "sz": -3,
-   "points": 3,
+   "points": 9,
    "lines": 0,
-   "bytes": 109,
-   "sha256": "323473ef4caa9708307655dc13116b8c97b659ea58785882054e85c730aa8ad3"
+   "bytes": 227,
+   "sha256": "9797dc304537688071320ba9c129de56dbefdf0e649a72618fc67a8bbd12ea69"
   },
   {
    "file": "super_p5_m2.json",
    "sx": 5,
    "sz": -2,
-   "points": 225,
+   "points": 227,
    "lines": 49,
-   "bytes": 7849,
-   "sha256": "564a9401047fb2f34acb8925b99c40324081364a9c23175ba112d7c41ad31856"
+   "bytes": 7887,
+   "sha256": "0f56c9054f0f908ba7f4895e5afce27fca7c1b4f0c73930b060800b0e22cec1a"
   },
   {
    "file": "super_p5_m1.json",
    "sx": 5,
    "sz": -1,
-   "points": 333,
+   "points": 340,
    "lines": 641,
-   "bytes": 49302,
-   "sha256": "ba3f6d6c2ceb74fc7063eb314a727507f4caf787f9c86914b4ca4acf1cfbc1c8"
+   "bytes": 49446,
+   "sha256": "7ed1c675950b8b28d1cbf266ca5d6ab2062fbd6c7bc6f864837316cf3dfcf80e"
   },
   {
    "file": "super_p5_p0.json",
    "sx": 5,
    "sz": 0,
-   "points": 520,
+   "points": 524,
    "lines": 65,
-   "bytes": 14468,
-   "sha256": "6044a380eafabc7231d5a66284f11a777140c1c0b3d51f60a14edd6752ba4bfb"
+   "bytes": 14552,
+   "sha256": "26e0b0cc920e4a717402305d3651c70ea75f3c524f4b201a2c1b8cd5883683b0"
   },
   {
    "file": "super_p5_p1.json",
    "sx": 5,
    "sz": 1,
-   "points": 294,
+   "points": 299,
    "lines": 34,
-   "bytes": 7943,
-   "sha256": "252f2657adf5f8b3ae9c0b02a57a7d6e7d3c566c0a40f6f7a15008eb0e24c348"
+   "bytes": 8048,
+   "sha256": "a3ad2200780cc27410c1049c943247f60b521f6863284123bbec9722fd2b4b55"
   },
   {
    "file": "super_p5_p2.json",
    "sx": 5,
    "sz": 2,
-   "points": 134,
+   "points": 138,
    "lines": 33,
-   "bytes": 4999,
-   "sha256": "114920fa7c3bb8dd73a2b8b86819b32f8494f12802512d8075deb589799a23f9"
+   "bytes": 5078,
+   "sha256": "57baf4f1b822e9c9c78175cadce33b1a0afcc8235f83526c5d325d3ddff255b2"
   },
   {
    "file": "super_p5_p3.json",
    "sx": 5,
    "sz": 3,
-   "points": 83,
+   "points": 86,
    "lines": 78,
-   "bytes": 7209,
-   "sha256": "2faecc48fcffba5331e2fe3a50d4df4aa83800aa3799714e71d2982e411dfeaf"
+   "bytes": 7270,
+   "sha256": "5394c5c3f5a9ef3d78a84e6a56c07c2352ac4a536ec97902fec9443260d3b560"
   },
   {
    "file": "super_p5_p4.json",
    "sx": 5,
    "sz": 4,
-   "points": 134,
+   "points": 138,
    "lines": 50,
-   "bytes": 6466,
-   "sha256": "aff3b861f33eed719ef13a4de6c3226a83d2c81ff9280b55dd4c4867ab3e9f79"
+   "bytes": 6545,
+   "sha256": "a1f5c03d041c738f25a521064659dd2c589c2992aad528a6888cab24933e20e8"
   },
   {
    "file": "super_p5_p5.json",
    "sx": 5,
    "sz": 5,
-   "points": 293,
+   "points": 294,
    "lines": 57,
-   "bytes": 9570,
-   "sha256": "1cb2b05ef79000c1f3bf72b641915a0f8a584cd91e5fb28735f569387e20bf4f"
+   "bytes": 9590,
+   "sha256": "6d58b48b35c3e608d437c565c095e5f527d2cb7f2d160ef2109e479881778a61"
   },
   {
    "file": "super_p5_p6.json",
@@ -971,82 +977,82 @@
    "file": "super_p6_m4.json",
    "sx": 6,
    "sz": -4,
-   "points": 16,
+   "points": 19,
    "lines": 7,
-   "bytes": 776,
-   "sha256": "e164ef595d0593fd92a6449dc44e2b13e356745827ea015311aa816d40399466"
+   "bytes": 838,
+   "sha256": "47ced4176696f72675c885e541f79c6ccbafc3be6dd689754358ec15f51ad5a2"
   },
   {
    "file": "super_p6_m3.json",
    "sx": 6,
    "sz": -3,
-   "points": 89,
+   "points": 90,
    "lines": 11,
-   "bytes": 2554,
-   "sha256": "9ed194e9d01cbe1e4c61b393647d541c6bf30ea4bb9d3780ad73306769d6b396"
+   "bytes": 2575,
+   "sha256": "e8f820301128a62d6f2b4822f66069207495591820a58a3397d710fdc0bccb27"
   },
   {
    "file": "super_p6_m2.json",
    "sx": 6,
    "sz": -2,
-   "points": 451,
+   "points": 453,
    "lines": 216,
-   "bytes": 23069,
-   "sha256": "7f4d5d213caa54104662b6853ce1f2e533f17fe9272fd91b143bc80c9e401d69"
+   "bytes": 23108,
+   "sha256": "5b53b259d9470bfc6b68ae7eb3893601a46ee26e25f449c76e6c2ee482b274d4"
   },
   {
    "file": "super_p6_m1.json",
    "sx": 6,
    "sz": -1,
-   "points": 857,
+   "points": 868,
    "lines": 328,
-   "bytes": 37921,
-   "sha256": "11423564721caa41b094a34f3c97afb7dda826d1937bb3c90c50bc49147a463f"
+   "bytes": 38146,
+   "sha256": "46c7ff4a27a40a4c1b02a5e30f9c5590d300234613d2212142dc255cee2e063d"
   },
   {
    "file": "super_p6_p0.json",
    "sx": 6,
    "sz": 0,
-   "points": 1029,
+   "points": 1037,
    "lines": 447,
-   "bytes": 46044,
-   "sha256": "f163ee768f5a90b25430fb0c0ff1b8e14750dc74f472d0388c6410a7aaf70e0c"
+   "bytes": 46206,
+   "sha256": "e79eafd870c2f373465463e817710dd70bff85f2060c8fa8da183d5f5229e79e"
   },
   {
    "file": "super_p6_p1.json",
    "sx": 6,
    "sz": 1,
-   "points": 1243,
+   "points": 1266,
    "lines": 534,
-   "bytes": 58363,
-   "sha256": "df62ea3c05709ffb84f03bb6bb4be39d9fc30522fa636ece16fa01d58e1340fc"
+   "bytes": 58839,
+   "sha256": "11d22e29684e2b7eed4c8662831b4854d772ca4c67dac1269be1fa2f255b6aa6"
   },
   {
    "file": "super_p6_p2.json",
    "sx": 6,
    "sz": 2,
-   "points": 469,
+   "points": 477,
    "lines": 123,
-   "bytes": 17121,
-   "sha256": "ebe8ef890a1ea627fd5ae07f4f646b9154f7384855119ea0a75065d5feb7dad0"
+   "bytes": 17285,
+   "sha256": "7cc1cfb789a2d5d7895b93b1ea0003cbb373da63a694126fde5fe25663a6e804"
   },
   {
    "file": "super_p6_p3.json",
    "sx": 6,
    "sz": 3,
-   "points": 347,
+   "points": 370,
    "lines": 225,
-   "bytes": 21752,
-   "sha256": "26ca2d0f214fc2569d35015a1e0d6b4c7293d30ee1737ce52902411b0f8b2ed5"
+   "bytes": 22218,
+   "sha256": "90b6f1dcc8e50bb6fcca9cff3187da91ac10271b2bbc293263e8b88c5e2f37f4"
   },
   {
    "file": "super_p6_p4.json",
    "sx": 6,
    "sz": 4,
-   "points": 435,
+   "points": 447,
    "lines": 132,
-   "bytes": 17235,
-   "sha256": "20de90031558add1cbf686f1367bc71f3cbe6383da900a541a5ac3e2c015f044"
+   "bytes": 17479,
+   "sha256": "2271f52c2d798bb371bb1194fd61e97231b9d6f5b6d161bafb1b3ea08d75696f"
   },
   {
    "file": "super_p7_m11.json",
@@ -1088,10 +1094,10 @@
    "file": "super_p7_m5.json",
    "sx": 7,
    "sz": -5,
-   "points": 27,
+   "points": 35,
    "lines": 32,
-   "bytes": 2363,
-   "sha256": "d4753c4af80176adb0163a075d35dca0eca90aa89a821a4e9d1b5ba2c011f49b"
+   "bytes": 2527,
+   "sha256": "5ddd636bbf0003b2e90aa3b2bf7b0603405a8e6f3898ad7b9525abdb62b58767"
   },
   {
    "file": "super_p7_m4.json",
@@ -1106,73 +1112,73 @@
    "file": "super_p7_m3.json",
    "sx": 7,
    "sz": -3,
-   "points": 64,
+   "points": 76,
    "lines": 50,
-   "bytes": 4288,
-   "sha256": "1a25df10c7b20e07fabd2dd83fde6ac9c539b4f35be42efe40e0316da4ede388"
+   "bytes": 4534,
+   "sha256": "0a768eb81773df1527437e9a1ef9ab06cc07f0c4dec1a69c073a7d7cd7d090c6"
   },
   {
    "file": "super_p7_m2.json",
    "sx": 7,
    "sz": -2,
-   "points": 143,
+   "points": 151,
    "lines": 36,
-   "bytes": 5854,
-   "sha256": "947d97c43dc2c14f51babd4c35a5c68e7bd48ed1e85143b7db7cbcde1f8ba313"
+   "bytes": 6019,
+   "sha256": "29dd4bed2345fdba97644668b966317e97b9c026b7d479b06a328b6b16372b4f"
   },
   {
    "file": "super_p7_m1.json",
    "sx": 7,
    "sz": -1,
-   "points": 343,
+   "points": 361,
    "lines": 398,
-   "bytes": 33014,
-   "sha256": "ff9a87057acbf95a12657a2267f2a3658b13634adf29e377a78c5f2d27f49e18"
+   "bytes": 33388,
+   "sha256": "552d0598c34b19103d6adcf03aa5a79d5e423f12e7b328212eb0a7055c6f862b"
   },
   {
    "file": "super_p7_p0.json",
    "sx": 7,
    "sz": 0,
-   "points": 2008,
+   "points": 2013,
    "lines": 999,
-   "bytes": 105195,
-   "sha256": "9cdca7bfc7896e7240c6f872c7a99e60585610ad291f4d40e0a10fde51fae139"
+   "bytes": 105290,
+   "sha256": "9f006d0d881af63ddba36689fac2de8b844f826f89c69afa9f3c0a5b0a61646c"
   },
   {
    "file": "super_p7_p1.json",
    "sx": 7,
    "sz": 1,
-   "points": 977,
+   "points": 993,
    "lines": 453,
-   "bytes": 43672,
-   "sha256": "81b35136b217792b96f0750ca45dffef0b16320528eccae12788e75e45843000"
+   "bytes": 43986,
+   "sha256": "a9f645b0d9344478fc127f7d91afc6454fdb90d2ca6bc306e3ad69c168461859"
   },
   {
    "file": "super_p7_p2.json",
    "sx": 7,
    "sz": 2,
-   "points": 148,
+   "points": 166,
    "lines": 163,
-   "bytes": 13509,
-   "sha256": "963cb89722d6906f4e946905e5c3033c6d45952195e27e9cf46413205c9f3e0c"
+   "bytes": 13867,
+   "sha256": "d294f9d489e735be5e9df3c41716da41ff09c6a2ff4b19d6830fca75e0cc4d4c"
   },
   {
    "file": "super_p7_p3.json",
    "sx": 7,
    "sz": 3,
-   "points": 129,
+   "points": 146,
    "lines": 75,
-   "bytes": 7515,
-   "sha256": "58fd26052736796dc02fb48f00b045864403aaf0e5394c3b7e40ced8f7c3c751"
+   "bytes": 7841,
+   "sha256": "09c000aeb3047c249f94ddb871725cd42459082a0c85438d67778d28843c5565"
   },
   {
    "file": "super_p7_p4.json",
    "sx": 7,
    "sz": 4,
-   "points": 603,
+   "points": 611,
    "lines": 108,
-   "bytes": 17950,
-   "sha256": "f0b3fa6230ea83ab99c1df1ca0ec304a94826435065d07844ad8c8720dbf2419"
+   "bytes": 18105,
+   "sha256": "69f78b2112b7a659111e764807d8bffd58d99ead42b8c97f5e6757e651e424e0"
   },
   {
    "file": "super_p8_m12.json",
@@ -1205,19 +1211,19 @@
    "file": "super_p8_m5.json",
    "sx": 8,
    "sz": -5,
-   "points": 4,
+   "points": 5,
    "lines": 41,
-   "bytes": 2562,
-   "sha256": "15ecaee2ae3484723c186464923abd9a43ef0bc1e3e884e98985cbaf935426d2"
+   "bytes": 2583,
+   "sha256": "f0239a6c1f48c7de50ba1883cd576524ea6d704d57e0c3e179bb648668ce99b6"
   },
   {
    "file": "super_p8_m4.json",
    "sx": 8,
    "sz": -4,
-   "points": 18,
+   "points": 19,
    "lines": 6,
-   "bytes": 768,
-   "sha256": "0a8313ba22c0e821de3218eb8db92a50e3175f05fa499814725980f0684342c8"
+   "bytes": 787,
+   "sha256": "d631fb39eac4aee53cca497357b272735fa57b2d24cbd35751abc67432fa4fc9"
   },
   {
    "file": "super_p8_m3.json",
@@ -1232,19 +1238,19 @@
    "file": "super_p8_m2.json",
    "sx": 8,
    "sz": -2,
-   "points": 30,
+   "points": 32,
    "lines": 22,
-   "bytes": 1985,
-   "sha256": "1cbf0ff071c3c8ae3650fe00ae61f308752365389afd20d9b2e5f07a3703c06f"
+   "bytes": 2021,
+   "sha256": "5923109dc306350c0dbba5048a165fd5360d0489157ec3ccdb8e9aedbe5f9944"
   },
   {
    "file": "super_p8_m1.json",
    "sx": 8,
    "sz": -1,
-   "points": 0,
+   "points": 1,
    "lines": 23,
-   "bytes": 2151,
-   "sha256": "c6af827f05da9dda2f2265ca6ec44601f2e4857f8c78270c6a1e3a14b327aab8"
+   "bytes": 2170,
+   "sha256": "3d741fdfc0c4c3f4f873948b9016d31250768000c3136d72173dc551d5888fbc"
   },
   {
    "file": "super_p8_p0.json",
@@ -1259,28 +1265,28 @@
    "file": "super_p8_p1.json",
    "sx": 8,
    "sz": 1,
-   "points": 233,
+   "points": 236,
    "lines": 68,
-   "bytes": 9279,
-   "sha256": "3194004520b744eef731c372af79c82b6206847bf12d71296da80e8f9514fde2"
+   "bytes": 9336,
+   "sha256": "7b13d7c1a6bdd495109be14ed324726ee09d01af11ccb030b7738a6ff7810921"
   },
   {
    "file": "super_p8_p2.json",
    "sx": 8,
    "sz": 2,
-   "points": 496,
+   "points": 498,
    "lines": 243,
-   "bytes": 25338,
-   "sha256": "fddc8e6602426ac64f6bace6aec4f8ca5bfc13ec9309594949e3062f1ae70e68"
+   "bytes": 25378,
+   "sha256": "48f2e56a2f93be3ccd02af963782aac0ff116f8e21514e76eb14fdd53385659f"
   },
   {
    "file": "super_p8_p3.json",
    "sx": 8,
    "sz": 3,
-   "points": 158,
+   "points": 162,
    "lines": 154,
-   "bytes": 12504,
-   "sha256": "336626dc14ec8e104d64a2007adb416d4742d1e072e6862e6c0da4647d2ef311"
+   "bytes": 12587,
+   "sha256": "cb072ec0f3752f186cdf78b1935bc0fd6457d2790b2d8cc7d1bed599e6fbbb71"
   },
   {
    "file": "super_p9_m6.json",
@@ -1331,10 +1337,10 @@
    "file": "super_p9_p1.json",
    "sx": 9,
    "sz": 1,
-   "points": 47,
+   "points": 48,
    "lines": 7,
-   "bytes": 1370,
-   "sha256": "84b4c028c6c4b1820f4008c1a723d62fd586f4664731b371be5eb2bd4b155d78"
+   "bytes": 1388,
+   "sha256": "c624fb313c75a122ad560820b8c2a90cdd9c98a8b94260d44470e3652c19c778"
   },
   {
    "file": "super_p9_p2.json",
@@ -1382,8 +1388,8 @@
    "sha256": "3cbee18d32c03ac3a88eebcbaf8287b8a4927285a0da24cada9d060c3dd77005"
   }
  ],
- "total_bytes": 785072,
- "total_gzip_bytes": 280214,
+ "total_bytes": 791717,
+ "total_gzip_bytes": 282661,
  "plateau_frn": {
   "dataset": "26100_frn_lod3 (京都市 都市設備 LOD3, 先斗町周辺のみ)",
   "added": {

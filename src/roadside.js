@@ -1,5 +1,5 @@
 // 道路脇の景色（疾走感の通過感）。
-//  電柱・信号・街灯・樹木・送電鉄塔・標識・ガードレール/フェンス/生垣/塀は
+//  電柱・信号・街灯・樹木・送電鉄塔・標識・カーブミラー・ガードレール/フェンス/生垣/塀は
 //  すべて実位置データのみ（OSM＋PLATEAU京都市都市設備LOD3、data/roadside）。
 //  推定配置の電柱・電線は2026-12-29に透摩指示で削除した（実位置に無いものは
 //  置かない）。日本では街路の電柱がOSMにほぼ未整備（亀岡+京都で479本）で、
@@ -8,7 +8,7 @@
 import { clamp } from './util.js?v=util1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
-const KINDS = ['pole', 'canopy', 'canopy2', 'canopy3', 'trunk', 'lamp', 'signal', 'sign', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
+const KINDS = ['pole', 'canopy', 'canopy2', 'canopy3', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -91,7 +91,21 @@ function octa(m, cx, cy, cz, rx, ry, rz) {
   }
 }
 
+// 円盤（カーブミラーの鏡面）。法線 (nx,nz) の水平方向を向く。柱は常に垂直
+function disc(m, cx, cy, cz, r, nx, nz, sides = 10) {
+  const px = -nz, pz = nx; // 円盤の横軸
+  const c = vert(m, cx, cy, cz, nx, 0, nz);
+  const ring = [];
+  for (let i = 0; i < sides; i++) {
+    const a = i / sides * Math.PI * 2;
+    ring.push(vert(m, cx + px * Math.cos(a) * r, cy + Math.sin(a) * r,
+      cz + pz * Math.cos(a) * r, nx, 0, nz));
+  }
+  for (let i = 0; i < sides; i++) m.indices.push(c, ring[i], ring[(i + 1) % sides]);
+}
+
 export function buildRoadside(world, objects = { points: [], lines: [] }) {
+  const buildT0 = Date.now();
   const { cx: ccx, cz: ccz } = world.center;
   const MIN_X = ccx * 500 - 750, MAX_X = MIN_X + 1500;
   const MIN_Z = ccz * 500 - 750, MAX_Z = MIN_Z + 1500;
@@ -103,7 +117,8 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
     return chunks.get(key);
   };
   const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
-    towers: 0, realPoles: 0, signs: 0, barriers: 0, skipped: 0 };
+    towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
+    barriers: 0, skipped: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -245,6 +260,38 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       box(c.sign, p.x, gy + h - 0.35, p.z, 0.75, 0.6, 0.05, yaw);
       addCircle(p.x, p.z, 0.12);
       stats.signs++;
+    } else if (p.code === 6) { // カーブミラー（実位置。形状はChatGPT版、接続のみ既存方式へ）
+      // 路面上・建物内のノードは置かない（位置の推定をしないため）
+      if (world.roadAt(p.x, p.z, gy) ||
+          world.collisionAt(p.x, p.z, gy, 0.3)?.kind === 'building') { stats.skipped++; continue; }
+      const near = nearestRoadSeg(p.x, p.z);
+      // 道路側が特定できない場合は推測して置かない（ChatGPT版の条件）
+      if (!near || near.d < 0.25 || near.d > 15) { stats.skipped++; continue; }
+      let nx, nz;
+      if (p.flag >= 0) { // directionタグあり（北=0度・時計回り）: 実データの向きを優先
+        const a = p.flag * Math.PI / 180;
+        nx = Math.sin(a); nz = -Math.cos(a);
+        stats.mirrorsDirected++;
+      } else {
+        // 向き未確認: 最寄り道路の方向を向くと推定（記録済みの推定）
+        nx = (near.px - p.x) / near.d; nz = (near.pz - p.z) / near.d;
+      }
+      // 支柱・支持アームは既存pole素材を再利用（描画回数を増やさない）
+      prism(c.pole, p.x, p.z, gy - 0.2, gy + 2.65, 0.055, 0.045, 8); // 柱は垂直
+      const cx = p.x + nx * 0.12, cz = p.z + nz * 0.12, cy = gy + 3.0; // 鏡の中心
+      beam(c.pole, [p.x, gy + 2.55, p.z], [cx, cy, cz], 0.045); // 支持アーム
+      // 橙色の円形フレーム（半径0.40、12分割の梁）
+      const rx = nz, rz = -nx, radius = 0.40, segments = 12, rim = [];
+      for (let i = 0; i < segments; i++) {
+        const a = i / segments * Math.PI * 2;
+        rim.push([cx + rx * Math.cos(a) * radius, cy + Math.sin(a) * radius,
+          cz + rz * Math.cos(a) * radius]);
+      }
+      for (let i = 0; i < segments; i++) beam(c.mirrorFrame, rim[i], rim[(i + 1) % segments], 0.065);
+      // 銀色の鏡面（半径0.32、フレームから前方へ0.025）
+      disc(c.mirrorFace, cx + nx * 0.025, cy, cz + nz * 0.025, 0.32, nx, nz, segments);
+      addCircle(p.x, p.z, 0.12, 'mirror'); // 支柱のみ衝突
+      stats.mirrors++;
     } else if (p.code === 0) { // 実在の電柱
       const near = nearestRoadSeg(p.x, p.z);
       const yaw = near ? Math.atan2(-near.dz, near.dx) + Math.PI / 2 : hashStr(`${p.x},${p.z}`) % 180 * Math.PI / 180;
@@ -357,9 +404,21 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
     }
   }
 
-  let tris = 0;
-  for (const c of chunks.values()) for (const k of KINDS) tris += c[k].indices.length / 3;
+  // 性能予算の実測値（種類別結合メッシュ＝描画回数は空でない chunk×kind 数）
+  let tris = 0, draws = 0, maxChunkTris = 0;
+  for (const c of chunks.values()) {
+    let chunkTris = 0;
+    for (const k of KINDS) {
+      const t = c[k].indices.length / 3;
+      tris += t; chunkTris += t;
+      if (t > 0) draws++;
+    }
+    maxChunkTris = Math.max(maxChunkTris, chunkTris);
+  }
   stats.tris = tris;
+  stats.draws = draws;
+  stats.maxChunkTris = maxChunkTris;
+  stats.buildMs = Date.now() - buildT0;
   return { chunks, stats, collide };
 }
 
@@ -374,7 +433,7 @@ export function createRoadsideLoader(fetchJson) {
   const superFile = new Map(), superCache = new Map();
   async function init() {
     if (!manifest) {
-      manifest = await doFetch('./data/roadside/manifest.json?v=roadside1');
+      manifest = await doFetch('./data/roadside/manifest.json?v=roadside2');
       for (const s of manifest.supers) superFile.set(`${s.sx},${s.sz}`, s.file);
     }
     return manifest;
@@ -384,7 +443,7 @@ export function createRoadsideLoader(fetchJson) {
     if (!superCache.has(key)) {
       const file = superFile.get(key);
       if (!file) return Promise.resolve(null);
-      superCache.set(key, doFetch(`./data/roadside/${file}?v=roadside1`)
+      superCache.set(key, doFetch(`./data/roadside/${file}?v=roadside2`)
         .catch((err) => { superCache.delete(key); throw err; }));
     }
     return superCache.get(key);
@@ -400,7 +459,7 @@ export function createRoadsideLoader(fetchJson) {
       const sup = await loadSuper(sx, sz);
       if (!sup) continue;
       for (const [code, dx, dz, h, crown] of sup.p) {
-        points.push({ code, x: sup.x0 + dx / 10, z: sup.z0 + dz / 10, h: h / 10, crown: crown / 10 });
+        points.push({ code, x: sup.x0 + dx / 10, z: sup.z0 + dz / 10, h: h / 10, crown: crown / 10, flag: crown });
       }
       for (const [code, id, enc] of sup.l) {
         if (seenLine.has(id)) continue;
