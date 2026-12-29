@@ -1,4 +1,5 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
+import { STATION_SKIP, stationSolids } from './station.js';
 export const CHUNK = 500, CELL = 5, BIKE_RADIUS = 0.5;
 const MIN = -750, N = 301, LIFT = 0.08, SP = 2.5, HASH_CELL = 10, MAX_STEP = 0.4, WORLD_LIMIT = 740;
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5, service: 3.5, living_street: 4, pedestrian: 4, footway: 2, path: 1.8, cycleway: 2, steps: 2, track: 3 };
@@ -70,6 +71,7 @@ function nearestRingEdge(x, z, rings) {
 }
 
 export function buildWorld(tiles) {
+  // 駅舎は station.js の形状で置き換える
   // 1) DEMを1枚に結合
   const raw = new Float32Array(N * N);
   for (const t of tiles) {
@@ -92,6 +94,7 @@ export function buildWorld(tiles) {
     if (seen.has(f.id)) continue;
     if (f.kind === 'building') {
       seen.add(f.id);
+      if (STATION_SKIP.has(f.id)) continue;
       const layer = Number(tg.layer || 0) || 0;
       // 駅南口などの上空屋根(roof, layer>=1)は下を通れるため除外する
       if (tg.building === 'roof' && layer >= 1) { buildingIgnoredRoofs++; continue; }
@@ -188,6 +191,10 @@ export function buildWorld(tiles) {
   const hash = new Map();         // 路面判定用（描画四角形と同一データ、10mマス）
   const railHash = new Map();     // 線路衝突判定用（描画線路と同一データ、10mマス）
   const waterHash = new Map();    // 水路衝突判定用（描画水路と同一データ、10mマス）
+  for (const { id, ring } of stationSolids()) {
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), r = [...ring, ring[0]];
+    buildings.push({ id, custom: true, tags: {}, outer: [r], inner: [], allRings: [r], minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) });
+  }
   const buildingHash = new Map(); // 建物衝突判定用（10mマス）
   let roadSegs = 0, railSegs = 0, waterSegs = 0;
   for (const b of buildings) insertBox(buildingHash, b.minX, b.minZ, b.maxX, b.maxZ, b);

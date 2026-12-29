@@ -24,6 +24,7 @@ const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 export function buildBuildings(world, chunkM = 500) {
   const chunks = new Map(), stats = { count: 0, roofArea: 0, src: {} };
   for (const b of world.buildings) {
+    if (b.custom) continue; // 駅舎などは station.js が描く
     const key = `${Math.round((b.minX + b.maxX) / 2 / chunkM)},${Math.round((b.minZ + b.maxZ) / 2 / chunkM)}`;
     if (!chunks.has(key)) chunks.set(key, { wall0: mesh(), wall1: mesh(), wall2: mesh(), roof: mesh() });
     const c = chunks.get(key);
