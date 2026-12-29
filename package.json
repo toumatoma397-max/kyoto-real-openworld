@@ -4,12 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/collision.test.mjs && node tests/station.test.mjs && node tests/perf.test.mjs && node tests/city.test.mjs && node tests/minimap.test.mjs && node tests/physics.test.mjs && node tests/speedfx.test.mjs && node tests/motionblur.test.mjs"
+    "test": "for f in tests/*.test.mjs; do node \"$f\" || exit 1; done"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "playcanvas": "2.7.4"
-  }
+  },
+  "type": "module"
 }

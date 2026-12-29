@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { createSpeedFx, fovForKmh, camDistForKmh, rpmNorm, streakForKmh, steerVisualDeg, gearForKmh } from '../src/speedfx.js';
+import { createSpeedFx, fovForKmh, camDistForKmh, camHeightForKmh, rpmNorm, streakForKmh, steerVisualDeg, gearForKmh } from '../src/speedfx.js';
 
 // FOV初期案: 低速65 / 60kmh70 / 100kmh78 / 140kmh85
 assert.equal(fovForKmh(0), 65);
@@ -8,6 +8,11 @@ assert.equal(fovForKmh(100), 78);
 assert.equal(fovForKmh(140), 85);
 assert.ok(fovForKmh(30) > 65 && fovForKmh(30) < 70);
 assert.ok(camDistForKmh(150) > camDistForKmh(0), '高速ほどカメラ後方');
+// 迫力強化: 従来値（距離6.4/7.6/8.8/10.2m、高さ2.15/2.35/2.6/2.9m）から全域10%減
+for (const [kmh, dist, height] of [[0, 5.76, 1.935], [60, 6.84, 2.115], [100, 7.92, 2.34], [150, 9.18, 2.61]]) {
+  assert.ok(Math.abs(camDistForKmh(kmh) - dist) < 1e-9, `${kmh}km/h dist ${camDistForKmh(kmh)}`);
+  assert.ok(Math.abs(camHeightForKmh(kmh) - height) < 1e-9, `${kmh}km/h height ${camHeightForKmh(kmh)}`);
+}
 
 // 30/60/100km/hで定常まで回して比較
 for (const kmh of [30, 60, 100]) {

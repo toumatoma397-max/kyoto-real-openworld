@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=city2slope';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=util1';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=kyoto1';
@@ -10,10 +10,10 @@ import { createBike } from './bike.js?v=speed2';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=stage6q';
 import { createMinimap } from './minimap.js?v=minimap2';
-import { createPhysics } from './physics.js?v=phys1';
-import { createExhaust } from './exhaust.js?v=phys1';
-import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=camera10';
-import { createMotionBlur } from './motionblur.js?v=blur1';
+import { createPhysics } from './physics.js?v=util1';
+import { createExhaust } from './exhaust.js?v=util1';
+import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=camera10util1';
+import { createMotionBlur } from './motionblur.js?v=util1';
 
 
 const canvas = document.getElementById('app');
@@ -24,6 +24,17 @@ const app = new pc.Application(canvas, {
 });
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
+// 端末回転・アドレスバー伸縮でcanvasが旧サイズのまま残らないよう追従させる。
+// iOS Safariは回転直後に寸法が確定しないため、少し遅らせてもう一度合わせる
+let resizeQueued = false;
+function fitCanvas() {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => { resizeQueued = false; app.resizeCanvas(); });
+}
+window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', () => { fitCanvas(); setTimeout(fitCanvas, 120); setTimeout(fitCanvas, 400); });
+window.visualViewport?.addEventListener('resize', fitCanvas);
 app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
 app.scene.ambientLight = new pc.Color(0.55, 0.6, 0.68);
 app.scene.fog.type = pc.FOG_LINEAR;
@@ -114,18 +125,16 @@ function buildWindow(tiles, center) {
   disposeWindow();
   world = buildWorld(tiles, center);
   minimap?.markDirty();
-  for (const [key, c] of world.chunks)
-    for (const kind of Object.keys(MATS)) {
-      const e = addMesh(c[kind], MATS[kind], `${kind}_${key}`);
-      if (e) windowEntities.push(e);
-    }
-  const built = buildBuildings(world, CHUNK);
-  const bm = { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof };
-  for (const [key, c] of built.chunks)
-    for (const kind of Object.keys(bm)) {
-      const e = addMesh(c[kind], bm[kind], `${kind}_${key}`, true);
-      if (e) windowEntities.push(e);
-    }
+  const addChunks = (chunks, mats, castShadows = false) => {
+    for (const [key, c] of chunks)
+      for (const [kind, material] of Object.entries(mats)) {
+        const e = addMesh(c[kind], material, `${kind}_${key}`, castShadows);
+        if (e) windowEntities.push(e);
+      }
+  };
+  addChunks(world.chunks, MATS);
+  addChunks(buildBuildings(world, CHUNK).chunks,
+    { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof }, true);
 }
 // 駅名の文字表示（ロゴなし）。書体・色・大きさは実物未確認の仮置き
 function addStationName() {
@@ -150,7 +159,8 @@ const city = createCityLoader();
 // 古いindex.htmlがキャッシュされて要素が無い場合でも表示できるよう、無ければDOMとCSSを自前で作る
 if (!document.getElementById('minimap')) {
   const style = document.createElement('style');
-  style.textContent = '#minimapWrap{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 62px);left:12px;width:min(34vw,148px);aspect-ratio:1}'
+  style.textContent = '#minimapWrap{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 62px);left:calc(env(safe-area-inset-left) + 12px);width:min(34vw,148px);aspect-ratio:1}'
+    + '@media (orientation:landscape) and (max-height:500px){#minimapWrap{top:calc(env(safe-area-inset-top) + 54px);width:min(30vh,112px)}}'
     + '#minimap{width:100%;height:100%;display:block;border-radius:50%;touch-action:none}'
     + '#minimapWrap button{position:absolute;right:-6px;width:34px;height:34px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:19px;line-height:1;touch-action:manipulation}'
     + '#mapZoomIn{top:6px}#mapZoomOut{bottom:6px}'
@@ -236,10 +246,10 @@ fx.setQuality(false, roadMat);
 
 // ---- 入力 ----
 const input = { gas: false, brake: false, left: false, right: false };
-for (const [id, key] of [['gas', 'gas'], ['brake', 'brake'], ['left', 'left'], ['right', 'right']]) {
-  const el = document.getElementById(id);
-  const on = (e) => { e.preventDefault(); input[key] = true; };
-  const off = (e) => { e.preventDefault(); input[key] = false; };
+for (const key of Object.keys(input)) {
+  const el = document.getElementById(key);
+  const set = (v) => (e) => { e.preventDefault(); input[key] = v; };
+  const on = set(true), off = set(false);
   el.addEventListener('pointerdown', on);
   el.addEventListener('pointerup', off);
   el.addEventListener('pointerleave', off);
@@ -282,7 +292,6 @@ function applyQuality(next) {
       return;
     }
   }
-  qualityEl.textContent = `画質：${LABEL[mode]}`;
   app.resizeCanvas();
   perf.pause();
 }
@@ -355,24 +364,20 @@ function drawStreaks(dt, strength) {
     streakCtx.beginPath(); streakCtx.moveTo(x0, y0); streakCtx.lineTo(x1, y1); streakCtx.stroke();
   }
 }
-const soundEl = document.createElement('button');
-soundEl.textContent = '音：入';
-soundEl.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 102px);right:12px;'
-  + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
-soundEl.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  soundEl.textContent = engineAudio.toggleMute() ? '音：切' : '音：入';
-});
-document.body.appendChild(soundEl);
-const blurEl = document.createElement('button');
-blurEl.textContent = 'ブラー：入';
-blurEl.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + 148px);right:12px;'
-  + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
-blurEl.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  blurEl.textContent = motionBlur.toggle() ? 'ブラー：入' : 'ブラー：切';
-});
-document.body.appendChild(blurEl);
+// 右上の切替ボタン（音・ブラー共通）
+function toggleButton(label, top, onTap) {
+  const el = document.createElement('button');
+  el.textContent = `${label}：入`;
+  el.style.cssText = `position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + ${top}px);right:calc(env(safe-area-inset-right) + 12px);`
+    + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.textContent = `${label}：${onTap() ? '入' : '切'}`;
+  });
+  document.body.appendChild(el);
+}
+toggleButton('音', 102, () => !engineAudio.toggleMute());
+toggleButton('ブラー', 148, () => motionBlur.toggle());
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
@@ -468,8 +473,8 @@ app.on('update', (dt) => {
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
     if (perfEl.style.display === 'block') showPerf();
-    if (fpsAcc < 2) { speedEl.textContent = Math.round(Math.abs(speed) * 3.6); hudTimer = 0; return; }
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
+    if (fpsAcc < 2) { hudTimer = 0; return; }
     const hitLabel = lastHitKind ? ` / 衝突:${HIT_LABEL[lastHitKind] || lastHitKind}` : '';
     statEl.textContent = `${loadingTile ? '区画読込中 / ' : ''}${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}${hitLabel}`;
     fpsAcc = 0; fpsN = 0; slowN = 0; hudTimer = 0;

@@ -1,22 +1,11 @@
 // 疾走感: 速度連動FOV / 低いチェイスカメラ / 追従遅れ / ロール / 微振動 / モーションブラー強さ / エンジン+風切り音。
 // 音はWebAudio合成のみ（音声ファイルなし・無料）。iPhone Safari対策で初回タップ/キーで開始。
-const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
-const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
-// 区分線形: points=[[kmh,value],...]
-const curve = (kmh, points) => {
-  if (kmh <= points[0][0]) return points[0][1];
-  for (let i = 1; i < points.length; i++) {
-    if (kmh <= points[i][0]) {
-      const [x0, y0] = points[i - 1], [x1, y1] = points[i];
-      return y0 + (y1 - y0) * (kmh - x0) / (x1 - x0);
-    }
-  }
-  return points[points.length - 1][1];
-};
+import { clamp, damp, curve } from './util.js?v=util1';
 // 透摩指定の初期案: 低速65 / 中速70 / 高速78 / 超高速85
 export const fovForKmh = (kmh) => curve(Math.abs(kmh), [[0, 65], [40, 67], [60, 70], [100, 78], [140, 85], [170, 86]]);
-export const camDistForKmh = (kmh) => curve(Math.abs(kmh), [[0, 6.4], [60, 7.6], [100, 8.8], [150, 10.2]]);
-export const camHeightForKmh = (kmh) => curve(Math.abs(kmh), [[0, 2.15], [60, 2.35], [100, 2.6], [150, 2.9]]);
+// 迫力強化: 従来の距離・高さを全速度域で10%縮小
+export const camDistForKmh = (kmh) => curve(Math.abs(kmh), [[0, 5.76], [60, 6.84], [100, 7.92], [150, 9.18]]);
+export const camHeightForKmh = (kmh) => curve(Math.abs(kmh), [[0, 1.935], [60, 2.115], [100, 2.34], [150, 2.61]]);
 // モーションブラーの強さ 0..1。55km/h以下は0、100km/hで約0.53、140km/hで約0.87（高速だけ弱く）
 export const blurForKmh = (kmh) => {
   const v = Math.abs(kmh);
@@ -43,7 +32,7 @@ export function rpmNorm(kmh, gas) {
 }
 
 export function createSpeedFx() {
-  const s = { fov: 65, dist: 6.4, height: 2.15, camHeading: null, kick: 0, t: 0, vignette: 0, blur: 0, side: 0, squat: 0, streak: 0 };
+  const s = { fov: fovForKmh(0), dist: camDistForKmh(0), height: camHeightForKmh(0), camHeading: null, kick: 0, t: 0, vignette: 0, blur: 0, side: 0, squat: 0, streak: 0 };
   return {
     state: s,
     // input {speed m/s, accel m/s2, leanDeg, heading deg}

@@ -1,9 +1,9 @@
 // 前作 ninja250r.exhaust.js（排気の白い水蒸気・粒子1メッシュ描画1回）を移植。
 // getState: { v(m/s), gas }。回転数はギア比から推定。外部素材なし。
+import { clamp } from './util.js?v=util1';
   const MAX = 40;                      // 粒子の上限
   const TIP = [0.198, 0.46, 0.87]; // 現行バイクのマフラー出口(車体座標)
   const GEAR_KMH = [0, 38, 62, 88, 116, 140, 175];
-  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
   const mix = (a, b, t) => a + (b - a) * t;
 
   export function createExhaust(pc, app, bodyEntity, camera, getState) {

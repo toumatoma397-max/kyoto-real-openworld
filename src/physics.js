@@ -1,8 +1,8 @@
 // 前作（京都バイクワールド PlayCanvas版 index.html updateBike）の走行物理を移植。
 // 舵の平滑化 / リーンで曲がる / 坂の加減速 / エンジン特性 / ダイブ。
 // heading: 度、0=北(-Z)、左旋回で増加。steer入力: 左=+1、右=-1。
-const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
-const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+import { clamp, damp } from './util.js?v=util1';
+const RAD = 180 / Math.PI;
 
 export function createPhysics() {
   const s = { speed: 0, steer: 0, lean: 0, accel: 0, pitchDyn: 0, grade: 0 };
@@ -34,7 +34,6 @@ export function createPhysics() {
       s.lean = damp(s.lean, leanTarget, 5.2, dt);
       // 加速でノーズが上がり、ブレーキでフロントが沈む（ダイブ）
       s.pitchDyn = damp(s.pitchDyn, clamp(s.accel * 0.0035, -0.035, 0.035), 7, dt);
-      const RAD = 180 / Math.PI;
       return { yawRateDeg: yawRate * RAD, leanDeg: s.lean * RAD, pitchDynDeg: s.pitchDyn * RAD };
     },
     // 衝突で速度を落とす（main側の法線計算結果を受ける）

@@ -5,7 +5,7 @@
 // 負荷対策: 55km/hを超えた時だけポストエフェクトを有効化し、45km/hを下回ったら外す
 // （低速時はオフスクリーン描画自体を行わない）。失敗したら自動で無効化して走行を続ける。
 
-const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+import { clamp } from './util.js?v=util1';
 // 強さの速度カーブは speedfx.js の blurForKmh が担当（ここは描画のみ）
 
 const VERT = `
