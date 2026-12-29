@@ -12,7 +12,7 @@ import { createBike } from './bike.js?v=walk1';
 import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES, RIDER_HEAD_OPTIONS, RIDER_OUTFIT_OPTIONS } from './rider.js?v=walk1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
-import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=headlight1';
+import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=precip3d1';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=counter1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
@@ -21,6 +21,7 @@ import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
 import { createWalker, createWalkState, updateWalk, stickVector, WALK_RADIUS, MOUNT_RANGE } from './walk.js?v=stick1';
+import { createPrecip } from './precip.js?v=precip3d1';
 
 
 const canvas = document.getElementById('app');
@@ -751,56 +752,9 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   });
 }
 
-// 雨・雪の粒子（2Dキャンバス。3D粒子より軽く、画質で量が変わる）
-const precipEl = document.createElement('canvas');
-precipEl.style.cssText = 'position:fixed;inset:0;z-index:6;pointer-events:none;width:100%;height:100%';
-document.body.appendChild(precipEl);
-const precipCtx = precipEl.getContext('2d');
-let precipSeed = 17;
-const precipRnd = () => (precipSeed = (precipSeed * 16807) % 2147483647) / 2147483647;
-const precip = Array.from({ length: 340 }, () => ({
-  x: precipRnd(), y: precipRnd(), v: 0.55 + precipRnd() * 0.7, s: 0.6 + precipRnd() * 0.9, ph: precipRnd() * 6.28,
-}));
-let precipDrawn = false;
-function drawPrecip(dt, kmh) {
-  const kind = twTarget?.weather;
-  const count = (kind === 'rain' || kind === 'snow')
-    ? Math.min(precip.length, Math.round(twTarget.particleCount / 3)) : 0;
-  if (!count) {
-    if (precipDrawn) { precipCtx.clearRect(0, 0, precipEl.width, precipEl.height); precipDrawn = false; }
-    return;
-  }
-  const w = precipEl.clientWidth, h = precipEl.clientHeight;
-  if (precipEl.width !== w || precipEl.height !== h) { precipEl.width = w; precipEl.height = h; }
-  precipCtx.clearRect(0, 0, w, h);
-  precipDrawn = true;
-  const slant = Math.min(0.35, Math.abs(kmh) / 320); // 走ると雨が斜めに流れる
-  if (kind === 'rain') {
-    precipCtx.strokeStyle = 'rgba(190,210,230,0.45)';
-    precipCtx.lineWidth = 1.2;
-    precipCtx.beginPath();
-    for (let i = 0; i < count; i++) {
-      const p = precip[i];
-      p.y += dt * p.v * 1.5; p.x -= dt * slant * p.v;
-      if (p.y > 1.05) { p.y = -0.05; p.x = precipRnd(); }
-      if (p.x < -0.05) p.x += 1.1;
-      const x = p.x * w, y = p.y * h, len = 14 * p.s;
-      precipCtx.moveTo(x, y); precipCtx.lineTo(x - slant * len, y + len);
-    }
-    precipCtx.stroke();
-  } else {
-    precipCtx.fillStyle = 'rgba(245,248,252,0.85)';
-    const t = performance.now() / 1000;
-    for (let i = 0; i < count; i++) {
-      const p = precip[i];
-      p.y += dt * p.v * 0.16; p.x -= dt * slant * p.v * 0.4;
-      if (p.y > 1.03) { p.y = -0.03; p.x = precipRnd(); }
-      if (p.x < -0.03) p.x += 1.06;
-      const x = (p.x + Math.sin(t * 1.6 + p.ph) * 0.008) * w, y = p.y * h;
-      precipCtx.beginPath(); precipCtx.arc(x, y, 1.9 * p.s, 0, 6.29); precipCtx.fill();
-    }
-  }
-}
+// 雨・雪は実空間の3D粒子（src/precip.js）。近い粒は大きく速く、遠い粒は小さく、
+// 建物の後ろでは隠れる。雪は揺れ・回転・個体差、雨は落下方向の筋＋地面の水しぶき
+const precip3d = createPrecip(pc, app, camera);
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
@@ -1129,7 +1083,6 @@ app.on('update', (dt) => {
   applyTimeWeather(rawDt); // 時間帯・天候（自動は端末時計に追従）
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
-  drawPrecip(rawDt, sf.kmh);
   body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   const camRad = sf.camHeading * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
@@ -1149,6 +1102,22 @@ app.on('update', (dt) => {
   const lookRad = heading * pc.math.DEG_TO_RAD;
   camera.lookAt(pos.x - Math.sin(lookRad) * sf.lookAhead, lookY,
     pos.z - Math.cos(lookRad) * sf.lookAhead, upX, Math.cos(rollRad), upZ);
+  // 雨雪3D粒子: 中心は少し前方。明るさは環境光と太陽から、夜は前照灯の範囲で濃くなる
+  const ambAvg = (twCur.ambient[0] + twCur.ambient[1] + twCur.ambient[2]) / 3;
+  const bikeRad = bikeHeading * pc.math.DEG_TO_RAD;
+  precip3d.update(rawDt, {
+    kind: twTarget?.weather,
+    count: twTarget?.particleCount || 0,
+    center: [pos.x + camFwd.x * 7, pos.y, pos.z + camFwd.z * 7],
+    brightness: Math.min(1, 0.34 + ambAvg * 1.15 + twCur.sunIntensity * 0.2),
+    beam: twCur.headlight > 0.02 ? {
+      origin: [bikePos.x, bikePos.y + HEADLIGHT_BEAM.heightM, bikePos.z],
+      dir: [-Math.sin(bikeRad), -Math.tan(HEADLIGHT_BEAM.downDeg * pc.math.DEG_TO_RAD), -Math.cos(bikeRad)],
+      range: 26, cosOuter: Math.cos(HEADLIGHT_BEAM.outerConeDeg * pc.math.DEG_TO_RAD),
+      intensity: twCur.headlight,
+    } : null,
+    groundAt: (x, z) => world.heightAt(x, z, pos.y),
+  });
 
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {

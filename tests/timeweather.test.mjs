@@ -15,9 +15,11 @@ const dusk = lightingFor({ preset: 'dusk' });
 assert.ok(dusk.sunColor[0] > dusk.sunColor[2], '夕方は赤寄り');
 
 const rain = lightingFor({ preset: 'day', weather: 'rain', quality: 'high' });
-assert.ok(rain.fogEnd < noon.fogEnd && rain.particleCount === 900, '雨は霧+粒子');
-assert.strictEqual(lightingFor({ preset: 'day', weather: 'rain', quality: 'light' }).particleCount, 270, '軽量は粒子を減らす');
+assert.ok(rain.fogEnd < noon.fogEnd && rain.particleCount === 1500, '雨は霧+粒子');
+assert.strictEqual(lightingFor({ preset: 'day', weather: 'rain', quality: 'light' }).particleCount, 450, '軽量は粒子を減らす');
 assert.ok(lightingFor({ preset: 'day', weather: 'snow' }).gripMul < 1, '雪はグリップ低下係数');
+assert.strictEqual(lightingFor({ preset: 'day', weather: 'snow', quality: 'high' }).particleCount, 1200, '雪は3D粒子1200');
+assert.strictEqual(lightingFor({ preset: 'day', weather: 'snow', quality: 'standard' }).particleCount, 720, '標準は雪720');
 
 // 統合まわり: ボタン表示・速度フォグ合成・夜の環境反射低下
 assert.deepStrictEqual(TIME_PRESETS.map((p) => TIME_LABELS[p]), ['自動', '朝', '昼', '夕', '夜']);

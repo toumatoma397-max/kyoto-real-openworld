@@ -74,8 +74,8 @@ function dayAt(hour) {
 const WEATHER = {
   clear:  { fogEnd: 6500, fogStart: 500, sunMul: 1.00, ambMul: 1.00, grey: 0.00, particles: 0,    gripMul: 1.00 },
   cloudy: { fogEnd: 4200, fogStart: 350, sunMul: 0.55, ambMul: 0.92, grey: 0.45, particles: 0,    gripMul: 1.00 },
-  rain:   { fogEnd: 2200, fogStart: 180, sunMul: 0.38, ambMul: 0.82, grey: 0.60, particles: 900,  gripMul: 0.92 },
-  snow:   { fogEnd: 1800, fogStart: 150, sunMul: 0.50, ambMul: 1.05, grey: 0.35, particles: 700,  gripMul: 0.85 },
+  rain:   { fogEnd: 2200, fogStart: 180, sunMul: 0.38, ambMul: 0.82, grey: 0.60, particles: 1500, gripMul: 0.92 }, // 3D粒子（近層+遠層）
+  snow:   { fogEnd: 1800, fogStart: 150, sunMul: 0.50, ambMul: 1.05, grey: 0.35, particles: 1200, gripMul: 0.85 },
 };
 
 export function lightingFor({ preset = 'auto', weather = 'clear', date = new Date(), quality = 'standard' } = {}) {
