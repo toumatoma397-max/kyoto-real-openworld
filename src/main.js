@@ -20,7 +20,7 @@ import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
-import { createWalker, createWalkState, updateWalk, WALK_RADIUS, MOUNT_RANGE } from './walk.js?v=walk1';
+import { createWalker, createWalkState, updateWalk, stickVector, WALK_RADIUS, MOUNT_RANGE } from './walk.js?v=stick1';
 
 
 const canvas = document.getElementById('app');
@@ -350,7 +350,11 @@ const riderStore = loadRiderStore(localStorage); // 体格・色・プリセッ�
 const bikeModel = createBike(pc, app, body, bike, riderStore.current);
 // 降車・徒歩・走行（降りている間ヘルメットはバイクのミラーに掛ける）
 const walker = createWalker(pc, app, riderStore.current);
-let onFoot = false, runHeld = false;
+let onFoot = false;
+// 徒歩スティック: 指の位置（半径1で正規化）と、倒し始めた時のカメラ向き。
+// カメラが後ろへ回っても、倒している間は画面通りの方向へ進み続ける
+const stickState = { pointerId: null, x: 0, y: 0, camHeadingDeg: 0 };
+let lastCamHeadingDeg = 0;
 const walkState = createWalkState(0);
 const bikePos = new pc.Vec3(0, 0, 8); // 降車中のバイクの駐車位置
 let bikeHeading = 0;
@@ -808,18 +812,48 @@ mountBtn.style.cssText = 'position:fixed;z-index:20;touch-action:manipulation;le
   + 'bottom:calc(env(safe-area-inset-bottom) + 104px);padding:10px 22px;border:0;border-radius:999px;'
   + 'background:#000a;color:#fff;font-size:15px';
 document.body.appendChild(mountBtn);
-const runBtn = document.createElement('button');
-runBtn.textContent = '走る（長押し）';
-runBtn.style.cssText = 'position:fixed;z-index:20;touch-action:none;display:none;'
-  + 'right:calc(env(safe-area-inset-right) + 16px);bottom:calc(env(safe-area-inset-bottom) + 104px);'
-  + 'padding:12px 16px;border:0;border-radius:999px;background:#000a;color:#fff;font-size:14px';
-document.body.appendChild(runBtn);
-for (const [ev, v] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false], ['pointercancel', false]])
-  runBtn.addEventListener(ev, (e) => { e.preventDefault(); runHeld = v; });
+// 徒歩は左下スティック1本。軽く倒すと歩き、外側の破線の輪まで倒すとダッシュ
+const stickWrap = document.getElementById('stickWrap');
+const stickEl = document.getElementById('stick');
+const stickKnob = document.getElementById('stickKnob');
+function resetStick() {
+  stickState.pointerId = null; stickState.x = 0; stickState.y = 0;
+  stickKnob.style.transform = '';
+  stickWrap.classList.remove('dash');
+}
+function moveStick(e) {
+  const r = stickEl.getBoundingClientRect();
+  const radius = r.width / 2;
+  let x = (e.clientX - (r.left + radius)) / radius;
+  let y = (e.clientY - (r.top + radius)) / radius;
+  const len = Math.hypot(x, y);
+  if (len > 1) { x /= len; y /= len; }
+  stickState.x = x; stickState.y = y;
+  const knobTravel = radius - stickKnob.offsetWidth / 2 - 2;
+  stickKnob.style.transform = `translate(${x * knobTravel}px, ${y * knobTravel}px)`;
+  stickWrap.classList.toggle('dash', stickVector(x, y).running);
+}
+stickEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (stickState.pointerId !== null) return;
+  stickState.pointerId = e.pointerId;
+  stickState.camHeadingDeg = lastCamHeadingDeg; // 倒し始めた画面の向きを基準にする
+  stickEl.setPointerCapture?.(e.pointerId);
+  moveStick(e);
+});
+stickEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== stickState.pointerId) return;
+  e.preventDefault();
+  moveStick(e);
+});
+for (const ev of ['pointerup', 'pointercancel'])
+  stickEl.addEventListener(ev, (e) => { if (e.pointerId === stickState.pointerId) resetStick(); });
 function setPadLabels() {
-  document.getElementById('gas').textContent = onFoot ? '前へ' : 'アクセル';
-  document.getElementById('brake').textContent = onFoot ? '後ろへ' : 'ブレーキ';
-  runBtn.style.display = onFoot ? 'block' : 'none';
+  // 徒歩中はバイク用パッドを隠してスティックだけ出す
+  document.getElementById('padL').style.display = onFoot ? 'none' : 'flex';
+  document.getElementById('padR').style.display = onFoot ? 'none' : 'flex';
+  stickWrap.style.display = onFoot ? 'block' : 'none';
+  if (!onFoot) resetStick();
 }
 function updateMountButton() {
   const dist = Math.hypot(pos.x - bikePos.x, pos.z - bikePos.z);
@@ -829,7 +863,7 @@ function updateMountButton() {
 }
 // 徒歩モードを終わらせる（乗車・ワープ・道に戻る共通。位置は呼び出し側が決める）
 function exitFootMode() {
-  onFoot = false; runHeld = false;
+  onFoot = false; resetStick();
   walker.setVisible(false);
   bikeModel.setRiderVisible(true);
   bikeModel.setHelmetHung(false);
@@ -968,10 +1002,9 @@ app.on('update', (dt) => {
   let steerDeg = 0;
   if (onFoot) {
     gasNow = false;
-    const wr = updateWalk(walkState, {
-      gas, brake, left: steer > 0, right: steer < 0,
-      run: runHeld || k.isPressed(pc.KEY_SHIFT),
-    }, dt);
+    const wr = updateWalk(walkState, stickState.pointerId !== null
+      ? { stick: { x: stickState.x, y: stickState.y }, camHeadingDeg: stickState.camHeadingDeg }
+      : { gas, brake, left: steer > 0, right: steer < 0, run: k.isPressed(pc.KEY_SHIFT) }, dt);
     heading = wr.headingDeg;
     speed = wr.speed;
     const res = world.resolveMove(pos.x, pos.z, pos.x + wr.dx, pos.z + wr.dz, pos.y, WALK_RADIUS);
@@ -1075,6 +1108,7 @@ app.on('update', (dt) => {
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする
   const sf = speedFx.update(dt, { speed: onFoot ? 0 : speed, accel: onFoot ? 0 : phys.state.accel, leanDeg: pr.leanDeg, heading });
+  lastCamHeadingDeg = sf.camHeading;
   if (onFoot) { // 徒歩は近く・少し高く・演出なしで人物を見る
     sf.fov = 62; sf.height = 1.95; sf.lookAhead = 1.6;
     sf.dist = Math.abs(speed) > 2.5 ? 5.0 : 4.4;

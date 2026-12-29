@@ -10,40 +10,81 @@ export const WALK_SPEED = 1.6;     // 歩く速さ m/s（約5.8km/h）
 export const RUN_SPEED = 5.2;      // 走る速さ m/s（約18.7km/h）
 export const BACK_SPEED = 0.9;     // 後ろ歩き m/s
 export const MOUNT_RANGE = 2.2;    // バイクに乗れる距離(m)
+export const STICK_DEADZONE = 0.18; // スティックの遊び（これ以下は止まる）
+export const STICK_RUN_AT = 0.75;   // 遊びを除いた倒し具合がこれ以上でダッシュ域
+
+// 画面上のスティック入力（x: 右が正、y: 下が正、半径1で正規化済み）を
+// 遊びを除いて 0〜1 の倒し具合に直す。方向はそのまま保つ。
+export function stickVector(x = 0, y = 0) {
+  const raw = Math.hypot(x, y);
+  if (!(raw > STICK_DEADZONE)) return { x: 0, y: 0, magnitude: 0, running: false };
+  const magnitude = Math.min(1, (Math.min(raw, 1) - STICK_DEADZONE) / (1 - STICK_DEADZONE));
+  const scale = magnitude / raw;
+  return { x: x * scale, y: y * scale, magnitude, running: magnitude >= STICK_RUN_AT };
+}
 
 export function createWalkState(headingDeg = 0) {
   return { headingDeg, speed: 0, phase: 0 };
 }
 
-// 純粋な徒歩移動。左右で向きを変え、前へ歩く／走る、後ろへ下がる。
+// 純粋な徒歩移動。スティック（input.stick）があれば倒した方向へ進み、
+// 軽く倒すと歩き、大きく倒す（STICK_RUN_AT以上）とダッシュになる。
+// スティックの上はカメラの前方（input.camHeadingDeg、省略時は今の向き）。
+// スティックが無ければ従来通り左右で向きを変え、前へ歩く／走る、後ろへ下がる。
 // 返り値の dx,dz はこのフレームの移動量(m)。衝突は呼び出し側（world.resolveMove）。
 export function updateWalk(state, input = {}, dt = 1 / 60) {
   const step = Math.max(0, Math.min(dt, 0.05));
-  const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-  const running = !!(input.run && input.gas);
-  const target = input.gas ? (running ? RUN_SPEED : WALK_SPEED)
-    : input.brake ? -BACK_SPEED : 0;
+  const stick = input.stick ? stickVector(input.stick.x, input.stick.y) : null;
+  let running, target, moveDir = null;
+  if (stick) {
+    running = stick.running;
+    // 倒し具合に比例して速くなる。ダッシュ域の境目で歩行速度、最大で走行速度
+    target = stick.magnitude <= STICK_RUN_AT
+      ? WALK_SPEED * stick.magnitude / STICK_RUN_AT
+      : WALK_SPEED + (RUN_SPEED - WALK_SPEED) * (stick.magnitude - STICK_RUN_AT) / (1 - STICK_RUN_AT);
+    if (stick.magnitude > 0) {
+      // 画面の上＝カメラ前方、右＝カメラ右へ。人物はその方向を向く
+      const cam = (input.camHeadingDeg ?? state.headingDeg) * Math.PI / 180;
+      const fx = -Math.sin(cam), fz = -Math.cos(cam);   // カメラ前方
+      const rx = Math.cos(cam), rz = -Math.sin(cam);    // カメラ右
+      const mx = fx * -stick.y + rx * stick.x;
+      const mz = fz * -stick.y + rz * stick.x;
+      const len = Math.hypot(mx, mz) || 1;
+      moveDir = { x: mx / len, z: mz / len };
+      const wantDeg = Math.atan2(-moveDir.x, -moveDir.z) * 180 / Math.PI;
+      let diff = ((wantDeg - state.headingDeg + 540) % 360) - 180; // 最短回転
+      const maxTurn = (running ? 420 : 600) * step; // 向き直りは速く、ダッシュ中は少し鈍く
+      state.headingDeg += Math.max(-maxTurn, Math.min(maxTurn, diff));
+    }
+  } else {
+    const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    running = !!(input.run && input.gas);
+    target = input.gas ? (running ? RUN_SPEED : WALK_SPEED)
+      : input.brake ? -BACK_SPEED : 0;
+    // 向き: 止まっていても振り向ける。走っている時は少し鈍くする
+    const turnRate = running ? 95 : 150; // 度/秒
+    state.headingDeg += turn * turnRate * step;
+  }
   // 立ち上がり・止まりは滑らかに（走り出しは少し速く）
   const accel = target === 0 ? 6 : running ? 5 : 4;
   const dv = target - state.speed;
   state.speed += Math.max(-accel * step, Math.min(accel * step, dv));
   if (Math.abs(state.speed) < 0.02 && target === 0) state.speed = 0;
-  // 向き: 止まっていても振り向ける。走っている時は少し鈍くする
-  const turnRate = running ? 95 : 150; // 度/秒
-  state.headingDeg += turn * turnRate * step;
   const rad = state.headingDeg * Math.PI / 180;
   const dist = state.speed * step;
   // 歩幅に合わせて脚の位相を進める（速いほど歩幅も広い）
   const stride = 0.62 + Math.min(1, Math.abs(state.speed) / RUN_SPEED) * 0.55;
   if (Math.abs(state.speed) > 0.03) state.phase += Math.abs(dist) / stride * Math.PI;
   return {
-    dx: -Math.sin(rad) * dist,
-    dz: -Math.cos(rad) * dist,
+    // スティック時は倒した方向へそのまま進む（向き直りの間も画面通りに動く）
+    dx: moveDir ? moveDir.x * dist : -Math.sin(rad) * dist,
+    dz: moveDir ? moveDir.z * dist : -Math.cos(rad) * dist,
     speed: state.speed,
     headingDeg: state.headingDeg,
     phase: state.phase,
     running,
     moving: Math.abs(state.speed) > 0.05,
+    stickMagnitude: stick ? stick.magnitude : 0,
   };
 }
 

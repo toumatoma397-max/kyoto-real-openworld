@@ -1,7 +1,8 @@
 // 降車・徒歩・走行・メット掛けの検証
 import assert from 'node:assert';
-import { createWalkState, updateWalk, walkerGeometry, walkerTriangles,
-  WALK_SPEED, RUN_SPEED, BACK_SPEED, WALK_RADIUS, MOUNT_RANGE } from '../src/walk.js';
+import { createWalkState, updateWalk, walkerGeometry, walkerTriangles, stickVector,
+  WALK_SPEED, RUN_SPEED, BACK_SPEED, WALK_RADIUS, MOUNT_RANGE,
+  STICK_DEADZONE, STICK_RUN_AT } from '../src/walk.js';
 import { hungHelmetGeometry } from '../src/bike.js';
 import { DEFAULT_RIDER_CONFIG, normalizeRiderConfig } from '../src/rider.js';
 
@@ -50,6 +51,43 @@ const run = (input, seconds = 2, heading = 0) => {
   assert.ok(west.x < -2.6 && Math.abs(west.z) < 0.01, `west ${west.x},${west.z}`);
   const right = run({ right: true }, 0.6);
   assert.ok(right.st.headingDeg < -80, `right heading ${right.st.headingDeg}`);
+}
+// スティック: 遊びの中は止まり、軽く倒すと歩き、大きく倒すとダッシュ
+{
+  assert.equal(stickVector(0, -STICK_DEADZONE).magnitude, 0, '遊びの中は0');
+  assert.ok(!stickVector(0, -0.5).running, '半分は歩き');
+  assert.ok(stickVector(0, -1).running, '最大はダッシュ');
+  assert.equal(stickVector(0, -1).magnitude, 1);
+  assert.ok(stickVector(3, -4).magnitude <= 1, '半径外でも1まで');
+  // 軽く上へ: 歩行速度未満で北（-Z）へ
+  const slow = run({ stick: { x: 0, y: -0.5 }, camHeadingDeg: 0 });
+  assert.ok(slow.last.speed > 0.4 && slow.last.speed < WALK_SPEED, `slow ${slow.last.speed}`);
+  assert.ok(slow.z < -0.8 && Math.abs(slow.x) < 0.01 && !slow.last.running);
+  // 大きく上へ: ダッシュ速度まで上がる
+  const dash = run({ stick: { x: 0, y: -1 }, camHeadingDeg: 0 });
+  assert.ok(Math.abs(dash.last.speed - RUN_SPEED) < 0.01, `dash ${dash.last.speed}`);
+  assert.ok(dash.last.running && -dash.z > -slow.z * 3, `dash dist ${dash.z} vs ${slow.z}`);
+  // 境目ちょうどは歩行速度
+  const edgeY = -(STICK_DEADZONE + STICK_RUN_AT * (1 - STICK_DEADZONE));
+  const edge = run({ stick: { x: 0, y: edgeY }, camHeadingDeg: 0 });
+  assert.ok(Math.abs(edge.last.speed - WALK_SPEED) < 0.05, `edge ${edge.last.speed}`);
+  // 右へ倒すと画面右（カメラが北向きなら東=+X）へ進み、向きも右へ回る
+  const right = run({ stick: { x: 1, y: 0 }, camHeadingDeg: 0 });
+  assert.ok(right.x > 5 && Math.abs(right.z) < 0.01, `right ${right.x},${right.z}`);
+  assert.ok(Math.abs(((right.st.headingDeg + 540) % 360) - 180 + 90) < 1, `right heading ${right.st.headingDeg}`);
+  // カメラが西向き（heading 90）なら、スティック上は西（-X）へ
+  const west = run({ stick: { x: 0, y: -1 }, camHeadingDeg: 90 });
+  assert.ok(west.x < -5 && Math.abs(west.z) < 0.01, `west ${west.x},${west.z}`);
+  // 下へ倒すと手前（南=+Z）へ向き直って進む
+  const back = run({ stick: { x: 0, y: -0.5 }, camHeadingDeg: 0 }, 0.1);
+  const st = back.st; let z = back.z, last;
+  for (let t = 0; t < 2; t += 1 / 60) { last = updateWalk(st, { stick: { x: 0, y: 0.5 }, camHeadingDeg: 0 }, 1 / 60); z += last.dz; }
+  assert.ok(z > 0.5, `toward camera ${z}`);
+  // 指を離す（入力なし）と止まる
+  const st2 = createWalkState(0); st2.speed = RUN_SPEED;
+  let last2;
+  for (let t = 0; t < 2; t += 1 / 60) last2 = updateWalk(st2, {}, 1 / 60);
+  assert.equal(last2.speed, 0);
 }
 // 半径・乗車範囲の前提
 assert.ok(WALK_RADIUS < 0.5 && MOUNT_RANGE > 1.5);
