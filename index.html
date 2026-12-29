@@ -22,6 +22,13 @@
   #mapZoomIn{top:6px}
   #mapZoomOut{bottom:6px}
   #mapRange{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);background:#000a;color:#fff;font-size:11px;padding:2px 8px;border-radius:999px;pointer-events:none;white-space:nowrap}
+  #place{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#000a;color:#fff;font-size:14px;padding:7px 14px;border-radius:999px;pointer-events:none}
+  #stationPanel{display:none;position:fixed;z-index:30;top:50%;left:50%;transform:translate(-50%,-50%);width:min(88vw,380px);max-height:72vh;background:#111d;color:#fff;border-radius:14px;padding:12px;box-sizing:border-box}
+  #stationPanel h2{margin:0 0 8px;font-size:16px}
+  #stationFilter{width:100%;box-sizing:border-box;padding:9px 10px;border:0;border-radius:8px;font-size:15px;margin-bottom:8px}
+  #stationList{display:grid;grid-template-columns:1fr 1fr;gap:6px;overflow-y:auto;max-height:calc(72vh - 118px)}
+  #stationList button{padding:10px 6px;border:0;border-radius:8px;background:#fff2;color:#fff;font-size:14px;touch-action:manipulation}
+  #stationClose{width:100%;margin-top:8px;padding:10px;border:0;border-radius:8px;background:#fff3;color:#fff;font-size:14px}
   #credit{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);color:#fffc;font-size:11px;text-shadow:0 1px 2px #0009;pointer-events:none}
   .pad{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;gap:12px}
   #padL{left:calc(env(safe-area-inset-left) + 16px)}#padR{right:calc(env(safe-area-inset-right) + 16px)}
@@ -42,6 +49,8 @@
 <body>
 <canvas id="app"></canvas>
 <div id="hud"><b id="speed">0</b> km/h<br><span id="stat">読み込み中…</span></div>
+<div id="place">現在地を取得中…</div>
+<div id="stationPanel"><h2>駅ワープ</h2><input id="stationFilter" type="search" placeholder="駅名で絞り込み"><div id="stationList"></div><button id="stationClose">閉じる</button></div>
 <div id="minimapWrap"><canvas id="minimap" width="296" height="296"></canvas><button id="mapZoomIn" aria-label="地図を拡大">＋</button><button id="mapZoomOut" aria-label="地図を縮小">−</button><span id="mapRange">半径200m</span></div>
 <button id="quality">画質：軽量</button>
 <button id="perfbtn">計測</button>
@@ -80,6 +89,6 @@
   }
 })();
 </script>
-<script type="module" src="./src/main.js?v=kyoto1camera10util1land1road1"></script>
+<script type="module" src="./src/main.js?v=placewarp1"></script>
 </body>
 </html>

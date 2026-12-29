@@ -14,6 +14,8 @@ import { createPhysics } from './physics.js?v=util1';
 import { createExhaust } from './exhaust.js?v=util1';
 import { createSpeedFx, createEngineAudio, steerVisualDeg } from './speedfx.js?v=camera10util1';
 import { createMotionBlur } from './motionblur.js?v=util1';
+import { createPlaceLookup } from './place.js?v=placewarp1';
+import { STATIONS } from './stations.js?v=placewarp1';
 
 
 const canvas = document.getElementById('app');
@@ -403,6 +405,66 @@ function returnToRoad() {
 actionButton('道に戻る', 194, returnToRoad);
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyR') returnToRoad(); });
 
+// 現在地名（OSM Nominatim逆ジオ。120m以上動いた時だけ・5秒に1回まで問い合わせ）
+const placeEl = document.getElementById('place');
+const placeLookup = createPlaceLookup();
+let placeTimer = 1; // 起動直後に1回取得する
+function updatePlace() {
+  placeLookup.update(pos.x, pos.z, (name) => { placeEl.textContent = name; });
+}
+
+// 駅ワープ: 目的地区画を読み込んでから最寄りの車道へ着地する
+const stationPanel = document.getElementById('stationPanel');
+const stationList = document.getElementById('stationList');
+const stationFilter = document.getElementById('stationFilter');
+let warping = false;
+async function warpToStation(st) {
+  if (warping) return;
+  warping = true;
+  stationPanel.style.display = 'none';
+  placeEl.textContent = `${st.name}へ移動中…`;
+  try {
+    if (!city.ready()) await city.init();
+    const cx = Math.round(st.x / CHUNK), cz = Math.round(st.z / CHUNK);
+    if (!city.has(cx, cz)) throw new Error(`${st.name}はマップ範囲外です`);
+    loadingTile = { cx, cz }; // 読み込み中の区画切替と競合させない
+    const tiles = (cx === 0 && cz === 0 && coreTiles) ? coreTiles : await city.getWindow(cx, cz);
+    centerTile = { cx, cz };
+    buildWindow(tiles, centerTile);
+    const r = world.nearestRoad(st.x, st.z, heading);
+    if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
+    else pos.set(st.x, world.heightAt(st.x, st.z), st.z);
+    phys.impact(0);
+    speed = 0;
+    const rad = heading * pc.math.DEG_TO_RAD;
+    camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76);
+    placeEl.textContent = st.name;
+    placeTimer = 1; // 着地先の地名を取り直す
+  } catch (err) {
+    window.__showError?.(`駅ワープ失敗: ${err.message}`);
+  } finally {
+    loadingTile = null;
+    warping = false;
+  }
+}
+function renderStationList() {
+  const q = stationFilter.value.trim();
+  stationList.innerHTML = '';
+  for (const st of STATIONS) {
+    if (q && !st.name.includes(q)) continue;
+    const b = document.createElement('button');
+    b.textContent = st.name;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); warpToStation(st); });
+    stationList.appendChild(b);
+  }
+}
+stationFilter.addEventListener('input', renderStationList);
+document.getElementById('stationClose').addEventListener('click', () => { stationPanel.style.display = 'none'; });
+actionButton('駅ワープ', 240, () => {
+  renderStationList();
+  stationPanel.style.display = stationPanel.style.display === 'block' ? 'none' : 'block';
+});
+
 app.on('update', (dt) => {
   const rawDt = dt;
   dt = Math.min(dt, 0.05);
@@ -459,6 +521,8 @@ app.on('update', (dt) => {
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
   minimap.update(rawDt, pos, heading, world);
+  placeTimer += rawDt;
+  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); }
 
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする
