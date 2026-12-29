@@ -2,7 +2,8 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=road1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=roadside1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside1';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=kyoto1';
@@ -117,6 +118,28 @@ function addMesh(data, material, name, castShadows = false) {
   app.root.addChild(e);
   return e;
 }
+// 道路脇（電柱・電線・標示は推定配置、樹木・街灯・信号・柵等はOSM実位置）
+const cullNone = (m) => Object.assign(m, { cull: pc.CULLFACE_NONE });
+const ROADSIDE_MATS = {
+  pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17), canopy: mat(0.24, 0.42, 0.22),
+  lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13),
+  barrier: cullNone(mat(0.55, 0.53, 0.5)), hedge: cullNone(mat(0.2, 0.36, 0.2)),
+  guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
+  marking: cullNone(mat(0.92, 0.92, 0.9)), markingY: cullNone(mat(0.92, 0.72, 0.18)),
+};
+const roadsideLoader = createRoadsideLoader();
+let roadsideEntities = [], currentRoadside = null, roadsideToken = 0;
+function addRoadside(objects) {
+  for (const e of roadsideEntities) e.destroy();
+  roadsideEntities = [];
+  currentRoadside = buildRoadside(world, objects);
+  for (const [key, c] of currentRoadside.chunks)
+    for (const [kind, material] of Object.entries(ROADSIDE_MATS)) {
+      const e = addMesh(c[kind], material, `roadside_${kind}_${key}`,
+        kind === 'pole' || kind === 'canopy' || kind === 'trunk' || kind === 'signal');
+      if (e) roadsideEntities.push(e);
+    }
+}
 // 区画窓のメッシュ群（窓を移るたびに破棄して作り直す）
 let windowEntities = [];
 function disposeWindow() {
@@ -137,6 +160,12 @@ function buildWindow(tiles, center) {
   addChunks(world.chunks, MATS);
   addChunks(buildBuildings(world, CHUNK).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof }, true);
+  // 推定電柱・標示は即時、OSM実位置オブジェクトは読み込み後に差し替える
+  addRoadside({ points: [], lines: [] });
+  const token = ++roadsideToken;
+  roadsideLoader.getWindow(center.cx, center.cz).then((objects) => {
+    if (token === roadsideToken) addRoadside(objects);
+  }).catch(() => { /* 実位置分が読めなくても推定分だけで走れる */ });
 }
 // 駅名の文字表示（ロゴなし）。書体・色・大きさは実物未確認の仮置き
 function addStationName() {
@@ -385,7 +414,7 @@ let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
 const pos = new pc.Vec3(0, 0, 8);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
 let lastHitKind = null, hitTimer = 0;
-const HIT_LABEL = { building: '建物', rail: '線路', water: '水路', bridge_edge: '橋欄干' };
+const HIT_LABEL = { building: '建物', rail: '線路', water: '水路', bridge_edge: '橋欄干', pole: '電柱', tree: '樹木', tower: '鉄塔', barrier: '柵・壁' };
 const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
 const camPos = new pc.Vec3(0, 3, 16);
@@ -491,6 +520,17 @@ app.on('update', (dt) => {
   const nextZ = pos.z + fwd.z * speed * dt;
   const res = world.resolveMove(pos.x, pos.z, nextX, nextZ, pos.y, BIKE_RADIUS);
   pos.set(res.x, res.y, res.z);
+  // 道路脇（電柱・樹木・柵等）との衝突: 法線方向へ押し出す
+  const rsHit = currentRoadside?.collide(pos.x, pos.z, BIKE_RADIUS);
+  if (rsHit) {
+    pos.x += rsHit.nx * (rsHit.depth + 0.005);
+    pos.z += rsHit.nz * (rsHit.depth + 0.005);
+    pos.y = world.heightAt(pos.x, pos.z, pos.y);
+    const vn = fwd.x * rsHit.nx + fwd.z * rsHit.nz;
+    if (speed * vn < 0) { phys.impact(Math.abs(vn) > 0.7 ? 0.15 : 0.4); speed = phys.state.speed; }
+    lastHitKind = rsHit.kind;
+    hitTimer = 0.6;
+  }
   if (res.hit) {
     const vn = fwd.x * res.nx + fwd.z * res.nz;
     if (speed * vn < 0) {

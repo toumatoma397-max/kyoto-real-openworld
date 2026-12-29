@@ -178,7 +178,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
       }
     }
     if (!bridge) y = y.map((v, k) => applyFlat(p[k][0], p[k][1], v)); // 駅前は平らに
-    lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage });
+    lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage, highway: tg.highway || null });
   }
   // 3) 道路の下の地形を路面高さへ整地（橋は除く）。
   // 以前は近傍の最低値をそのまま入れていたため5m格子ごとに段差ができた。
