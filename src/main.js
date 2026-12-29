@@ -8,7 +8,7 @@ import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landus
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=landscape1';
-import { createBike } from './bike.js?v=bike1';
+import { createBike } from './bike.js?v=rider1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=landscape1';
 import { createMinimap } from './minimap.js?v=minimap2';
@@ -620,7 +620,9 @@ app.on('update', (dt) => {
   }
 
   bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
-  bikeModel.setSteer(steerVisualDeg(phys.state.steer, speed)); // 前輪・フォーク・ハンドル連動
+  const steerDeg = steerVisualDeg(phys.state.steer, speed);
+  bikeModel.setSteer(steerDeg); // 前輪・フォーク・ハンドル連動
+  bikeModel.setRider(pr.leanDeg, steerDeg, speed * 3.6, dt); // 頭を曲げるライダー
   bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
   fx.update(dt, speed);
   bike.setPosition(pos);
