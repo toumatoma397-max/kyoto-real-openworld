@@ -15,7 +15,7 @@ import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from './timeweather.js?v=timeweather1';
 import { createMinimap } from './minimap.js?v=minimap2';
 import { createPhysics } from './physics.js?v=counter1';
-import { createExhaust } from './exhaust.js?v=whitefix1';
+import { createExhaust } from './exhaust.js?v=exhaust1';
 import { createSpeedFx, createEngineAudio, counterSteerDeg } from './speedfx.js?v=counter1';
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
@@ -496,7 +496,13 @@ let heading = 0;        // 度。0=北(-Z)
 const phys = createPhysics(); // 前作の走行物理（リーン旋回・坂・ダイブ）
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
-createExhaust(pc, app, bikeModel.sprung, camera, () => ({ v: speed, gas: gasNow })); // 前作の排気粒子
+createExhaust(pc, app, bikeModel.sprung, camera, () => ({
+  v: speed,
+  gas: gasNow,
+  weather: weatherPreset,
+  hour: twTarget?.hour,
+  night: twTarget?.headlight,
+})); // 冷間時は白い水蒸気、暖機後はほぼ見えない排気
 const speedFx = createSpeedFx(); // 疾走感: FOV/カメラ追従/ロール/微振動
 const engineAudio = createEngineAudio(); // エンジン+風切り音（初回タップで開始）
 const motionBlur = createMotionBlur(pc, app, camera.camera); // 高速時の周辺モーションブラー
