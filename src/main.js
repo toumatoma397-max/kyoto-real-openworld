@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=batch1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=bridgefix1';
 import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
 import { createCityLoader } from './city.js?v=kyoto1';

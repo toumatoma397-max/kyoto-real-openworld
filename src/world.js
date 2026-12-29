@@ -195,6 +195,147 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     if (!bridge) y = y.map((v, k) => applyFlat(p[k][0], p[k][1], v)); // 駅前は平らに
     lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage, highway: tg.highway || null, sub: tg.waterway || tg.railway || null });
   }
+  // 2b) 橋面プロファイル是正（2026-12-30 実機「サンガに向かう橋落ちてまんで」）。
+  // 橋が複数のwayに分割されていると、分割点のDEMは橋下（川底・地面）の高さのため、
+  // wayごとに両端DEMを直線で結ぶ旧方式では橋面が分割点で沈み落ちて見えた
+  // （例: 亀岡園部線 way/280780010+46148499 は接続点(425,-68)で y=-2.43、
+  //  両端は1.34/2.79、並行歩道橋面は同地点で約1.6）。
+  // 同種別・同道路種別の橋wayを接続成分（鎖）としてまとめ、鎖の両端（取付部）の
+  // 高さだけから距離比例で橋面を決める。取付部の高さは端点DEMでなく接続する
+  // 非橋道路の12m先の高さ（取付盛土の縦断）を使い、取付道路側も18mかけて
+  // 橋面高さへ滑らかに寄せて段差・窪みを無くす。他の橋の途中に接続する枝橋は
+  // 接続先の橋面高さを継承する。分岐・環状など単純な鎖でない成分は旧方式のまま。
+  {
+    const endKey = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+    const endsAt = new Map(); // key -> [{l, end}]（全線）
+    for (const l of lines) for (const end of [0, 1]) {
+      const key = endKey(end ? l.p[l.p.length - 1] : l.p[0]);
+      if (!endsAt.has(key)) endsAt.set(key, []);
+      endsAt.get(key).push({ l, end });
+    }
+    const sampleFromEnd = (l, end, dist) => { // 端点からdist先のy（線が短ければ反対端）
+      const idx = end ? l.p.map((_, k) => l.p.length - 1 - k) : l.p.map((_, k) => k);
+      let acc = 0;
+      for (let s = 1; s < idx.length; s++) {
+        const a = l.p[idx[s - 1]], b = l.p[idx[s]];
+        const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (acc + seg >= dist) {
+          const t = seg > 0 ? (dist - acc) / seg : 0;
+          return l.y[idx[s - 1]] + (l.y[idx[s]] - l.y[idx[s - 1]]) * t;
+        }
+        acc += seg;
+      }
+      return l.y[idx[idx.length - 1]];
+    };
+    const groupOf = (l) => `${l.kind}|${l.highway || l.sub || ''}`;
+    const bridgeLines = lines.filter((l) => l.bridge);
+    // 同グループ内で端点を共有する橋wayの成分
+    const comps = [], seenLine = new Set();
+    for (const seed of bridgeLines) {
+      if (seenLine.has(seed)) continue;
+      const comp = [], stack = [seed];
+      seenLine.add(seed);
+      while (stack.length) {
+        const l = stack.pop();
+        comp.push(l);
+        for (const end of [0, 1]) {
+          const key = endKey(end ? l.p[l.p.length - 1] : l.p[0]);
+          for (const o of endsAt.get(key) || []) {
+            if (o.l.bridge && groupOf(o.l) === groupOf(l) && !seenLine.has(o.l)) {
+              seenLine.add(o.l); stack.push(o.l);
+            }
+          }
+        }
+      }
+      comps.push(comp);
+    }
+    const solvedAt = new Map(); // 端点key -> 是正後の橋面高さ
+    const blendApproach = (key, h, kind) => {
+      for (const o of endsAt.get(key) || []) {
+        if (o.l.bridge || o.l.kind !== kind) continue;
+        const idx = o.end ? o.l.p.map((_, k) => o.l.p.length - 1 - k) : o.l.p.map((_, k) => k);
+        let acc = 0;
+        for (let s = 0; s < idx.length; s++) {
+          if (s > 0) {
+            const a = o.l.p[idx[s - 1]], b = o.l.p[idx[s]];
+            acc += Math.hypot(b[0] - a[0], b[1] - a[1]);
+          }
+          if (acc >= 18) break;
+          const t = 1 - acc / 18, w = t * t * (3 - 2 * t);
+          o.l.y[idx[s]] += (h - o.l.y[idx[s]]) * w;
+        }
+      }
+    };
+    let pending = comps.slice();
+    for (let round = 0; round < 8 && pending.length; round++) {
+      const rest = [];
+      for (const comp of pending) {
+        const deg = new Map();
+        for (const l of comp) for (const end of [0, 1]) {
+          const key = endKey(end ? l.p[l.p.length - 1] : l.p[0]);
+          if (!deg.has(key)) deg.set(key, []);
+          deg.get(key).push({ l, end });
+        }
+        const terminals = [...deg.entries()].filter(([, v]) => v.length === 1)
+          .map(([key, v]) => ({ key, l: v[0].l, end: v[0].end }));
+        if (terminals.length !== 2 || [...deg.values()].some((v) => v.length > 2)) continue; // 単純な鎖でない
+        const heights = terminals.map((t) => {
+          if (solvedAt.has(t.key)) return solvedAt.get(t.key);
+          const others = (endsAt.get(t.key) || []).filter((o) => o.l.bridge && !comp.includes(o.l));
+          if (others.length) return null; // 他の橋の途中: 先にそちらを解く
+          const dem = t.end ? t.l.y[t.l.y.length - 1] : t.l.y[0];
+          const approaches = (endsAt.get(t.key) || [])
+            .filter((o) => !o.l.bridge && o.l.kind === t.l.kind)
+            .sort((a, b) => ((groupOf(b.l) === groupOf(t.l)) - (groupOf(a.l) === groupOf(t.l))) || (b.l.w - a.l.w));
+          if (!approaches.length) return dem;
+          const sample = sampleFromEnd(approaches[0].l, approaches[0].end, 12);
+          return dem + clamp(sample - dem, -2.5, 2.5);
+        });
+        if (heights.some((h) => h === null)) { rest.push(comp); continue; }
+        // 鎖を端から辿って累積距離で橋面高さを割り当てる
+        const ordered = [];
+        let cur = terminals[0].l, curEnd = terminals[0].end;
+        const used = new Set();
+        while (cur && !used.has(cur)) {
+          used.add(cur);
+          ordered.push({ l: cur, fromEnd: curEnd });
+          const farKey = endKey(curEnd ? cur.p[0] : cur.p[cur.p.length - 1]);
+          const next = (deg.get(farKey) || []).find((o) => o.l !== cur);
+          if (!next) break;
+          cur = next.l; curEnd = next.end;
+        }
+        if (ordered.length !== comp.length) continue;
+        let total = 0;
+        const spans = ordered.map(({ l }) => {
+          let len = 0;
+          for (let k = 1; k < l.p.length; k++) len += Math.hypot(l.p[k][0] - l.p[k - 1][0], l.p[k][1] - l.p[k - 1][1]);
+          const span = { start: total, len };
+          total += len;
+          return span;
+        });
+        ordered.forEach(({ l, fromEnd }, ci) => {
+          let acc = 0;
+          const idx = fromEnd ? l.p.map((_, k) => l.p.length - 1 - k) : l.p.map((_, k) => k);
+          for (let s = 0; s < idx.length; s++) {
+            if (s > 0) {
+              const a = l.p[idx[s - 1]], b = l.p[idx[s]];
+              acc += Math.hypot(b[0] - a[0], b[1] - a[1]);
+            }
+            const f = total > 0 ? (spans[ci].start + acc) / total : 0;
+            l.y[idx[s]] = heights[0] + (heights[1] - heights[0]) * f;
+          }
+          solvedAt.set(endKey(l.p[0]), l.y[0]);
+          solvedAt.set(endKey(l.p[l.p.length - 1]), l.y[l.y.length - 1]);
+        });
+        terminals.forEach((t, i) => {
+          const onOtherBridge = (endsAt.get(t.key) || []).some((o) => o.l.bridge && !comp.includes(o.l));
+          if (!onOtherBridge) blendApproach(t.key, heights[i], t.l.kind);
+        });
+      }
+      if (rest.length === pending.length) break; // これ以上解けない（循環接続等は旧方式）
+      pending = rest;
+    }
+  }
   // 3) 道路の下の地形を路面高さへ整地（橋は除く）。
   // 以前は近傍の最低値をそのまま入れていたため5m格子ごとに段差ができた。
   // 距離重み付き平均を目標にし、路肩から7mかけて元の地形へ滑らかに戻す
@@ -202,13 +343,18 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
   const wMax = new Float32Array(N * N); // 整地の効き具合は合計でなく最大重みで決める
   const capY = new Float32Array(N * N).fill(Infinity); // 路面を地形が突き抜けない上限
   for (const l of lines) {
-    if (l.bridge || l.kind === 'water') continue; // 川は整地しない（岸が削れて道が浮くため）
-    const hw = l.w / 2, core = hw + 1, R = hw + 7;
+    if (l.kind === 'water') continue; // 川は整地しない（岸が削れて道が浮くため）
+    const hw = l.w / 2, core = hw + 1, R = l.bridge ? hw + CELL : hw + 7;
     l.p.forEach(([x, z], k) => {
       for (let j = Math.max(0, Math.ceil((z - R - MIN_Z) / CELL)); j <= Math.min(N - 1, Math.floor((z + R - MIN_Z) / CELL)); j++)
         for (let i = Math.max(0, Math.ceil((x - R - MIN_X) / CELL)); i <= Math.min(N - 1, Math.floor((x + R - MIN_X) / CELL)); i++) {
           const d = Math.hypot(MIN_X + i * CELL - x, MIN_Z + j * CELL - z);
           if (d > R) continue;
+          if (l.bridge) { // 橋は整地しないが、橋面より高い地形が橋面を突き抜ける分だけ抑える
+            const idx = j * N + i;
+            if (l.y[k] < capY[idx]) capY[idx] = l.y[k];
+            continue;
+          }
           const idx = j * N + i;
           const t = clamp((R - d) / (R - core), 0, 1);
           const w = t * t * (3 - 2 * t);

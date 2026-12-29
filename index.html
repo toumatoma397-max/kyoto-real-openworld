@@ -56,6 +56,24 @@
     .pad button{width:64px;height:64px;font-size:14px}
     #hud{bottom:calc(env(safe-area-inset-bottom) + 14px)}#hud b{font-size:32px}
   }
+  /* 縦画面: 横画面メインだが操作不能にならないよう縮小・重なり解消（2026-12-30実機） */
+  @media (orientation:portrait){
+    #minimapWrap{width:min(27vw,108px)}
+    #minimapWrap button{right:-14px;width:40px;height:40px;font-size:17px}
+    #mapRange{font-size:10px;padding:2px 6px}
+    #place{top:calc(env(safe-area-inset-top) + 122px);max-width:56vw;font-size:12px;padding:5px 10px}
+    #roadBtns{top:calc(env(safe-area-inset-top) + 156px);gap:6px;max-width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 24px)}
+    #roadBtns button{min-height:40px;padding:7px 11px;font-size:12px;white-space:nowrap}
+    #stat{top:calc(env(safe-area-inset-top) + 204px);max-width:64vw}
+    #destHud{top:calc(env(safe-area-inset-top) + 66px);max-width:72vw;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:7px 12px}
+    #settingsPanel{max-width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 24px);box-sizing:border-box}
+    .pad{bottom:calc(env(safe-area-inset-bottom) + 26px);gap:8px}
+    #padL{left:calc(env(safe-area-inset-left) + 12px)}#padR{right:calc(env(safe-area-inset-right) + 12px)}
+    .pad button{width:62px;height:62px;font-size:13px}
+    #hud{bottom:calc(env(safe-area-inset-bottom) + 100px)}
+    #hud b{font-size:32px}
+    #gear{font-size:16px;vertical-align:5px}
+  }
 </style>
 </head>
 <body>
@@ -104,6 +122,6 @@
   }
 })();
 </script>
-<script type="module" src="./src/main.js?v=batch2"></script>
+<script type="module" src="./src/main.js?v=bridgefix1"></script>
 </body>
 </html>

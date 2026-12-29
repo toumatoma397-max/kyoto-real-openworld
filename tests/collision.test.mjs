@@ -54,7 +54,7 @@ test('Stage 2 chunks and road/terrain parity preserved', () => {
     }
   }
   console.log(`  tris=${totalTris}, roadChecked=${checked}, buriedKnown=${buried}, maxRoadDiff=${maxDiff.toFixed(6)}m`);
-  assert.equal(totalTris, 289074); // 橋構造物（桁・欄干・橋台・橋脚）追加分（+17,134）
+  assert.equal(totalTris, 288892); // 橋面プロファイル是正後（橋脚28→34基、取付部・地形キャップで路肩スカート減）
   assert.ok(maxDiff < 0.4, `overlap pick diff too large: ${maxDiff}`); // 重なり部は上の面を選ぶ（埋没防止）
 });
 
