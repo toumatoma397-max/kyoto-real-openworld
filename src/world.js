@@ -619,26 +619,35 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     const ref = prevY ?? best;
     const list = hash.get(`${Math.floor(x / HASH_CELL)},${Math.floor(z / HASH_CELL)}`);
     if (!list) return null;
-    let pick = null, stepUp = null;
-    const considerY = (y, s) => {
+    // 候補は2段構え: 描画三角形そのものの候補を正とし、カプセル候補は
+    // カーブ継ぎ目の隙間を埋める予備に限る（2026-12-30 坂道カックン修正）。
+    // 旧方式は両者を同列に「最も高い面」で選んでいたため、隣の区間の
+    // カプセル候補（次頂点の高さで一定）が描画路面より高くなり、坂道の
+    // 路面判定が2.5mごとの階段（勾配9%で段差約0.13m）になっていた。
+    // バイクは毎段で発射判定→滞空→着地を繰り返しカックンカクッと動いた。
+    let pick = null, stepUp = null, pickCap = null, stepCap = null;
+    const considerY = (y, s, capsule) => {
       if (y === null || y > ref + 0.6) return; // 頭上の面には吸着しない
       const cand = { y, id: s.id, bridge: s.bridge, layer: s.layer, passage: s.passage,
         surface: s.surface || 'road', hw: s.hw, ax: s.ax, az: s.az, bx: s.bx, bz: s.bz };
-      if (y <= ref + 0.35) { if (!pick || y > pick.y) pick = cand; }
+      if (y <= ref + 0.35) {
+        if (capsule) { if (!pickCap || y > pickCap.y) pickCap = cand; }
+        else if (!pick || y > pick.y) pick = cand;
+      } else if (capsule) { if (!stepCap || y < stepCap.y) stepCap = cand; }
       else if (!stepUp || y < stepUp.y) stepUp = cand; // 段差を上がる場合
     };
     for (const s of list) {
       const yA = triPointY(x, z, s.q0x, s.q0z, s.y0, s.q2x, s.q2z, s.y1, s.q1x, s.q1z, s.y0);
       const yB = triPointY(x, z, s.q1x, s.q1z, s.y0, s.q2x, s.q2z, s.y1, s.q3x, s.q3z, s.y1);
       if (yA !== null || yB !== null) {
-        considerY(yA, s);
-        considerY(yB, s);
+        considerY(yA, s, false);
+        considerY(yB, s, false);
       } else {
         const c = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
-        if (c.dist <= s.hw) considerY(s.y0 + (s.y1 - s.y0) * c.t, s);
+        if (c.dist <= s.hw) considerY(s.y0 + (s.y1 - s.y0) * c.t, s, true);
       }
     }
-    return pick || stepUp;
+    return pick || pickCap || stepUp || stepCap;
   }
   // 物理の接地点サンプル用。路面があれば路面、なければ地形
   function surfaceAt(x, z, prevY) {

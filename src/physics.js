@@ -36,7 +36,7 @@ export function createPhysics() {
     displayY: 0, grade: 0, drift: 0, wheelie: 0, surface: 'road', onRoad: true,
     landing: null, // {impactSpeed, surface} 1フレームだけ
   };
-  let suspVel = 0, airTime = 0;
+  let suspVel = 0, airTime = 0, loadTransferFilt = 0;
   const fwdOf = (h) => { const r = h / RAD; return [-Math.sin(r), -Math.cos(r)]; };
 
   function reset(x = 0, z = 8, y = 0, heading = 0) {
@@ -44,7 +44,7 @@ export function createPhysics() {
       lean: 0, leanRate: 0, pitch: 0, pitchRate: 0, speed: 0, accel: 0, steer: 0,
       gasLevel: 0, brakeLevel: 0, slip: 0, suspF: SUSP_BASE, suspR: SUSP_BASE,
       grounded: true, airborne: false, drift: 0, wheelie: 0, landing: null });
-    suspVel = 0; airTime = 0;
+    suspVel = 0; airTime = 0; loadTransferFilt = 0;
   }
   function syncPosition(x, z, y) { // 衝突補正後の位置合わせ（速度は維持）
     s.x = x; s.z = z; if (y !== undefined && s.grounded) { s.y = y; s.displayY = Math.max(s.displayY, y - 0.05); }
@@ -63,12 +63,23 @@ export function createPhysics() {
     const rx = -fz, rz = fx; // 右方向
     let vf = s.vx * fx + s.vz * fz;
     let vr = s.vx * rx + s.vz * rz;
-    // 接地点サンプル（前後輪）
+    // 接地点サンプル（前後輪）。実タイヤは点でなく接地面（前後約0.18m）で
+    // 路面に触れるため、各輪とも進行方向に3点サンプルして平均する
+    // （タイヤの包絡モデル）。2.5m分割のファセット境界で勾配が折れる
+    // 影響を、表示の平滑化でなく接地面の物理として和らげる。
     const half = PHYS.wheelbase / 2;
-    const gF = ground(s.x + fx * half, s.z + fz * half, s.y);
-    const gR = ground(s.x - fx * half, s.z - fz * half, s.y);
-    const gC = ground(s.x, s.z, s.y);
-    const groundY = Math.max(gC.y, Math.min(gF.y, gR.y) + 0.0);
+    const PATCH = 0.09; // 接地面半長（推定）
+    const samplePatch = (cx, cz) => {
+      const c = ground(cx, cz, s.y);
+      const a = ground(cx - fx * PATCH, cz - fz * PATCH, s.y);
+      const b = ground(cx + fx * PATCH, cz + fz * PATCH, s.y);
+      return { ...c, y: (a.y + 2 * c.y + b.y) / 4 };
+    };
+    const gF = samplePatch(s.x + fx * half, s.z + fz * half);
+    const gR = samplePatch(s.x - fx * half, s.z - fz * half);
+    const gC = samplePatch(s.x, s.z);
+    // 車体原点の高さ: 中央路面と前後輪を結ぶ線の高い方（凹みは跨ぎ、凸は乗り上げる）
+    const groundY = Math.max(gC.y, (gF.y + gR.y) / 2);
     const grade = (gF.y - gR.y) / PHYS.wheelbase;
     s.grade = grade;
     s.onRoad = !!(gC.onRoad || gF.onRoad || gR.onRoad);
@@ -76,13 +87,18 @@ export function createPhysics() {
     const wasAirborne = s.airborne;
     const contact = s.y <= groundY + 0.03;
     const slopeVy = vf * grade;
-    // 坂の頂点: 路面に追従するのに重力以上の下向き加速度が要るなら飛び出す
+    // 坂の頂点で飛び出す条件（物理）: 路面形状 y(s) に追従するには
+    // 縦加速度 vf^2 * y''(s) が要る。凸の頂点でこれが重力を超えて
+    // 下向きなら、タイヤは路面を引っ張れないので自然に滞空する。
+    // 旧方式は1サブステップでの slopeVy の落ち幅で判定していたため、
+    // 路面判定の段差（2.5mごとの階段）でも毎回発射していた。
+    const curvature = (gF.y - 2 * gC.y + gR.y) / (half * half); // y''(s) 近似
     const launch = !wasAirborne && contact && Math.abs(vf) > 6
-      && (s._prevSlopeVy ?? slopeVy) - slopeVy > PHYS.gravity * dt * 0.85
-      && (s._prevSlopeVy ?? 0) > 1.2;
+      && vf * vf * curvature < -PHYS.gravity * 0.85
+      && slopeVy > 0.5;
     if (launch) {
       s.grounded = false; s.airborne = true; airTime = dt;
-      s.vy = s._prevSlopeVy;
+      s.vy = Math.max(slopeVy, s._prevSlopeVy ?? slopeVy);
       s.y += s.vy * dt;
     } else if (contact && s.vy <= vf * grade + 1.2) {
       // 着地判定
@@ -111,7 +127,13 @@ export function createPhysics() {
     // 荷重（前後配分+加減速の荷重移動）
     const mu = muForSurface(s.surface, s.onRoad) * (env.frictionScale ?? 1);
     const loadTotal = s.grounded ? PHYS.mass * PHYS.gravity * Math.cos(Math.atan(grade)) : 0;
-    const loadTransfer = clamp(s.accel * PHYS.cgHeight / PHYS.wheelbase, -0.35, 0.35);
+    // 荷重移動はサスペンションのピッチ運動を介して伝わるため瞬時ではない。
+    // 前サブステップの加速度をそのまま使うと「加速→後輪荷重増→駆動力上限増
+    // →さらに加速」の正帰還で加速度が跳ねる（実測 -0.3→6.3m/s^2）ため、
+    // ピッチ運動の時定数（約0.12秒）で追従させる。
+    loadTransferFilt = damp(loadTransferFilt,
+      clamp(s.accel * PHYS.cgHeight / PHYS.wheelbase, -0.35, 0.35), 8, dt);
+    const loadTransfer = loadTransferFilt;
     const loadR = loadTotal * (0.52 + loadTransfer);
     const loadF = loadTotal * (0.48 - loadTransfer);
     // 縦力
