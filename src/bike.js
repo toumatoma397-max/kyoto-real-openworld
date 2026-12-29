@@ -312,7 +312,7 @@ export function createBike(pc, app, leanParent, root) {
   // 既定は軽量版(28,998面)。?bike=mid は約10万面、?bike=full は原寸407,382面。
   // アセットはGitHub反映の都合でbase64テキストとして置き、ここで復号する。
   const variant = ['mid', 'full'].includes(params?.get('bike')) ? params.get('bike') : 'light';
-  const binUrl = new URL(`../assets/bike-meshy-${variant}.bin.b64?v=meshybike1`, import.meta.url);
+  const binUrl = new URL(`../assets/bike-meshy-${variant}.bin.gz.b64?v=meshybike1`, import.meta.url);
   const texUrl = new URL('../assets/bike-meshy.jpg.b64?v=meshybike1', import.meta.url);
   const fetchB64 = (url) => fetch(url).then((r) => {
     if (!r.ok) throw new Error(`asset ${r.status}`);
@@ -324,7 +324,10 @@ export function createBike(pc, app, leanParent, root) {
     return bytes;
   });
   Promise.all([
-    fetchB64(binUrl).then((b) => b.buffer),
+    fetchB64(binUrl).then(async (b) => {
+      const stream = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(stream).arrayBuffer();
+    }),
     fetchB64(texUrl).then((bytes) => new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);

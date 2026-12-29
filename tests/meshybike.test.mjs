@@ -1,17 +1,18 @@
 import { parseMeshyBike, MESHY_AXLES, MESHY_STEER_SCALE, WHEEL_R } from '../src/bike.js';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 
 const load = (name) => {
   const b64 = fs.readFileSync(new URL(`../assets/${name}`, import.meta.url), 'utf8');
-  const buf = Buffer.from(b64.replace(/\s/g, ''), 'base64');
+  const buf = name.endsWith('.gz.b64') ? zlib.gunzipSync(Buffer.from(b64.replace(/\s/g, ''), 'base64')) : Buffer.from(b64.replace(/\s/g, ''), 'base64');
   return { buf, parts: parseMeshyBike(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)) };
 };
 // 3版: 軽量28,998面（既定）/ 中間99,998面 / 原寸407,382面（元GLBそのまま）
 const variants = {
-  light: load('bike-meshy-light.bin.b64'),
-  mid: load('bike-meshy-mid.bin.b64'),
-  full: load('bike-meshy-full.bin.b64'),
+  light: load('bike-meshy-light.bin.gz.b64'),
+  mid: load('bike-meshy-mid.bin.gz.b64'),
+  full: load('bike-meshy-full.bin.gz.b64'),
 };
 const expectTris = { light: [22000, 3499, 3499], mid: [80000, 9999, 9999], full: [355098, 32137, 20147] };
 for (const [name, { parts }] of Object.entries(variants)) {
