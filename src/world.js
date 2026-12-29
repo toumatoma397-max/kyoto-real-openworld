@@ -465,6 +465,35 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
     return { x: cx, z: cz, y: cy, hit: !!hit, kind: hit ? hit.kind : null, id: hit ? hit.id : null, nx: hit ? hit.nx : 0, nz: hit ? hit.nz : 0, onRoad: !!lastRoad };
   }
 
+  // 近くの道へ戻る: 現在地から一番近い車道（歩道・小径は除く）の中心点を探す。
+  // 橋・高架は下の道を優先するため距離に下駄を履かせ、着地点が建物等と
+  // 衝突する候補は飛ばす。向きは今の進行方向に近い側へ合わせる
+  function nearestRoad(x, z, headingDeg = 0) {
+    const rad = headingDeg * Math.PI / 180;
+    const fx = -Math.sin(rad), fz = -Math.cos(rad); // 現在の進行方向
+    const cands = [];
+    for (const l of lines) {
+      if (l.kind !== 'road' || l.w < 3.5 || l.passage) continue;
+      for (let k = 1; k < l.p.length; k++) {
+        const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];
+        const cx = Math.round((ax + bx) / 2 / CHUNK), cz = Math.round((az + bz) / 2 / CHUNK);
+        if (Math.abs(cx - center.cx) > 1 || Math.abs(cz - center.cz) > 1) continue; // 描画中の窓の外は対象外
+        const c = closestOnSeg(x, z, ax, az, bx, bz);
+        const score = c.dist + (l.bridge ? 30 : 0) + (l.layer ? 15 : 0);
+        cands.push({ score, dist: c.dist, x: c.px, z: c.pz, ax, az, bx, bz, id: l.id, y: l.y[k - 1] + (l.y[k] - l.y[k - 1]) * c.t + LIFT });
+      }
+    }
+    cands.sort((a, b) => a.score - b.score);
+    for (const c of cands.slice(0, 60)) {
+      if (collisionAt(c.x, c.z, c.y, BIKE_RADIUS)) continue; // 建物の中等には戻さない
+      let dx = c.bx - c.ax, dz = c.bz - c.az;
+      if (dx * fx + dz * fz < 0) { dx = -dx; dz = -dz; } // 進行方向に近い向き
+      return { x: c.x, z: c.z, y: heightAt(c.x, c.z, c.y), dist: c.dist, id: c.id,
+        headingDeg: Math.atan2(-dx, -dz) * 180 / Math.PI };
+    }
+    return null;
+  }
+
   const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs };
-  return { buildings, chunks, heightAt, roadAt, collisionAt, resolveMove, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats };
+  return { buildings, chunks, heightAt, roadAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats };
 }

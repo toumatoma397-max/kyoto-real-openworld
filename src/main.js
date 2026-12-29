@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=util1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=road1';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=kyoto1';
@@ -364,17 +364,18 @@ function drawStreaks(dt, strength) {
     streakCtx.beginPath(); streakCtx.moveTo(x0, y0); streakCtx.lineTo(x1, y1); streakCtx.stroke();
   }
 }
-// 右上の切替ボタン（音・ブラー共通）
-function toggleButton(label, top, onTap) {
+// 右上のボタン（音・ブラー・道に戻る共通）
+function actionButton(text, top, onTap) {
   const el = document.createElement('button');
-  el.textContent = `${label}：入`;
+  el.textContent = text;
   el.style.cssText = `position:fixed;z-index:20;touch-action:manipulation;top:calc(env(safe-area-inset-top) + ${top}px);right:calc(env(safe-area-inset-right) + 12px);`
     + 'padding:8px 14px;border:0;border-radius:999px;background:#0008;color:#fff;font-size:13px';
-  el.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    el.textContent = `${label}：${onTap() ? '入' : '切'}`;
-  });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); onTap(el); });
   document.body.appendChild(el);
+  return el;
+}
+function toggleButton(label, top, onTap) {
+  actionButton(`${label}：入`, top, (el) => { el.textContent = `${label}：${onTap() ? '入' : '切'}`; });
 }
 toggleButton('音', 102, () => !engineAudio.toggleMute());
 toggleButton('ブラー', 148, () => motionBlur.toggle());
@@ -386,6 +387,21 @@ const HIT_LABEL = { building: '建物', rail: '線路', water: '水路', bridge_
 const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
 const camPos = new pc.Vec3(0, 3, 16);
+
+// 近くの道へ戻る（草地・建物の裏等で詰まった時の復帰。速度0・道の向きに合わせる）
+function returnToRoad() {
+  if (!world) return;
+  const r = world.nearestRoad(pos.x, pos.z, heading);
+  if (!r) return;
+  pos.set(r.x, r.y, r.z);
+  heading = r.headingDeg;
+  phys.impact(0);
+  speed = 0;
+  const rad = heading * pc.math.DEG_TO_RAD;
+  camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76); // カメラも後ろへ瞬間移動
+}
+actionButton('道に戻る', 194, returnToRoad);
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyR') returnToRoad(); });
 
 app.on('update', (dt) => {
   const rawDt = dt;
