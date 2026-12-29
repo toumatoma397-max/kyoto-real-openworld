@@ -6,7 +6,7 @@ import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=landscape1';
 import { buildRoadside, createRoadsideLoader } from './roadside.js?v=landscape1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=landscape1';
 import { createCityLoader } from './city.js?v=kyoto1';
-import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
+import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage7';
 import { buildBuildings } from './buildings.js?v=landscape1';
 import { createBike } from './bike.js?v=rider1';
 import { createPerf } from './perf.js?v=stage6q';
@@ -221,19 +221,24 @@ function buildWindow(tiles, center, landSample = null) {
 // 駅名の文字表示（ロゴなし）。書体・色・大きさは実物未確認の仮置き
 function addStationName() {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 115;
+  c.width = 512; c.height = 102;
   const g2 = c.getContext('2d');
-  g2.fillStyle = '#f4f4f0'; g2.fillRect(0, 0, 512, 115);
-  g2.fillStyle = '#1c1c1c'; g2.font = 'bold 84px "Hiragino Sans", sans-serif';
-  g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('亀岡駅', 256, 60);
-  const t = new pc.Texture(app.graphicsDevice, { width: 512, height: 115, format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
+  g2.fillStyle = '#c9ccd1'; g2.fillRect(0, 0, 512, 102);
+  g2.fillStyle = '#14223f'; g2.font = 'bold 62px "Hiragino Sans", sans-serif';
+  g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('亀 岡 駅', 256, 38);
+  g2.font = 'bold 28px sans-serif';
+  g2.fillText('KAMEOKA STATION', 256, 82);
+  const t = new pc.Texture(app.graphicsDevice, { width: 512, height: 102, format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
   t.flipY = true; // uv(0,1)を画像の左上にする
   t.setSource(c);
   const m = Object.assign(new pc.StandardMaterial(), { useLighting: false, diffuse: new pc.Color(0, 0, 0), emissive: new pc.Color(1, 1, 1), emissiveMap: t });
   m.update();
-  const g = Math.max(...SIGN.base.map(([x, z]) => world.tri(x, z)));
-  const [ax, az] = SIGN.a, [bx, bz] = SIGN.b, y0 = g + SIGN.y0, y1 = g + SIGN.y1;
-  addMesh({ positions: [ax, y0, az, bx, y0, bz, ax, y1, az, bx, y1, bz], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 0, 0, 1, 1, 1], indices: [0, 1, 2, 1, 3, 2] }, m, 'station_name');
+  for (const s of SIGNS) {
+    const g = Math.max(...s.base.map(([x, z]) => world.tri(x, z))) + 4.8;
+    const [ax, az] = s.a, [bx, bz] = s.b, y0 = g + s.y0, y1 = g + s.y1;
+    const len = Math.hypot(bx - ax, bz - az), n = [-(bz - az) / len, 0, (bx - ax) / len];
+    addMesh({ positions: [ax, y0, az, bx, y0, bz, ax, y1, az, bx, y1, bz], normals: [...n, ...n, ...n, ...n], uvs: [0, 0, 1, 0, 0, 1, 1, 1], indices: [0, 1, 2, 1, 3, 2] }, m, 'station_name');
+  }
 }
 
 const city = createCityLoader();

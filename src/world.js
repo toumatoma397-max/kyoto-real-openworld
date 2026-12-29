@@ -1,5 +1,5 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
-import { STATION_SKIP, stationSolids } from './station.js?v=stage6';
+import { STATION_SKIP, stationSolids } from './station.js?v=stage7';
 import { clamp } from './util.js?v=util1';
 import { terrainColor } from './landuse.js?v=landscape1';
 export const CHUNK = 500, CELL = 5, BIKE_RADIUS = 0.5;
