@@ -1,9 +1,10 @@
-import { bikeGeometry, riderPose, STEER_AXIS, STEER_PIVOT, WHEEL_R } from '../src/bike.js';
+import { bikeGeometry, STEER_AXIS, STEER_PIVOT, WHEEL_R } from '../src/bike.js';
 import assert from 'node:assert';
 
 const geo = bikeGeometry();
-const groups = { body: geo.body, steerUpper: geo.steerUpper, steerLower: geo.steerLower, swing: geo.swing,
-  riderLower: geo.riderLower, riderUpper: geo.riderUpper, riderHead: geo.riderHead };
+const groups = { body: geo.body, steerUpper: geo.steerUpper, steerLower: geo.steerLower, swing: geo.swing };
+// 人・服は一旦削除済み（Claudeで作り直す）。バイク形状に人物パーツが戻っていないこと
+assert(!('riderLower' in geo) && !('riderUpper' in geo) && !('riderHead' in geo), 'no rider parts');
 let tris = 0;
 const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
 const check = (group, name, bounds = true) => {
@@ -19,19 +20,13 @@ const check = (group, name, bounds = true) => {
 for (const [name, g] of Object.entries(groups)) check(g, name);
 assert.equal(geo.wheels.length, 2);
 geo.wheels.forEach((w, i) => check(w.g, `wheel${i}`, false)); // 車輪は中心原点なので寸法から除外
-// 200ccクラスらしい寸法: 全長約2.0m・全幅0.85m以下・ライダー頭頂約1.6m
+// 200ccクラスらしい寸法: 全長約2.0m・全幅0.85m以下・車体上端（スクリーン）約1.14m
 const size = hi.map((v, i) => v - lo[i]);
 assert(size[2] > 1.85 && size[2] < 2.15, `length ${size[2]}`);
 assert(size[0] > 0.6 && size[0] < 0.9, `width ${size[0]}`);
-assert(hi[1] > 1.5 && hi[1] < 1.7 && lo[1] > 0.05, `height top ${hi[1]} bottom ${lo[1]}`);
-// iPhoneで軽いまま: ライダー+タイヤ細分化込みで3.6万三角形未満
+assert(hi[1] > 1.05 && hi[1] < 1.25 && lo[1] > 0.05, `height top ${hi[1]} bottom ${lo[1]}`);
+// iPhoneで軽いまま: 人なし・タイヤ細分化込みで3.6万三角形未満
 assert(tris < 36000, `tris ${tris}`);
-// 頭を曲げるライダー: 左旋回で頭は水平へ戻しつつ左（コーナーの先）へ向き、腰は内側（-X）へ
-const left = riderPose(35, 12, 90), right = riderPose(-35, -12, 90), straight = riderPose(0, 0, 30);
-assert(left.headRoll < -10 && left.headYaw > 15 && left.upperShiftX < -0.05, `left pose ${JSON.stringify(left)}`);
-assert(right.headRoll > 10 && right.headYaw < -15 && right.upperShiftX > 0.05, 'right pose mirrored');
-assert(Math.abs(straight.headYaw) < 1 && Math.abs(straight.upperShiftX) < 0.01, 'straight pose neutral');
-assert(riderPose(0, 0, 140).upperPitch < riderPose(0, 0, 30).upperPitch, '高速で伏せる');
 // 操舵軸は単位ベクトルで、キャスター角らしい傾き（上向き・後ろへ倒れる）
 assert(Math.abs(Math.hypot(...STEER_AXIS) - 1) < 1e-6, 'axis unit');
 assert(STEER_AXIS[1] > 0.85 && STEER_AXIS[2] > 0.25 && STEER_AXIS[2] < 0.5, `axis ${STEER_AXIS}`);

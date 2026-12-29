@@ -1,4 +1,4 @@
-// 形状生成の共通プリミティブ（バイク・ライダー共用）。
+// 形状生成の共通プリミティブ（バイク等で共用）。
 // 素材ごとに1メッシュへ結合する前提で、group[素材名] = {positions, indices} を育てる。
 // parts には各プリミティブの bbox を積む（接続確認用）。
 const V = (a, b) => [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -52,7 +52,7 @@ export function createGeometryKit(parts = []) {
       return ang(crossSeg).map((a) => { const r = R + rr * Math.sin(a); return [c[0] + wx * Math.cos(a), c[1] + r * Math.cos(th), c[2] + r * Math.sin(th)]; });
     }), closed);
   };
-  // 楕円体（ヘルメット・肩・膝など）
+  // 楕円体
   const ball = (g, mat, c, r, scale = [1, 1, 1]) => {
     const rings = [];
     for (let i = 0; i <= 10; i++) {

@@ -34,14 +34,6 @@
   #padL{left:calc(env(safe-area-inset-left) + 16px)}#padR{right:calc(env(safe-area-inset-right) + 16px)}
   .pad button{width:68px;height:68px;border-radius:50%;border:0;background:#0007;color:#fff;font-size:15px}
   .pad button:active{background:#000b}
-  /* 徒歩用スティック: 軽く倒すと歩き、外側の輪まで倒すとダッシュ */
-  #stickWrap{display:none;position:fixed;z-index:20;left:calc(env(safe-area-inset-left) + 18px);bottom:calc(env(safe-area-inset-bottom) + 18px);width:132px;height:132px}
-  #stick{position:absolute;inset:0;border-radius:50%;background:#0005;border:2px solid #fff6;touch-action:none;box-sizing:border-box}
-  #stick::before{content:'';position:absolute;inset:10.5%;border-radius:50%;border:2px dashed #fff8;pointer-events:none}
-  #stickKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#000a;border:2px solid #fff9;box-sizing:border-box;pointer-events:none}
-  #stickWrap.dash #stick{border-color:#ffd24d;background:#3a2c0055}
-  #stickWrap.dash #stickKnob{background:#8a6400cc;border-color:#ffd24d}
-  #stickHint{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);background:#000a;color:#fff;font-size:11px;padding:3px 9px;border-radius:999px;white-space:nowrap;pointer-events:none}
   #errbox{position:fixed;top:calc(env(safe-area-inset-top) + 64px);left:10px;right:10px;z-index:10;display:none;background:#300d0df2;color:#ffd7d7;border:1px solid #ff7b7b;border-radius:10px;padding:10px 36px 10px 12px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:45vh;overflow:auto}
   #errclose{position:absolute;top:4px;right:6px;border:0;background:none;color:#fff;font-size:18px;padding:4px 8px}
   /* 横向き（高さが低い）: ミニマップとパッドが重ならないよう縮める */
@@ -49,8 +41,6 @@
     #minimapWrap{top:calc(env(safe-area-inset-top) + 54px);width:min(30vh,112px)}
     .pad{bottom:calc(env(safe-area-inset-bottom) + 10px)}
     .pad button{width:56px;height:56px;font-size:13px}
-    #stickWrap{width:112px;height:112px;bottom:calc(env(safe-area-inset-bottom) + 10px)}
-    #stickKnob{width:48px;height:48px;margin:-24px 0 0 -24px}
     #credit{left:170px;right:170px;text-align:center;font-size:9px}
     #hud{font-size:12px}#hud b{font-size:20px}
   }
@@ -67,7 +57,6 @@
 <div id="perf"><pre></pre><button id="perfreset">計測をやり直す</button></div>
 <div class="pad" id="padL"><button id="left">◀</button><button id="right">▶</button></div>
 <div class="pad" id="padR"><button id="brake">ブレーキ</button><button id="gas">アクセル</button></div>
-<div id="stickWrap"><span id="stickHint">大きく倒すとダッシュ</span><div id="stick" aria-label="徒歩スティック"><div id="stickKnob"></div></div></div>
 <div id="credit">© OpenStreetMap contributors / 標高: GSJシームレス標高タイル（京都府・林野庁）／国土地理院 標高タイル／建物高さ一部: Project PLATEAU（国土交通省）京都市LOD1／その他高さ・外観は推定（駅舎・馬像・鐘を含む）／道路脇: 電柱・信号・街灯・樹木・柵はOSM実位置（先斗町周辺はPLATEAU都市設備も）、道路標示・枕木・レールは道路/線路形状から生成／地面の色分けはOSM土地利用、遠景地形は国土地理院標高タイル</div>
 <div id="errbox"><button id="errclose" aria-label="閉じる">×</button><span id="errtext"></span></div>
 <script>
@@ -100,6 +89,6 @@
   }
 })();
 </script>
-<script type="module" src="./src/main.js?v=precip3d1"></script>
+<script type="module" src="./src/main.js?v=noperson1"></script>
 </body>
 </html>
