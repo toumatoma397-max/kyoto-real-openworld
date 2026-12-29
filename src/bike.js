@@ -4,15 +4,15 @@
 // 構造: sprung（車体・タンク・シート・排気・フォーク上部。サスペンションで沈む）
 //       steerUpper / steerLower（操舵軸まわりに前輪・フォーク・ハンドル・ミラーが連動）
 //       swing（スイングアーム・チェーン）/ wheels（回転）/ 接地影（車体ルート直下）
-import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=rider1';
-import { createRider, riderGeometry, riderMaterials } from './rider.js?v=rider1';
-export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=rider1';
+import { createGeometryKit, geometryNormals, unit } from './geometry.js?v=rider2';
+import { createRider, riderGeometry, riderMaterials, applyRiderColors, normalizeRiderConfig, DEFAULT_RIDER_CONFIG } from './rider.js?v=rider2';
+export { RIDER_HIP, RIDER_NECK, riderPose } from './rider.js?v=rider2';
 // 操舵軸: トップブリッジ付近を通り、キャスター角約22度で前輪接地点の少し前へ抜ける
 export const STEER_PIVOT = [0, 0.92, -0.43];
 export const STEER_AXIS = unit([0, 0.62, 0.25]); // 上向き（正の回転で左へ切れる）
 export const WHEEL_R = 0.3;
 
-export function bikeGeometry() {
+export function bikeGeometry(riderConfig = DEFAULT_RIDER_CONFIG) {
   const parts = [];
   const { hull, tube, hoop, box, boxX, ang } = createGeometryKit(parts);
 
@@ -149,7 +149,7 @@ export function bikeGeometry() {
   boxX(sw, 'darkMetal', [0.085, 0.4, 0.6], 0.04, 0.09, 0.06, -0.3);                 // 後キャリパー
 
   // ---- ライダー（rider.js。形状・姿勢・接続点は分離前と同一） ----
-  const rider = riderGeometry();
+  const rider = riderGeometry(riderConfig);
 
   return { body: s, steerUpper: su, steerLower: sl, swing: sw, wheels,
     parts: [...parts, ...rider.parts],
@@ -157,7 +157,8 @@ export function bikeGeometry() {
 }
 
 // leanParent: リーン・坂ピッチを受けるエンティティ / root: 位置・向きのみ（接地影用）
-export function createBike(pc, app, leanParent, root) {
+export function createBike(pc, app, leanParent, root, riderConfig = DEFAULT_RIDER_CONFIG) {
+  let currentRiderConfig = normalizeRiderConfig(riderConfig);
   const std = (r, g, b, metalness, gloss, glow) => {
     const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
     if (glow) m.emissive = new pc.Color(...glow);
@@ -173,7 +174,7 @@ export function createBike(pc, app, leanParent, root) {
     amber: std(0.55, 0.28, 0.03, 0, 0.7, [0.45, 0.2, 0.01]),
     lamp: std(0.9, 0.95, 1, 0, 0.9, [1.3, 1.4, 1.5]), tail: std(0.5, 0.02, 0.02, 0, 0.8, [1, 0.04, 0.03]),
     dash: std(0.02, 0.05, 0.06, 0, 0.6, [0.05, 0.22, 0.26]),
-    ...riderMaterials(std),
+    ...riderMaterials(std, currentRiderConfig),
   };
   const attach = (group, to, offset = [0, 0, 0]) => {
     const list = Object.entries(group).map(([k, d]) => {
@@ -187,13 +188,13 @@ export function createBike(pc, app, leanParent, root) {
     e.addComponent('render', { meshInstances: list, castShadows: true, receiveShadows: true });
     to.addChild(e); return e;
   };
-  const geo = bikeGeometry();
+  const geo = bikeGeometry(currentRiderConfig);
   // 沈む側（車体＋操舵上部）と沈まない側（操舵下部＋スイングアーム＋車輪）
   const sprung = new pc.Entity('sprung');
   leanParent.addChild(sprung);
   attach(geo.body, sprung);
   // ライダー: 下半身は車体固定、上半身は腰支点、頭は首支点（rider.js）
-  const rider = createRider(pc, sprung, attach, geo);
+  let rider = createRider(pc, sprung, attach, geo);
   const steerUpper = new pc.Entity('steerUpper');
   steerUpper.setLocalPosition(...STEER_PIVOT);
   sprung.addChild(steerUpper);
@@ -257,6 +258,18 @@ export function createBike(pc, app, leanParent, root) {
     setRider(leanDeg, steerDeg, kmh, dt = 1 / 60) {
       rider.setRider(leanDeg, steerDeg, kmh, dt);
     },
+    // カスタマイズ反映: 色は素材差し替えのみ、体格が変わった時だけ形状を作り直す
+    setRiderConfig(cfgInput) {
+      const cfg = normalizeRiderConfig(cfgInput);
+      applyRiderColors(mats, cfg);
+      const bodyChanged = Object.keys(cfg.body).some((k) => cfg.body[k] !== currentRiderConfig.body[k]);
+      currentRiderConfig = cfg;
+      if (!bodyChanged) return cfg;
+      rider.destroy();
+      rider = createRider(pc, sprung, attach, riderGeometry(cfg));
+      return cfg;
+    },
+    getRiderConfig() { return structuredClone(currentRiderConfig); },
     setSuspension(front, rear) {
       const base = 0.025;
       sprung.setLocalPosition(0, -((front + rear) / 2 - base), 0);

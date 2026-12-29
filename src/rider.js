@@ -4,10 +4,102 @@
 // 構造: 下半身は sprung（車体固定）、上半身は腰支点、頭は首支点で曲がる。
 // 接続点（体格変更でも固定する）: グローブ [±0.34, 0.93, -0.35]（グリップ上）、
 // ブーツ [±0.21, 0.385, 0.16]（ステップ上）、腰はシート上。
-import { createGeometryKit } from './geometry.js?v=rider1';
+import { createGeometryKit } from './geometry.js?v=rider2';
 
 export const RIDER_HIP = [0, 0.88, 0.34];   // 上体の支点（シート上）
 export const RIDER_NECK = [0, 1.31, -0.07]; // 頭の支点
+
+// ---- カスタマイズ設定（実装順序② 体格・色・保存） ----
+// 保存形式はバージョン付き。将来項目が増えても、欠けた項目は既定値で補って読める。
+export const RIDER_CONFIG_VERSION = 1;
+export const RIDER_STORE_KEY = 'kr-rider-v1';
+export const RIDER_PRESET_SLOTS = 6;
+export const RIDER_BODY_RANGES = {
+  height: [0.88, 1.12],   // 身長（首・肩・膝の位置が動く。手足の接続点は固定）
+  build: [0.78, 1.32],    // 体格（胴・手足の太さ）
+  shoulder: [0.82, 1.22], // 肩幅
+  hips: [0.82, 1.22],     // 腰幅
+};
+export const DEFAULT_RIDER_CONFIG = {
+  version: RIDER_CONFIG_VERSION,
+  name: 'ライダー',
+  body: { height: 1, build: 1, shoulder: 1, hips: 1 },
+  colors: { suit: '#36383d', accent: '#969aa0', helmet: '#2b2e36', visor: '#415162', boot: '#303030' },
+};
+const clampNum = (v, [lo, hi], fallback) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+};
+const normColor = (v, fallback) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
+  ? v.toLowerCase() : fallback);
+// 壊れた保存値・古い形式（bodyなしの平坦形）・範囲外を安全な設定へ直す
+export function normalizeRiderConfig(input) {
+  const src = (input && typeof input === 'object') ? input : {};
+  const bodySrc = (src.body && typeof src.body === 'object') ? src.body : src;
+  const colorSrc = (src.colors && typeof src.colors === 'object') ? src.colors : {};
+  const body = {}, colors = {};
+  for (const [k, range] of Object.entries(RIDER_BODY_RANGES))
+    body[k] = clampNum(bodySrc[k], range, DEFAULT_RIDER_CONFIG.body[k]);
+  for (const k of Object.keys(DEFAULT_RIDER_CONFIG.colors))
+    colors[k] = normColor(colorSrc[k], DEFAULT_RIDER_CONFIG.colors[k]);
+  const name = typeof src.name === 'string' && src.name.trim()
+    ? src.name.trim().slice(0, 16) : DEFAULT_RIDER_CONFIG.name;
+  return { version: RIDER_CONFIG_VERSION, name, body, colors };
+}
+export function defaultRiderStore() {
+  return {
+    version: RIDER_CONFIG_VERSION,
+    current: normalizeRiderConfig(DEFAULT_RIDER_CONFIG),
+    presets: Array.from({ length: RIDER_PRESET_SLOTS }, () => null),
+  };
+}
+export function normalizeRiderStore(input) {
+  const src = (input && typeof input === 'object') ? input : {};
+  const presets = Array.from({ length: RIDER_PRESET_SLOTS }, (_, i) =>
+    (Array.isArray(src.presets) && src.presets[i]) ? normalizeRiderConfig(src.presets[i]) : null);
+  return { version: RIDER_CONFIG_VERSION, current: normalizeRiderConfig(src.current), presets };
+}
+// storage は localStorage 互換（getItem/setItem）。読めない・壊れている場合は既定値
+export function loadRiderStore(storage) {
+  try { return normalizeRiderStore(JSON.parse(storage.getItem(RIDER_STORE_KEY))); }
+  catch { return defaultRiderStore(); }
+}
+export function saveRiderStore(storage, store) {
+  const normalized = normalizeRiderStore(store);
+  try { storage.setItem(RIDER_STORE_KEY, JSON.stringify(normalized)); } catch { /* 保存できなくても切替は効く */ }
+  return normalized;
+}
+const RIDER_PALETTES = [
+  ['#36383d', '#969aa0', '#2b2e36', '#415162', '#303030'],
+  ['#7a1f24', '#e8e3d8', '#8c232a', '#2c3540', '#1d1d20'],
+  ['#1d3a6e', '#d7dde6', '#f0f0ee', '#31445c', '#22242a'],
+  ['#e8e6df', '#c33b32', '#e8e6df', '#20242c', '#3a3a3e'],
+  ['#274435', '#c9b458', '#1e2b24', '#3d4a42', '#24211c'],
+  ['#4a2c6d', '#e5c15c', '#2a1e40', '#4c3a66', '#1d1d20'],
+  ['#b85c1e', '#26262a', '#26262a', '#51351f', '#26262a'],
+  ['#175e63', '#e8e3d8', '#f0f0ee', '#274b52', '#22242a'],
+];
+export function randomRiderConfig(rng = Math.random) {
+  const pick = (arr) => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
+  const inRange = ([lo, hi]) => lo + rng() * (hi - lo);
+  const [suit, accent, helmet, visor, boot] = pick(RIDER_PALETTES);
+  return normalizeRiderConfig({
+    name: DEFAULT_RIDER_CONFIG.name,
+    body: Object.fromEntries(Object.entries(RIDER_BODY_RANGES).map(([k, r]) => [k, inRange(r)])),
+    colors: { suit, accent, helmet, visor, boot },
+  });
+}
+// 体格で動く支点。腰はシート上から大きく離さず、首は身長で上下・前後する
+export function riderHipFor(cfg) {
+  const { height: h, build: b } = normalizeRiderConfig(cfg).body;
+  return [0, 0.88 + (h - 1) * 0.18 + (b - 1) * 0.03, 0.34 + (h - 1) * 0.05];
+}
+export function riderNeckFor(cfg) {
+  const { height: h } = normalizeRiderConfig(cfg).body;
+  return [0, 1.31 + (h - 1) * 0.55, -0.07 - (h - 1) * 0.08];
+}
+const hexToLinear = (hex) => [1, 3, 5].map((i) =>
+  Math.pow(parseInt(hex.slice(i, i + 2), 16) / 255, 2.2));
 
 // ライダーの姿勢: コーナーで上体を内側へ入れ、頭は水平に戻しつつ
 // 進行方向（コーナーの先）へ曲げる。高速では伏せる
@@ -25,76 +117,105 @@ export function riderPose(leanDeg = 0, steerDeg = 0, kmh = 0) {
 }
 
 // 形状は素材ごとに1メッシュへ結合し、描画回数を抑える（合計4,936三角形・10描画）。
-export function riderGeometry() {
+// 体格変更でもグローブ（グリップ上）とブーツ（ステップ上）の中心・大きさは固定し、
+// 膝・肘・肩・腰・首だけを動かす。極端な体格でも半径の伸びを抑えてめり込みを避ける。
+export function riderGeometry(cfgInput = DEFAULT_RIDER_CONFIG) {
+  const cfg = normalizeRiderConfig(cfgInput);
+  const { height: h, build: b, shoulder: sh, hips } = cfg.body;
+  const hip = riderHipFor(cfg), neck = riderNeckFor(cfg);
   const parts = [];
   const { hull, tube, ball, boxX } = createGeometryKit(parts);
+  const thick = 0.72 + 0.28 * b;          // 手足の太さ（体格ほどは太らせない）
+  const torsoW = (0.58 + 0.42 * b) * (0.72 + 0.28 * sh);
+  const hipW = (0.6 + 0.4 * b) * (0.65 + 0.35 * hips);
+  const upY = (y) => hip[1] + (y - 0.88) * (0.35 + 0.65 * h); // 上体の高さ
+  const upZ = (z) => z - (h - 1) * 0.05;                      // 身長で少し前へ
+  const secs = (list, w) => list.map(([z, lo, hi, half]) => [upZ(z), upY(lo), upY(hi), half * w]);
 
   const rl = {}; // 下半身（シートに固定）
-  hull(rl, 'suit', [[0.16, 0.74, 0.94, 0.15], [0.34, 0.76, 1.0, 0.17], [0.48, 0.8, 0.98, 0.13]], 2.4); // 腰
+  hull(rl, 'suit', secs([[0.16, 0.74, 0.94, 0.15], [0.34, 0.76, 1.0, 0.17], [0.48, 0.8, 0.98, 0.13]], hipW), 2.4); // 腰
   for (const k of [-1, 1]) {
     const x = (v) => v * k;
-    tube(rl, 'suit', [[x(0.13), 0.88, 0.34], [x(0.24), 0.66, -0.02]], 0.088, 0.07);   // 太もも
-    ball(rl, 'suit', [x(0.25), 0.64, -0.04], 0.075);                                 // 膝
-    tube(rl, 'suit', [[x(0.25), 0.64, -0.04], [x(0.21), 0.42, 0.15]], 0.062, 0.05);   // 脛
-    boxX(rl, 'boot', [x(0.21), 0.385, 0.16], 0.09, 0.07, 0.27, 0.08);                 // ブーツ
-    tube(rl, 'suitAccent', [[x(0.255), 0.7, 0.06], [x(0.23), 0.5, 0.12]], 0.02);      // 脛のライン
+    const knee = [x(0.25 + (b - 1) * 0.03 + (hips - 1) * 0.02), 0.64 + (h - 1) * 0.1, -0.04 - (h - 1) * 0.06];
+    tube(rl, 'suit', [[x(0.13 * (0.65 + 0.35 * hips)), hip[1], hip[2]], knee], 0.088 * thick, 0.07 * thick); // 太もも
+    ball(rl, 'suit', knee, 0.075 * thick);                                                                      // 膝
+    tube(rl, 'suit', [knee, [x(0.21), 0.42, 0.15]], 0.062 * thick, 0.05 * thick);                               // 脛
+    boxX(rl, 'boot', [x(0.21), 0.385, 0.16], 0.09, 0.07, 0.27, 0.08);                                           // ブーツ（固定）
+    tube(rl, 'suitAccent', [[knee[0] * 1.02, knee[1] + 0.06, knee[2] + 0.1], [x(0.23), 0.5, 0.12]], 0.02);       // 脛のライン
   }
   const ru = {}; // 上半身（腰支点でハングオフ・伏せ）
-  hull(ru, 'suit', [[0.42, 0.8, 1.04, 0.165], [0.24, 0.84, 1.16, 0.19],
-    [0.04, 0.9, 1.26, 0.195], [-0.08, 0.96, 1.3, 0.165]], 2.4);                      // 胴
-  hull(ru, 'suit', [[0.3, 1.08, 1.24, 0.1], [0.16, 1.14, 1.3, 0.11], [0.04, 1.18, 1.31, 0.08]], 2.2); // 背中のエアロハンプ
-  tube(ru, 'suitAccent', [[0, 1.02, 0.4], [0, 1.16, 0.2], [0, 1.24, 0.02]], 0.028);   // 背中のライン
+  hull(ru, 'suit', secs([[0.42, 0.8, 1.04, 0.165], [0.24, 0.84, 1.16, 0.19],
+    [0.04, 0.9, 1.26, 0.195], [-0.08, 0.96, 1.3, 0.165]], torsoW), 2.4);                                       // 胴
+  hull(ru, 'suit', secs([[0.3, 1.08, 1.24, 0.1], [0.16, 1.14, 1.3, 0.11], [0.04, 1.18, 1.31, 0.08]], 0.65 + 0.35 * b), 2.2); // 背中のエアロハンプ
+  tube(ru, 'suitAccent', [[0, upY(1.02), upZ(0.4)], [0, upY(1.16), upZ(0.2)], [0, upY(1.24), upZ(0.02)]], 0.028); // 背中のライン
   for (const k of [-1, 1]) {
     const x = (v) => v * k;
-    ball(ru, 'suit', [x(0.19), 1.21, -0.02], 0.085);                                 // 肩
-    tube(ru, 'suit', [[x(0.19), 1.21, -0.02], [x(0.3), 1.0, -0.1]], 0.062, 0.052);    // 上腕
-    ball(ru, 'suit', [x(0.3), 0.99, -0.11], 0.055);                                  // 肘
-    tube(ru, 'suit', [[x(0.3), 0.99, -0.11], [x(0.335), 0.935, -0.34]], 0.05, 0.042); // 前腕
-    ball(ru, 'boot', [x(0.34), 0.93, -0.35], 0.052, [1, 0.85, 1.25]);                // グローブ（グリップ上）
+    const shoulderPt = [x(0.19 * (0.55 + 0.45 * sh)), upY(1.21), upZ(-0.02)];
+    const elbow = [x(0.3 + (sh - 1) * 0.04 + (b - 1) * 0.02), 0.99 + (h - 1) * 0.18, -0.11 - (h - 1) * 0.03];
+    ball(ru, 'suit', shoulderPt, 0.085 * thick);                                                                 // 肩
+    tube(ru, 'suit', [shoulderPt, [elbow[0], elbow[1] + 0.01, elbow[2] + 0.01]], 0.062 * thick, 0.052 * thick);  // 上腕
+    ball(ru, 'suit', elbow, 0.055 * thick);                                                                      // 肘
+    tube(ru, 'suit', [elbow, [x(0.335), 0.935, -0.34]], 0.05 * thick, 0.042 * thick);                            // 前腕
+    ball(ru, 'boot', [x(0.34), 0.93, -0.35], 0.052, [1, 0.85, 1.25]);                                            // グローブ（固定）
   }
   const hd = {}; // 頭（首支点で曲げる）
-  ball(hd, 'helmet', [0, 1.45, -0.09], 0.145, [0.92, 1.04, 1.14]);                   // フルフェイス
-  tube(hd, 'helmet', [[0, 1.36, -0.16], [0, 1.34, -0.24]], 0.075, 0.06);             // チンバー
-  boxX(hd, 'visor', [0, 1.475, -0.225], 0.2, 0.085, 0.05, -0.32);                    // シールド
-  tube(hd, 'suitAccent', [[0, 1.59, -0.16], [0, 1.6, 0.02]], 0.02);                  // ヘルメットのライン
-  tube(hd, 'suit', [[0, 1.28, -0.05], [0, 1.36, -0.07]], 0.06);                      // 首まわり
+  const headC = [0, 1.45 + (h - 1) * 0.58, -0.09 - (h - 1) * 0.08];
+  const headR = 0.145 * (0.93 + 0.07 * h) * (0.97 + 0.03 * b);
+  ball(hd, 'helmet', headC, headR, [0.92, 1.04, 1.14]);                                                          // フルフェイス
+  tube(hd, 'helmet', [[0, headC[1] - 0.09, headC[2] - 0.07], [0, headC[1] - 0.11, headC[2] - 0.15]], 0.075, 0.06); // チンバー
+  boxX(hd, 'visor', [0, headC[1] + 0.025, headC[2] - 0.135], 0.2, 0.085, 0.05, -0.32);                            // シールド
+  tube(hd, 'suitAccent', [[0, headC[1] + 0.14, headC[2] - 0.07], [0, headC[1] + 0.15, headC[2] + 0.11]], 0.02);   // ヘルメットのライン
+  tube(hd, 'suit', [[0, neck[1] - 0.03, neck[2] + 0.02], [0, headC[1] - 0.09, headC[2] + 0.02]], 0.06 * thick);  // 首まわり
 
-  return { riderLower: rl, riderUpper: ru, riderHead: hd, parts };
+  return { riderLower: rl, riderUpper: ru, riderHead: hd, parts, hip, neck, config: cfg };
 }
 
 // ライダー素材。std は bike.js 側の素材ファクトリ（色・金属感・艶・発光）。
-export function riderMaterials(std) {
+export function riderMaterials(std, cfgInput = DEFAULT_RIDER_CONFIG) {
+  const c = normalizeRiderConfig(cfgInput).colors;
   return {
-    suit: std(0.035, 0.037, 0.042, 0.05, 0.5), suitAccent: std(0.32, 0.34, 0.36, 0.1, 0.55),
-    boot: std(0.025, 0.025, 0.027, 0.1, 0.65), helmet: std(0.02, 0.022, 0.028, 0.2, 0.96),
-    visor: std(0.05, 0.08, 0.11, 0.6, 0.98),
+    suit: std(...hexToLinear(c.suit), 0.05, 0.5), suitAccent: std(...hexToLinear(c.accent), 0.1, 0.55),
+    boot: std(...hexToLinear(c.boot), 0.1, 0.65), helmet: std(...hexToLinear(c.helmet), 0.2, 0.96),
+    visor: std(...hexToLinear(c.visor), 0.6, 0.98),
   };
+}
+// 既存素材の色だけを差し替える（色変更で形状を作り直さない）
+export function applyRiderColors(mats, cfgInput) {
+  const c = normalizeRiderConfig(cfgInput).colors;
+  const map = { suit: c.suit, suitAccent: c.accent, boot: c.boot, helmet: c.helmet, visor: c.visor };
+  for (const [k, hex] of Object.entries(map)) {
+    if (!mats[k]) continue;
+    mats[k].diffuse.set(...hexToLinear(hex));
+    mats[k].update();
+  }
 }
 
 // sprung（サスペンションで沈む車体側）へライダーを付ける。
 // attach(group, parent, offset) は bike.js 側のメッシュ生成（素材結合・影設定込み）。
 // geo は riderGeometry() の戻り値（bikeGeometry 経由でも同じ形）。
 export function createRider(pc, sprung, attach, geo = riderGeometry()) {
-  attach(geo.riderLower, sprung);
+  const hip = geo.hip || RIDER_HIP, neck = geo.neck || RIDER_NECK;
+  const lower = attach(geo.riderLower, sprung);
   const riderUpper = new pc.Entity('riderUpper');
-  riderUpper.setLocalPosition(...RIDER_HIP);
+  riderUpper.setLocalPosition(...hip);
   sprung.addChild(riderUpper);
-  attach(geo.riderUpper, riderUpper, RIDER_HIP);
+  attach(geo.riderUpper, riderUpper, hip);
   const riderHead = new pc.Entity('riderHead');
-  riderHead.setLocalPosition(RIDER_NECK[0] - RIDER_HIP[0], RIDER_NECK[1] - RIDER_HIP[1],
-    RIDER_NECK[2] - RIDER_HIP[2]);
+  riderHead.setLocalPosition(neck[0] - hip[0], neck[1] - hip[1], neck[2] - hip[2]);
   riderUpper.addChild(riderHead);
-  attach(geo.riderHead, riderHead, RIDER_NECK);
+  attach(geo.riderHead, riderHead, neck);
   let pose = riderPose(0, 0, 0);
   return {
     upper: riderUpper,
     head: riderHead,
+    // 体格変更時の作り直し用（下半身と上半身以下を外す）
+    destroy() { lower.destroy(); riderUpper.destroy(); },
     // 頭を曲げるライダー: 目標姿勢へ滑らかに寄せる
     setRider(leanDeg, steerDeg, kmh, dt = 1 / 60) {
       const target = riderPose(leanDeg, steerDeg, kmh);
       const k = 1 - Math.pow(0.001, Math.min(dt, 0.05));
       for (const key of Object.keys(pose)) pose[key] += (target[key] - pose[key]) * k;
-      riderUpper.setLocalPosition(RIDER_HIP[0] + pose.upperShiftX, RIDER_HIP[1], RIDER_HIP[2]);
+      riderUpper.setLocalPosition(hip[0] + pose.upperShiftX, hip[1], hip[2]);
       riderUpper.setLocalEulerAngles(pose.upperPitch, 0, pose.upperRoll);
       riderHead.setLocalEulerAngles(pose.headPitch, pose.headYaw, pose.headRoll);
     },

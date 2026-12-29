@@ -8,7 +8,8 @@ import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landus
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1';
 import { buildBuildings } from './buildings.js?v=landscape1';
-import { createBike } from './bike.js?v=rider1';
+import { createBike } from './bike.js?v=rider2';
+import { loadRiderStore, saveRiderStore, normalizeRiderConfig, randomRiderConfig, DEFAULT_RIDER_CONFIG, RIDER_BODY_RANGES } from './rider.js?v=rider2';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=timeweather1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined } from './timeweather.js?v=timeweather1';
@@ -344,7 +345,8 @@ const body = new pc.Entity('body'); // 傾き用
 bike.addChild(body);
 app.root.addChild(bike);
 
-const bikeModel = createBike(pc, app, body, bike);
+const riderStore = loadRiderStore(localStorage); // 体格・色・プリセット（自動保存）
+const bikeModel = createBike(pc, app, body, bike, riderStore.current);
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
@@ -565,6 +567,119 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   try { localStorage.setItem('kr-weather', weatherPreset); } catch { /* 保存できなくても切替は効く */ }
   refreshTimeWeather();
 });
+
+// ---- ライダーカスタマイズ（体格・色・保存。画面は簡易版、360度プレビューは次段階） ----
+{
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;z-index:30;top:calc(env(safe-area-inset-top) + 56px);'
+    + 'right:calc(env(safe-area-inset-right) + 12px);width:min(300px,86vw);max-height:calc(100dvh - 80px);'
+    + 'overflow:auto;background:#101418e8;color:#fff;border-radius:16px;padding:14px;'
+    + 'font-size:13px;display:none;box-shadow:0 8px 30px #0008;touch-action:pan-y';
+  const row = (label, control) => {
+    const d = document.createElement('label');
+    d.style.cssText = 'display:flex;align-items:center;gap:8px;margin:8px 0';
+    const t = document.createElement('span'); t.textContent = label; t.style.width = '64px';
+    d.append(t, control); return d;
+  };
+  const title = document.createElement('div');
+  title.textContent = 'ライダー';
+  title.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:6px';
+  panel.appendChild(title);
+  const nameInput = document.createElement('input');
+  nameInput.maxLength = 16;
+  nameInput.style.cssText = 'flex:1;min-width:0;padding:7px;border:0;border-radius:8px;background:#fff2;color:#fff';
+  panel.appendChild(row('名前', nameInput));
+  const sliders = {}, colorInputs = {};
+  const BODY_LABELS = { height: '身長', build: '体格', shoulder: '肩幅', hips: '腰幅' };
+  for (const [key, [lo, hi]] of Object.entries(RIDER_BODY_RANGES)) {
+    const input = document.createElement('input');
+    input.type = 'range'; input.min = lo; input.max = hi; input.step = 0.01;
+    input.style.cssText = 'flex:1;min-width:0';
+    sliders[key] = input;
+    panel.appendChild(row(BODY_LABELS[key], input));
+  }
+  const COLOR_LABELS = { suit: 'スーツ', accent: 'ライン', helmet: 'ヘルメット', visor: 'シールド', boot: 'ブーツ' };
+  for (const key of Object.keys(COLOR_LABELS)) {
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.style.cssText = 'width:52px;height:30px;border:0;background:none;padding:0';
+    colorInputs[key] = input;
+    panel.appendChild(row(COLOR_LABELS[key], input));
+  }
+  let selectedSlot = 0;
+  const slotBtns = [];
+  const slotRow = document.createElement('div');
+  slotRow.style.cssText = 'display:flex;gap:6px;margin:12px 0 8px';
+  for (let i = 0; i < riderStore.presets.length; i++) {
+    const b = document.createElement('button');
+    b.textContent = String(i + 1);
+    b.style.cssText = 'flex:1;padding:8px 0;border:0;border-radius:9px;background:#fff2;color:#fff';
+    b.addEventListener('click', () => { selectedSlot = i; paintSlots(); });
+    slotBtns.push(b); slotRow.appendChild(b);
+  }
+  panel.appendChild(slotRow);
+  const paintSlots = () => slotBtns.forEach((b, i) => {
+    b.style.background = i === selectedSlot ? '#d7dde6' : '#fff2';
+    b.style.color = i === selectedSlot ? '#111' : '#fff';
+    b.textContent = riderStore.presets[i] ? `${i + 1}●` : String(i + 1);
+  });
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+  const mkBtn = (text, fn) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.style.cssText = 'flex:1;padding:9px 4px;border:0;border-radius:9px;background:#fff2;color:#fff;white-space:nowrap';
+    b.addEventListener('click', fn); btnRow.appendChild(b); return b;
+  };
+  let rebuildTimer = 0;
+  const applyCurrent = (rebuild = true) => {
+    riderStore.current = normalizeRiderConfig(riderStore.current);
+    saveRiderStore(localStorage, riderStore); // 自動保存
+    clearTimeout(rebuildTimer);
+    if (rebuild) rebuildTimer = setTimeout(() => bikeModel.setRiderConfig(riderStore.current), 90);
+    else bikeModel.setRiderConfig(riderStore.current);
+  };
+  const syncInputs = () => {
+    nameInput.value = riderStore.current.name;
+    for (const [k, el] of Object.entries(sliders)) el.value = riderStore.current.body[k];
+    for (const [k, el] of Object.entries(colorInputs)) el.value = riderStore.current.colors[k];
+    paintSlots();
+  };
+  nameInput.addEventListener('input', () => { riderStore.current.name = nameInput.value; applyCurrent(false); });
+  for (const [k, el] of Object.entries(sliders))
+    el.addEventListener('input', () => { riderStore.current.body[k] = Number(el.value); applyCurrent(); });
+  for (const [k, el] of Object.entries(colorInputs))
+    el.addEventListener('input', () => { riderStore.current.colors[k] = el.value; applyCurrent(false); });
+  mkBtn('枠に保存', () => {
+    riderStore.presets[selectedSlot] = normalizeRiderConfig(riderStore.current);
+    saveRiderStore(localStorage, riderStore); paintSlots();
+  });
+  mkBtn('枠を読込', () => {
+    if (!riderStore.presets[selectedSlot]) return;
+    riderStore.current = normalizeRiderConfig(riderStore.presets[selectedSlot]);
+    syncInputs(); applyCurrent(false);
+  });
+  mkBtn('ランダム', () => {
+    const name = riderStore.current.name;
+    riderStore.current = { ...randomRiderConfig(), name };
+    syncInputs(); applyCurrent(false);
+  });
+  mkBtn('初期化', () => {
+    riderStore.current = normalizeRiderConfig(DEFAULT_RIDER_CONFIG);
+    syncInputs(); applyCurrent(false);
+  });
+  panel.appendChild(btnRow);
+  const note = document.createElement('div');
+  note.textContent = '変更は自動保存。手と足はグリップ・ステップに固定したまま体格が変わる。';
+  note.style.cssText = 'opacity:.75;margin-top:10px;line-height:1.5';
+  panel.appendChild(note);
+  document.body.appendChild(panel);
+  syncInputs();
+  actionButton('ライダー', 378, () => {
+    panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+  });
+}
+
 // 雨・雪の粒子（2Dキャンバス。3D粒子より軽く、画質で量が変わる）
 const precipEl = document.createElement('canvas');
 precipEl.style.cssText = 'position:fixed;inset:0;z-index:6;pointer-events:none;width:100%;height:100%';
