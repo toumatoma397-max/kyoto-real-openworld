@@ -1,7 +1,7 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
 import { STATION_SKIP, stationSolids } from './station.js?v=stage6';
 export const CHUNK = 500, CELL = 5, BIKE_RADIUS = 0.5;
-const MIN = -750, N = 301, LIFT = 0.08, SP = 2.5, HASH_CELL = 10, MAX_STEP = 0.4, WORLD_LIMIT = 740;
+const N = 301, LIFT = 0.08, SP = 2.5, HASH_CELL = 10, MAX_STEP = 0.4;
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5, service: 3.5, living_street: 4, pedestrian: 4, footway: 2, path: 1.8, cycleway: 2, steps: 2, track: 3 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const yes = (v) => v !== undefined && v !== 'no';
@@ -70,22 +70,50 @@ function nearestRingEdge(x, z, rings) {
   return { dist: bestDist, px: bestPx, pz: bestPz, ax: bestAx, az: bestAz, bx: bestBx, bz: bestBz };
 }
 
-export function buildWorld(tiles) {
+export function buildWorld(tiles, center = { cx: 0, cz: 0 }) {
+  // 3x3区画の窓。中心区画(center)を指定すれば亀岡市全域のどこでも同じ処理で組める
+  const MIN_X = center.cx * CHUNK - 750, MIN_Z = center.cz * CHUNK - 750;
+  const LIMIT = { minX: MIN_X + 10, maxX: MIN_X + 1490, minZ: MIN_Z + 10, maxZ: MIN_Z + 1490 };
   // 駅舎は station.js の形状で置き換える
   // 1) DEMを1枚に結合
   const raw = new Float32Array(N * N);
   for (const t of tiles) {
     const [x0, z0] = t.bounds_xz;
-    const oi = Math.round((x0 - MIN) / CELL), oj = Math.round((z0 - MIN) / CELL);
+    const oi = Math.round((x0 - MIN_X) / CELL), oj = Math.round((z0 - MIN_Z) / CELL);
     t.dem.rows_z_asc.forEach((row, j) => row.forEach((h, i) => { raw[(oj + j) * N + oi + i] = h; }));
+  }
+  // DEM平滑化: 5m格子のノイズで舗装面までガタガタになるため、[1,2,1]分離フィルタを2回。
+  // 線形の斜面は保存され、短波長の凹凸だけが落ちる
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Float32Array(raw);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const a = raw[j * N + Math.max(0, i - 1)], b = raw[j * N + i], c = raw[j * N + Math.min(N - 1, i + 1)];
+      tmp[j * N + i] = (a + 2 * b + c) / 4;
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const a = tmp[Math.max(0, j - 1) * N + i], b = tmp[j * N + i], c = tmp[Math.min(N - 1, j + 1) * N + i];
+      raw[j * N + i] = (a + 2 * b + c) / 4;
+    }
   }
   // 描画三角形(a,c,b / b,c,d)と同じ補間
   const tri = (g, x, z) => {
-    const fx = clamp((x - MIN) / CELL, 0, N - 1.001), fz = clamp((z - MIN) / CELL, 0, N - 1.001);
+    const fx = clamp((x - MIN_X) / CELL, 0, N - 1.001), fz = clamp((z - MIN_Z) / CELL, 0, N - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, a = j * N + i;
     return u + v <= 1 ? g[a] + (g[a + 1] - g[a]) * u + (g[a + N] - g[a]) * v
       : g[a + N + 1] + (g[a + N] - g[a + N + 1]) * (1 - u) + (g[a + 1] - g[a + N + 1]) * (1 - v);
   };
+  // 駅前平坦化: 駅舎・南口広場・ロータリー・線路まわりは実物も造成で平ら。
+  // 楕円の内側を基準高さへ寄せ、縁で滑らかに元の地形へ戻す（推定範囲）
+  const nearStation = MIN_X <= 0 && MIN_X + 1500 >= 0 && MIN_Z <= 8 && MIN_Z + 1500 >= 8;
+  const FLAT_Y = nearStation ? tri(raw, 0, 8) : 0;
+  const flatF = (x, z) => {
+    const d = Math.hypot(x / 115, (z + 35) / 80); // 中心(0,-35)、半径115×80m
+    if (d <= 0.72) return 1;
+    if (d >= 1) return 0;
+    const t = (1 - d) / 0.28;
+    return t * t * (3 - 2 * t); // smoothstep
+  };
+  const applyFlat = (x, z, y) => { if (!nearStation) return y; const f = flatF(x, z); return f ? y + (FLAT_Y - y) * f : y; };
   // 2) 線要素をidで重複排除し、2.5m以下に分割して縦断を作る
   const lines = [], buildings = [], seen = new Set();
   let buildingIgnoredRoofs = 0;
@@ -116,7 +144,7 @@ export function buildWorld(tiles) {
         if (x < minX) minX = x; if (x > maxX) maxX = x;
         if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
       }
-      if (maxX < MIN - 50 || minX > -MIN + 50 || maxZ < MIN - 50 || minZ > -MIN + 50) continue;
+      if (maxX < MIN_X - 50 || minX > MIN_X + 1550 || maxZ < MIN_Z - 50 || minZ > MIN_Z + 1550) continue;
       buildings.push({ id: f.id, tags: tg, outer, inner, allRings: [...outer, ...inner], minX, minZ, maxX, maxZ });
       continue;
     }
@@ -141,28 +169,48 @@ export function buildWorld(tiles) {
       const d = [0];
       for (let k = 1; k < p.length; k++) d.push(d[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
       y = p.map((_, k) => h[0] + (h[h.length - 1] - h[0]) * d[k] / (d[d.length - 1] || 1));
-    } else { // 縦断の平滑化（端点は固定）
-      y = h.map((v, k) => {
-        const r = Math.min(3, k, h.length - 1 - k);
-        let s = 0;
-        for (let m = -r; m <= r; m++) s += h[k + m];
-        return s / (2 * r + 1);
-      });
+    } else { // 縦断の平滑化: 拡散を繰り返して舗装路らしい滑らかな勾配にする（端点は交差点整合のため固定）
+      y = h.slice();
+      for (let iter = 0; iter < 32; iter++) {
+        const prev = y.slice();
+        for (let k = 1; k < y.length - 1; k++) y[k] += 0.35 * ((prev[k - 1] + prev[k + 1]) / 2 - prev[k]);
+      }
     }
+    if (!bridge) y = y.map((v, k) => applyFlat(p[k][0], p[k][1], v)); // 駅前は平らに
     lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage });
   }
-  // 3) 道路の下の地形を路面高さへ整地（橋は除く）
-  const carved = new Float32Array(N * N).fill(Infinity);
+  // 3) 道路の下の地形を路面高さへ整地（橋は除く）。
+  // 以前は近傍の最低値をそのまま入れていたため5m格子ごとに段差ができた。
+  // 距離重み付き平均を目標にし、路肩から7mかけて元の地形へ滑らかに戻す
+  const wSum = new Float32Array(N * N), ySum = new Float32Array(N * N);
+  const capY = new Float32Array(N * N).fill(Infinity); // 路面を地形が突き抜けない上限
   for (const l of lines) {
     if (l.bridge || l.kind === 'water') continue; // 川は整地しない（岸が削れて道が浮くため）
-    const R = l.w / 2 + CELL * Math.SQRT2 + SP / 2;
+    const hw = l.w / 2, core = hw + 1, R = hw + 7;
     l.p.forEach(([x, z], k) => {
-      for (let j = Math.max(0, Math.ceil((z - R - MIN) / CELL)); j <= Math.min(N - 1, Math.floor((z + R - MIN) / CELL)); j++)
-        for (let i = Math.max(0, Math.ceil((x - R - MIN) / CELL)); i <= Math.min(N - 1, Math.floor((x + R - MIN) / CELL)); i++)
-          if (Math.hypot(MIN + i * CELL - x, MIN + j * CELL - z) <= R) carved[j * N + i] = Math.min(carved[j * N + i], l.y[k]);
+      for (let j = Math.max(0, Math.ceil((z - R - MIN_Z) / CELL)); j <= Math.min(N - 1, Math.floor((z + R - MIN_Z) / CELL)); j++)
+        for (let i = Math.max(0, Math.ceil((x - R - MIN_X) / CELL)); i <= Math.min(N - 1, Math.floor((x + R - MIN_X) / CELL)); i++) {
+          const d = Math.hypot(MIN_X + i * CELL - x, MIN_Z + j * CELL - z);
+          if (d > R) continue;
+          const idx = j * N + i;
+          const t = clamp((R - d) / (R - core), 0, 1);
+          const w = t * t * (3 - 2 * t);
+          wSum[idx] += w; ySum[idx] += w * l.y[k];
+          if (d <= hw + CELL) capY[idx] = Math.min(capY[idx], l.y[k]);
+        }
     });
   }
-  const grid = raw.map((v, k) => (carved[k] === Infinity ? v : carved[k]));
+  const grid = raw.map((v, k) => {
+    let g = v;
+    if (wSum[k] > 0) {
+      const alpha = Math.min(1, wSum[k]); // 路面上は1、路肩の外で徐々に0
+      g = v + (ySum[k] / wSum[k] - v) * alpha;
+    }
+    if (capY[k] !== Infinity) g = Math.min(g, capY[k]);
+    // 駅前平坦化（地形側。道路・線路の縦断にも同じ係数を適用済み）
+    const x = MIN_X + (k % N) * CELL, z = MIN_Z + Math.floor(k / N) * CELL;
+    return applyFlat(x, z, g);
+  });
   // 4) 区画ごと・素材ごとに1メッシュへ結合（当たり判定も同一データから構築）
   const chunks = new Map();
   const get = (cx, cz) => {
@@ -175,13 +223,13 @@ export function buildWorld(tiles) {
     m.positions.push(x, y, z); m.normals.push(nx, ny, nz); m.uvs.push(x / 4, z / 4);
     return m.positions.length / 3 - 1;
   };
-  for (let cz = -1; cz <= 1; cz++) for (let cx = -1; cx <= 1; cx++) {
-    const m = get(cx, cz).terrain, i0 = (cx + 1) * 100, j0 = (cz + 1) * 100;
+  for (let cz = center.cz - 1; cz <= center.cz + 1; cz++) for (let cx = center.cx - 1; cx <= center.cx + 1; cx++) {
+    const m = get(cx, cz).terrain, i0 = (cx - center.cx + 1) * 100, j0 = (cz - center.cz + 1) * 100;
     for (let j = j0; j <= j0 + 100; j++) for (let i = i0; i <= i0 + 100; i++) {
       const a = grid[j * N + Math.max(0, i - 1)], b = grid[j * N + Math.min(N - 1, i + 1)];
       const c = grid[Math.max(0, j - 1) * N + i], d = grid[Math.min(N - 1, j + 1) * N + i];
       const nx = a - b, ny = 2 * CELL, nz = c - d, len = Math.hypot(nx, ny, nz);
-      vert(m, MIN + i * CELL, grid[j * N + i], MIN + j * CELL, nx / len, ny / len, nz / len);
+      vert(m, MIN_X + i * CELL, grid[j * N + i], MIN_Z + j * CELL, nx / len, ny / len, nz / len);
     }
     for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) {
       const a = j * 101 + i, b = a + 1, c = a + 101, d = c + 1;
@@ -191,7 +239,7 @@ export function buildWorld(tiles) {
   const hash = new Map();         // 路面判定用（描画四角形と同一データ、10mマス）
   const railHash = new Map();     // 線路衝突判定用（描画線路と同一データ、10mマス）
   const waterHash = new Map();    // 水路衝突判定用（描画水路と同一データ、10mマス）
-  for (const { id, ring } of stationSolids()) {
+  for (const { id, ring } of (Math.abs(center.cx) <= 1 && Math.abs(center.cz) <= 1 ? stationSolids() : [])) {
     const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), r = [...ring, ring[0]];
     buildings.push({ id, custom: true, tags: {}, outer: [r], inner: [], allRings: [r], minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) });
   }
@@ -210,7 +258,7 @@ export function buildWorld(tiles) {
     for (let k = 1; k < l.p.length; k++) {
       const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k], [sx, sz] = side[k - 1], [tx, tz] = side[k];
       const cx = Math.round((ax + bx) / 2 / CHUNK), cz = Math.round((az + bz) / 2 / CHUNK);
-      if (Math.abs(cx) > 1 || Math.abs(cz) > 1) continue; // 3x3の外は描かない
+      if (Math.abs(cx - center.cx) > 1 || Math.abs(cz - center.cz) > 1) continue; // 3x3の外は描かない
       const m = get(cx, cz)[l.kind], y0 = l.y[k - 1] + off, y1 = l.y[k] + off;
       const q0x = ax + sx, q0z = az + sz, q1x = ax - sx, q1z = az - sz;
       const q2x = bx + tx, q2z = bz + tz, q3x = bx - tx, q3z = bz - tz;
@@ -355,10 +403,10 @@ export function buildWorld(tiles) {
 
   // すり抜け防止サブステップ＋壁沿いスライド移動解決
   function resolveMove(prevX, prevZ, nextX, nextZ, prevY, radius = BIKE_RADIUS) {
-    const tx = clamp(nextX, -WORLD_LIMIT, WORLD_LIMIT);
-    const tz = clamp(nextZ, -WORLD_LIMIT, WORLD_LIMIT);
-    let cx = clamp(prevX, -WORLD_LIMIT, WORLD_LIMIT);
-    let cz = clamp(prevZ, -WORLD_LIMIT, WORLD_LIMIT);
+    const tx = clamp(nextX, LIMIT.minX, LIMIT.maxX);
+    const tz = clamp(nextZ, LIMIT.minZ, LIMIT.maxZ);
+    let cx = clamp(prevX, LIMIT.minX, LIMIT.maxX);
+    let cz = clamp(prevZ, LIMIT.minZ, LIMIT.maxZ);
     let cy = prevY ?? heightAt(cx, cz);
     let lastRoad = roadAt(cx, cz, cy);
     let hit = null;
@@ -368,8 +416,8 @@ export function buildWorld(tiles) {
     let stepX = totalDx / steps, stepZ = totalDz / steps;
 
     for (let s = 0; s < steps; s++) {
-      const candX = clamp(cx + stepX, -WORLD_LIMIT, WORLD_LIMIT);
-      const candZ = clamp(cz + stepZ, -WORLD_LIMIT, WORLD_LIMIT);
+      const candX = clamp(cx + stepX, LIMIT.minX, LIMIT.maxX);
+      const candZ = clamp(cz + stepZ, LIMIT.minZ, LIMIT.maxZ);
       const col = collisionAt(candX, candZ, cy, radius);
       if (col) {
         hit = col;
@@ -377,8 +425,8 @@ export function buildWorld(tiles) {
         let px = candX, pz = candZ, cur = col, ok = false;
         for (let iter = 0; iter < 3; iter++) {
           const push = cur.depth + 0.005;
-          px = clamp(px + cur.nx * push, -WORLD_LIMIT, WORLD_LIMIT);
-          pz = clamp(pz + cur.nz * push, -WORLD_LIMIT, WORLD_LIMIT);
+          px = clamp(px + cur.nx * push, LIMIT.minX, LIMIT.maxX);
+          pz = clamp(pz + cur.nz * push, LIMIT.minZ, LIMIT.maxZ);
           cur = collisionAt(px, pz, cy, radius);
           if (!cur) { ok = true; break; }
         }
@@ -412,5 +460,5 @@ export function buildWorld(tiles) {
   }
 
   const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs };
-  return { buildings, chunks, heightAt, roadAt, collisionAt, resolveMove, lines, grid, tri: (x, z) => tri(grid, x, z), stats };
+  return { buildings, chunks, heightAt, roadAt, collisionAt, resolveMove, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats };
 }

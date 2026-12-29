@@ -2,7 +2,8 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage6';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=city1smooth';
+import { createCityLoader } from './city.js?v=city1';
 import { buildStation, STATION_COLORS, SIGN } from './station.js?v=stage6';
 import { buildBuildings } from './buildings.js?v=stage5';
 import { createBike } from './bike.js?v=stage5b';
@@ -86,7 +87,7 @@ const MATS = { terrain: MAT.groundA, skirt: Object.assign(mat(0.3, 0.31, 0.27), 
 
 let world = null;
 function addMesh(data, material, name, castShadows = false) {
-  if (!data.indices.length) return;
+  if (!data.indices.length) return null;
   const mesh = new pc.Mesh(app.graphicsDevice);
   mesh.setPositions(data.positions);
   mesh.setNormals(data.normals);
@@ -96,6 +97,29 @@ function addMesh(data, material, name, castShadows = false) {
   const e = new pc.Entity(name);
   e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)], castShadows });
   app.root.addChild(e);
+  return e;
+}
+// 区画窓のメッシュ群（窓を移るたびに破棄して作り直す）
+let windowEntities = [];
+function disposeWindow() {
+  for (const e of windowEntities) e.destroy();
+  windowEntities = [];
+}
+function buildWindow(tiles, center) {
+  disposeWindow();
+  world = buildWorld(tiles, center);
+  for (const [key, c] of world.chunks)
+    for (const kind of Object.keys(MATS)) {
+      const e = addMesh(c[kind], MATS[kind], `${kind}_${key}`);
+      if (e) windowEntities.push(e);
+    }
+  const built = buildBuildings(world, CHUNK);
+  const bm = { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof };
+  for (const [key, c] of built.chunks)
+    for (const kind of Object.keys(bm)) {
+      const e = addMesh(c[kind], bm[kind], `${kind}_${key}`, true);
+      if (e) windowEntities.push(e);
+    }
 }
 // 駅名の文字表示（ロゴなし）。書体・色・大きさは実物未確認の仮置き
 function addStationName() {
@@ -115,23 +139,22 @@ function addStationName() {
   addMesh({ positions: [ax, y0, az, bx, y0, bz, ax, y1, az, bx, y1, bz], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 0, 0, 1, 1, 1], indices: [0, 1, 2, 1, 3, 2] }, m, 'station_name');
 }
 
+const city = createCityLoader();
+let centerTile = { cx: 0, cz: 0 };
+let loadingTile = null;
+let coreTiles = null;
+
 async function loadWorld() {
   try {
     const f = (n) => (n < 0 ? 'm' + -n : 'p' + n);
     const names = [];
     for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) names.push(`tile_${f(x)}_${f(z)}.json`);
-    const tiles = await Promise.all(names.map(async (n) => {
+    coreTiles = await Promise.all(names.map(async (n) => {
       const res = await fetch(`./data/tiles/${n}`);
       if (!res.ok) throw new Error(`${n} ${res.status}`);
       return res.json();
     }));
-    world = buildWorld(tiles);
-    for (const [key, c] of world.chunks)
-      for (const kind of Object.keys(MATS)) addMesh(c[kind], MATS[kind], `${kind}_${key}`);
-    const built = buildBuildings(world, CHUNK);
-    const bm = { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], roof: fx.roof };
-    for (const [key, c] of built.chunks)
-      for (const kind of Object.keys(bm)) addMesh(c[kind], bm[kind], `${kind}_${key}`, true);
+    buildWindow(coreTiles, centerTile);
     const std = (r, g, b, metalness, gloss) => {
       const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
       m.update(); return m;
@@ -140,9 +163,33 @@ async function loadWorld() {
     for (const [kind, data] of Object.entries(buildStation(world))) addMesh(data, sm[kind], `station_${kind}`, kind !== 'brick');
     addStationName();
     pos.y = world.heightAt(pos.x, pos.z);
+    // 亀岡市全域マップの目録を裏で読む（失敗しても駅周辺はそのまま遊べる）
+    city.init().catch((err) => window.__showError?.(`市全域マップ読込失敗: ${err.message}`));
   } catch (err) {
     window.__showError?.(`区画データ読込失敗: ${err.message}`);
   }
+}
+
+// プレイヤーが隣の区画へ入ったら、その区画を中心に3x3を遅延読み込みして差し替える
+function maybeRecenter(cx, cz) {
+  if (!city.ready() || loadingTile) return;
+  if (cx === centerTile.cx && cz === centerTile.cz) return;
+  if (!city.has(cx, cz)) return; // 市域外へは窓を進めない（窓の端が市域の限界）
+  loadingTile = { cx, cz };
+  const load = (cx === 0 && cz === 0 && coreTiles)
+    ? Promise.resolve(coreTiles)
+    : city.getWindow(cx, cz);
+  load.then((tiles) => {
+    loadingTile = null;
+    const px = Math.round(pos.x / CHUNK), pz = Math.round(pos.z / CHUNK);
+    if (Math.abs(px - cx) > 1 || Math.abs(pz - cz) > 1) return; // 通り過ぎていたら次フレームで再判定
+    centerTile = { cx, cz };
+    buildWindow(tiles, centerTile);
+    pos.y = world.heightAt(pos.x, pos.z, pos.y);
+  }).catch((err) => {
+    loadingTile = null;
+    window.__showError?.(`区画 ${cx},${cz} 読込失敗: ${err.message}`);
+  });
 }
 box(app.root, MAT.marker, 0.5, 6, 0.5, 8, 3, 0); // 原点の目印（走行線から外す）
 
@@ -293,6 +340,7 @@ app.on('update', (dt) => {
   body.setLocalEulerAngles(0, 0, steer * pc.math.clamp(Math.abs(speed) / 38, 0, 1) * 28);
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
+  maybeRecenter(cx, cz);
 
   const want = pos.clone().sub(fwd.clone().scale(7.5)).add(new pc.Vec3(0, 3.1, 0));
   camPos.lerp(camPos, want, 1 - Math.pow(0.001, dt));
@@ -306,7 +354,7 @@ app.on('update', (dt) => {
     if (fpsAcc < 2) { speedEl.textContent = Math.round(Math.abs(speed) * 3.6); hudTimer = 0; return; }
     speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
     const hitLabel = lastHitKind ? ` / 衝突:${HIT_LABEL[lastHitKind] || lastHitKind}` : '';
-    statEl.textContent = `${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}${hitLabel}`;
+    statEl.textContent = `${loadingTile ? '区画読込中 / ' : ''}${Math.round(fpsN / fpsAcc)} FPS / 20ms超 ${Math.round(100 * slowN / fpsN)}% / 区画 ${cx},${cz} / cam ${camPos.x.toFixed(1)},${camPos.y.toFixed(1)},${camPos.z.toFixed(1)} / bike ${pos.x.toFixed(1)},${pos.z.toFixed(1)}${hitLabel}`;
     fpsAcc = 0; fpsN = 0; slowN = 0; hudTimer = 0;
   }
 });

@@ -84,3 +84,21 @@ GitHub Pages公開済み: https://toumatoma397-max.github.io/kyoto-real-openworl
 エラーが起きると画面上部に直近5件まで表示する（閉じるボタン付き、通常時は非表示）。
 確認方法: 公開URLに `?errtest=1` を付けると「エラー表示テスト」が表示される。
 公開直後は「読み込み中…」のままで3D表示未確認のため、原因切り分け用に入れた。iPhone実機確認は未了。
+
+## 亀岡市全域マップ（2026-12-29）
+
+透摩の指示「マップだけ亀岡市全域にしよ」で拡張。駅周辺9区画（段階1〜6）はそのまま維持し、
+その外側を遅延読み込みで追加した。
+
+- 対象: 亀岡市境界（OSM relation/357785）に触れる500m区画1024枚＋外周1区画（計1249枚）
+- データ: `data/city/super_*.json` 65ファイル（500m区画を5x5=2.5kmで梱包、計15.1MB/gzip 7.3MB）、
+  目録は `data/city_manifest.json`。生成は `tools/fetch_city.py`（再実行可、rawは `data/raw/city/` にキャッシュ）
+- OSM: highway/building/railway=rail/waterway のみ。線要素は区画境界で切断（継ぎ目で接続）、
+  建物は全体形状のまま関係区画へ（実行時にid重複排除）。名称・landuse等は未収録
+- DEM: GSJシームレス標高タイル kyoto z15、欠測部（市南部・西部など）は国土地理院 標高タイル
+  dem_png z14 で補完。10m格子で保存し実行時に5mへ補間（駅周辺9区画は従来の5m実データのまま）
+- 実行時: `src/city.js` が必要な梱包だけfetch。プレイヤーが隣区画へ入ると中心を移して
+  3x3窓を作り直す（`src/world.js` の buildWorld(tiles, center)）。市域外へは窓を進めず、
+  窓の端が走行限界になる。駅中心へ戻ると従来の駅周辺9区画データを使う
+- 出典: © OpenStreetMap contributors（ODbL）／GSJ（京都府・林野庁、CC BY）／国土地理院 標高タイル
+- 未確認: iPhone実機での区画切替時のカクつき（窓再構築はNode計測で市街地約0.4〜0.6秒）、FPS、見た目
