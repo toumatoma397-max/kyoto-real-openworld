@@ -2,8 +2,8 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage5';
-import { buildStation } from './station.js';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage5e';
+import { buildStation, STATION_COLORS } from './station.js?v=stage5e';
 import { buildBuildings } from './buildings.js?v=stage5';
 import { createBike } from './bike.js?v=stage5b';
 import { createFx } from './fx.js?v=stage4';
@@ -117,8 +117,8 @@ async function loadWorld() {
       const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
       m.update(); return m;
     };
-    const sm = { brown: std(0.33, 0.19, 0.1, 0, 0.35), glass: std(0.42, 0.58, 0.68, 0.7, 0.92), stone: std(0.66, 0.65, 0.62, 0, 0.3), dark: std(0.1, 0.11, 0.12, 0.3, 0.5), bronze: std(0.36, 0.24, 0.12, 0.75, 0.6) };
-    for (const [kind, data] of Object.entries(buildStation(world))) addMesh(data, sm[kind], `station_${kind}`, true);
+    const sm = Object.fromEntries(Object.entries(STATION_COLORS).map(([k, c]) => [k, std(...c)]));
+    for (const [kind, data] of Object.entries(buildStation(world))) addMesh(data, sm[kind], `station_${kind}`, kind !== 'brick');
     pos.y = world.heightAt(pos.x, pos.z);
   } catch (err) {
     window.__showError?.(`区画データ読込失敗: ${err.message}`);

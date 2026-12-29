@@ -19,7 +19,7 @@ for (const [id, pts] of near) for (let k = 1; k < pts.length; k++) {
 }
 assert.deepStrictEqual(hits.slice(0, 5), []);
 for (const s of stationSolids()) { // 全solidの中心で衝突する
-  const c = [0, 1].map((i) => s.ring.reduce((a, p) => a + p[i], 0) / 4);
+  const c = [0, 1].map((i) => s.ring.reduce((a, p) => a + p[i], 0) / s.ring.length);
   assert(w.collisionAt(c[0], c[1], w.tri(...c), BIKE_RADIUS), s.id);
 }
 const clear = ([px, pz]) => Math.min(...w.lines.filter((l) => l.kind === 'road').flatMap((l) => l.p.map(([x, z]) => Math.hypot(x - px, z - pz) - l.w / 2)));

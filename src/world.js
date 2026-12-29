@@ -1,5 +1,5 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
-import { STATION_SKIP, stationSolids } from './station.js';
+import { STATION_SKIP, stationSolids } from './station.js?v=stage5e';
 export const CHUNK = 500, CELL = 5, BIKE_RADIUS = 0.5;
 const MIN = -750, N = 301, LIFT = 0.08, SP = 2.5, HASH_CELL = 10, MAX_STEP = 0.4, WORLD_LIMIT = 740;
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5, service: 3.5, living_street: 4, pedestrian: 4, footway: 2, path: 1.8, cycleway: 2, steps: 2, track: 3 };
