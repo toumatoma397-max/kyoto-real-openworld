@@ -161,7 +161,7 @@ const MATS = {
 };
 
 let world = null;
-function addMesh(data, material, name, castShadows = false) {
+function addMesh(data, material, name, castShadows = false, ownMaterial = false) {
   if (!data.indices.length) return null;
   const mesh = new pc.Mesh(app.graphicsDevice);
   mesh.setPositions(data.positions);
@@ -173,7 +173,18 @@ function addMesh(data, material, name, castShadows = false) {
   const e = new pc.Entity(name);
   e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, material)], castShadows });
   app.root.addChild(e);
+  e._ownMaterial = ownMaterial ? material : null; // 窓ごとに作る素材だけ破棄対象
   return e;
+}
+// Entity破棄だけではMeshのGPUバッファが残るため、窓切替で明示解放する
+// （長時間走行でメモリを圧迫し、iPhoneで落ちる/発熱する経路の対策）。
+const destroyedOwn = new WeakSet(); // signBand等、複数chunkで共有する素材の二重破棄防止
+function destroyMeshEntity(e) {
+  if (!e) return;
+  for (const mi of e.render?.meshInstances || []) mi.mesh?.destroy();
+  for (const r of [e._ownMaterial, e._ownTexture])
+    if (r && !destroyedOwn.has(r)) { destroyedOwn.add(r); r.destroy(); }
+  e.destroy();
 }
 // 道路脇（電柱・信号・街灯・樹木・標識・柵等はOSM/PLATEAU実位置のみ。標示は道路中心線から生成）
 const cullNone = (m) => Object.assign(m, { cull: pc.CULLFACE_NONE });
@@ -200,7 +211,7 @@ let lastRoadsideObjects = { points: [], lines: [] };
 let showEstimated = false;
 try { showEstimated = localStorage.getItem('kr-estimated') === 'on'; } catch { /* 既定OFF */ }
 function addRoadside(objects) {
-  for (const e of roadsideEntities) e.destroy();
+  for (const e of roadsideEntities) destroyMeshEntity(e);
   roadsideEntities = [];
   lastRoadsideObjects = objects;
   currentRoadside = buildRoadside(world, objects, { showEstimated });
@@ -214,7 +225,7 @@ function addRoadside(objects) {
 // 区画窓のメッシュ群（窓を移るたびに破棄して作り直す）
 let windowEntities = [];
 function disposeWindow() {
-  for (const e of windowEntities) e.destroy();
+  for (const e of windowEntities) destroyMeshEntity(e);
   windowEntities = [];
 }
 // 観光名所（landmarks.js）。補助実位置データは一度だけ読み、届いたら現在の窓へ足す
@@ -224,7 +235,7 @@ const LANDMARK_MATS = {
   landmarkGold: Object.assign(mat(1, 1, 1, { metalness: 0.55, gloss: 0.6 }), { vertexColors: true, cull: pc.CULLFACE_NONE }),
 };
 function addLandmarks() {
-  for (const e of landmarkEntities) e.destroy();
+  for (const e of landmarkEntities) destroyMeshEntity(e);
   landmarkEntities = [];
   if (!world) return;
   const lm = buildLandmarks(world, landmarkExtra);
@@ -242,7 +253,7 @@ let crossingEntities = [], currentCrossings = [];
 let showCrossing = false;
 try { showCrossing = localStorage.getItem('kr-crossing') === 'on'; } catch { /* 既定OFF */ }
 function addCrossings() {
-  for (const e of crossingEntities) e.destroy();
+  for (const e of crossingEntities) destroyMeshEntity(e);
   crossingEntities = [];
   if (!world) return;
   if (!showCrossing) { world.setCrossingColliders([]); return; }
@@ -250,7 +261,7 @@ function addCrossings() {
   if (!built) { world.setCrossingColliders([]); return; }
   world.setCrossingColliders(built.colliders);
   const e = addMesh(built.kinds.crossing,
-    Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }), 'crossing', true);
+    Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }), 'crossing', true, true);
   if (e) crossingEntities.push(e);
 }
 const landuseLoader = createLanduseLoader();
@@ -258,7 +269,7 @@ const horizonLoader = createHorizonLoader();
 let horizonData = null, horizonEntity = null;
 function refreshHorizon(center) {
   if (!horizonData) return;
-  horizonEntity?.destroy();
+  destroyMeshEntity(horizonEntity); horizonEntity = null;
   horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK),
     horizonMat, 'horizon');
 }
@@ -268,10 +279,10 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   currentCrossings = crossings;
   refreshHorizon(center);
   minimap?.markDirty();
-  const addChunks = (chunks, mats, castShadows = false) => {
+  const addChunks = (chunks, mats, castShadows = false, ownKinds = null) => {
     for (const [key, c] of chunks)
       for (const [kind, material] of Object.entries(mats)) {
-        const e = addMesh(c[kind], material, `${kind}_${key}`, castShadows);
+        const e = addMesh(c[kind], material, `${kind}_${key}`, castShadows, !!ownKinds?.has(kind));
         if (e) windowEntities.push(e);
       }
   };
@@ -281,7 +292,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
       roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2],
       detail: fx.detail, detailDark: fx.detailDark,
-      signBand: Object.assign(mat(1, 1, 1), { vertexColors: true }) }, true);
+      signBand: Object.assign(mat(1, 1, 1), { vertexColors: true }) }, true, new Set(['signBand']));
   // サンガスタジアム外観（仮置き。ChatGPT仕様を実footprintに合わせて自前実装）
   const sanga = buildSangaStadium(world);
   if (sanga) {
@@ -292,7 +303,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
       sangaPitch: mat(0.22, 0.48, 0.24), sangaSteel: mat(0.55, 0.57, 0.6, { metalness: 0.6, gloss: 0.6 }),
     };
     for (const [kind, data] of Object.entries(sanga.kinds)) {
-      const e = addMesh(data, sm[kind], kind, true);
+      const e = addMesh(data, sm[kind], kind, true, true);
       if (e) windowEntities.push(e);
     }
     // 「SANGA STADIUM」文字（南面）
@@ -311,7 +322,8 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
     const [sx, sy, sz] = sanga.south;
     const sign = addMesh({ positions: [sx - 26, sy - 2.4, sz, sx + 26, sy - 2.4, sz, sx - 26, sy + 2.4, sz, sx + 26, sy + 2.4, sz],
       normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 0, 0, 1, 1, 1], indices: [0, 1, 2, 1, 3, 2] },
-      signMat, 'sanga_sign');
+      signMat, 'sanga_sign', false, true);
+    if (sign) sign._ownTexture = t;
     if (sign) windowEntities.push(sign);
   }
   addLandmarks();
@@ -323,7 +335,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
       tunnelLight: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE, useLighting: false, depthBias: -1, slopeDepthBias: -1 }),
     };
     for (const [kind, data] of Object.entries(tunnelShell.kinds)) {
-      const e = addMesh(data, tm[kind], kind);
+      const e = addMesh(data, tm[kind], kind, false, true);
       if (e) windowEntities.push(e);
     }
   }
