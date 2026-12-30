@@ -1,4 +1,4 @@
-# 京都OW 人物フィッティング
+# KYOTO RIDE 人物フィッティング
 
 仮モデル（character.js）と Mint人物モデルを切り替えて確認するページ。
 公開URL: https://toumatoma397-max.github.io/kyoto-real-openworld/fitting/?v=fit3
