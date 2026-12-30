@@ -62,9 +62,11 @@ const krs = buildRoadside(kw, await roadside.getWindow(32, 7));
 console.log('kyoto station roadside', krs.stats, `${Date.now() - t0}ms`);
 assert.ok(krs.stats.trees > 100, 'real trees in Kyoto');
 assert.ok(krs.stats.signals > 30, 'real signals in Kyoto');
-assert.ok(krs.stats.tris < 90000, 'kyoto triangle budget');
+// treeall1: 全木v8減面LOD化で京都駅roadsideは約19万三角形（透摩指示「全部にして」）。
+// 描画回数は不変（結合メッシュ）。実機FPSで再判定する。
+assert.ok(krs.stats.tris < 210000, 'kyoto triangle budget');
 assert.ok(krs.stats.draws <= 9 * 17, 'kyoto draw budget');
-assert.ok(krs.stats.maxChunkTris < 17500, 'kyoto per-chunk triangle budget');
+assert.ok(krs.stats.maxChunkTris < 95000, 'kyoto per-chunk triangle budget');
 assert.ok(Date.now() - t0 < 2000, 'build time sane');
 
 console.log('PASS roadside');

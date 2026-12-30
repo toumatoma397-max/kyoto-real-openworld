@@ -36,3 +36,27 @@ const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
 assert.ok(roadside.includes('options.heroKeys'), 'hero suppression');
 assert.ok(main.includes('addRoadside(objects, false)'), 'load failure fallback');
 console.log('treev8.test PASS');
+
+// treeall1: 全置換LOD。冬落葉は葉なし（白三角なし）、常緑は葉あり、LOD帯と刻印
+import { stampTree, treeLodFor, treeLodGeometry } from '../src/trees.js';
+assert.equal(treeLodFor(50, 'standard'), 0);
+assert.equal(treeLodFor(200, 'standard'), 1);
+assert.equal(treeLodFor(500, 'standard'), 2);
+assert.equal(treeLodFor(900, 'standard'), 3);
+assert.ok(treeLodFor(200, 'high') <= treeLodFor(200, 'lite'));
+assert.equal(treeLodGeometry('zelkova', 'winter', 0, false).leaf, null, 'winter deciduous no leaf');
+assert.ok(treeLodGeometry('zelkova', 'winter', 0, true).leaf, 'winter evergreen leaf');
+assert.ok(treeLodGeometry('cherry', 'spring', 0).leaf.tris > 0);
+for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+  const m = { positions: [], normals: [], uvs: [], indices: [], colors: [] };
+  const tris = stampTree(m, { x: 0, z: 0, gy: 0, h: 7, crownR: 2, th: 0.1,
+    species: 'cherry', season, snow: season === 'winter' ? 0.8 : 0, lod: 1, yaw: 0.5 });
+  assert.ok(tris > 0 && m.indices.length === tris * 3);
+  assert.ok(m.positions.every(Number.isFinite));
+  assert.equal(m.colors.length, m.positions.length / 3 * 4);
+  if (season === 'winter') assert.ok(tris < 200, 'winter wood only, no snow pyramid');
+}
+const roadsideAll = fs.readFileSync(path.join(root, 'src/roadside.js'), 'utf8');
+assert.ok(!roadsideAll.includes('octa(c.canopy, p.x'), 'no octa real trees');
+assert.ok(roadsideAll.includes('stampV8'), 'all trees stamped v8');
+console.log('treeall1 PASS');

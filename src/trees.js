@@ -6,6 +6,10 @@
 // 結合メッシュ樹冠、推定森林・川辺植生も従来どおり。樹種はOSMに無いため
 // 決定的ハッシュによる推定割当（春の桜色1/4と整合）。常緑推定は対象外。
 // 冬は落葉モデルが無いため差し替えなし（既存の枝表現）。出典はREADME/credit参照。
+// treeall1（2026-12-30 透摩指示「全部にして」）: 近距離hero以外も全てv8由来の
+// 減面LOD（tools/tree_lod_pack.py生成、tree-lod-data.js）を結合メッシュへ刻む。
+// 冬の落葉樹は幹・枝のみ（白い三角錐樹冠は出さない。雪は枝上面へ薄く色付け）。
+import { TREE_LOD_DATA } from './tree-lod-data.js?v=treeall1';
 export const TREE_MODELS = {
   zelkova: { summer: 'assets/tree-zelkova-summer.glb.gz.b64', autumn: 'assets/tree-zelkova-autumn.glb.gz.b64', height: 6.94, tris: { summer: 14948, autumn: 51208 } },
   cherry: { summer: 'assets/tree-cherry-summer.glb.gz.b64', autumn: 'assets/tree-cherry-autumn.glb.gz.b64', spring: ['assets/tree-cherry-spring.glb.gz.b64.part00', 'assets/tree-cherry-spring.glb.gz.b64.part01'], height: 6.32, tris: { summer: 12868, autumn: 43208, spring: 103558 } },
@@ -129,4 +133,100 @@ export function createHeroTrees(pc, app) {
     }
   }
   return { set, update, clear, get count() { return entities.length; } };
+}
+
+// ---- 全置換LOD（treeall1） ----
+// 距離帯（窓中心から）: L0近/L1中/L2遠/L3超遠。画質で帯を伸縮。
+export const TREE_LOD_BANDS = {
+  lite: [90, 220, 480],
+  standard: [130, 320, 650],
+  high: [180, 450, 800],
+};
+export function treeLodFor(dist, quality = 'standard') {
+  const b = TREE_LOD_BANDS[quality] || TREE_LOD_BANDS.standard;
+  return dist < b[0] ? 0 : dist < b[1] ? 1 : dist < b[2] ? 2 : 3;
+}
+const lodCache = new Map();
+export function decodeTreeLod(b64) {
+  if (lodCache.has(b64)) return lodCache.get(b64);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const dv = new DataView(bytes.buffer);
+  const nv = dv.getUint32(0, true), ni = dv.getUint32(4, true);
+  const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3),
+    nor = new Float32Array(nv * 3);
+  let o = 8;
+  for (let i = 0; i < nv; i++, o += 12) {
+    pos[i * 3] = dv.getInt16(o, true) / 1000;
+    pos[i * 3 + 1] = dv.getInt16(o + 2, true) / 1000;
+    pos[i * 3 + 2] = dv.getInt16(o + 4, true) / 1000;
+    col[i * 3] = bytes[o + 6] / 255; col[i * 3 + 1] = bytes[o + 7] / 255;
+    col[i * 3 + 2] = bytes[o + 8] / 255;
+    nor[i * 3] = dv.getInt8(o + 9) / 127; nor[i * 3 + 1] = dv.getInt8(o + 10) / 127;
+    nor[i * 3 + 2] = dv.getInt8(o + 11) / 127;
+  }
+  const idx = new Uint16Array(bytes.buffer, o, ni);
+  const out = { pos, col, nor, idx, tris: ni / 3 };
+  lodCache.set(b64, out);
+  return out;
+}
+export function treeLodGeometry(species, season, lod, evergreen = false) {
+  const sp = TREE_LOD_DATA[species] || TREE_LOD_DATA.zelkova;
+  const variant = season === 'autumn' ? 'autumn'
+    : season === 'spring' && species === 'cherry' ? 'spring' : 'summer';
+  return {
+    height: sp.height,
+    wood: decodeTreeLod(sp.wood[lod]),
+    // 冬の落葉樹は葉なし（幹・枝のみ）。常緑は冬も葉あり。
+    leaf: season === 'winter' && !evergreen ? null : decodeTreeLod(sp[variant][lod]),
+  };
+}
+const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
+// 結合メッシュ（頂点色あり）へv8減面木を1本刻む。戻り値は三角形数。
+export function stampTree(m, o) {
+  const species = o.species || 'zelkova'; // 常緑推定はケヤキ形状を濃緑に
+  const lod = o.lod ?? treeLodFor(o.dist ?? 0, o.quality);
+  const g = treeLodGeometry(species, o.season, lod, o.evergreen);
+  const sy = clampN((o.h || 6.5) / g.height, 0.4, 2.6);
+  const crownScale = o.crownR ? clampN(o.crownR / 1.9, 0.4, 2.4) : sy;
+  const sxz = Math.sqrt(sy * crownScale) * (o.shrub ? 1.15 : 1);
+  const cos = Math.cos(o.yaw || 0), sin = Math.sin(o.yaw || 0);
+  const vary = 0.92 + (o.th ?? 0.5) * 0.16;
+  const snow = clampN(o.snow || 0, 0, 1);
+  let tris = 0;
+  const stampPart = (part, isLeaf) => {
+    if (!part) return;
+    const base = m.positions.length / 3;
+    const nv = part.pos.length / 3;
+    for (let i = 0; i < nv; i++) {
+      const lx = part.pos[i * 3] * sxz, ly = part.pos[i * 3 + 1] * sy,
+        lz = part.pos[i * 3 + 2] * sxz;
+      const x = o.x + lx * cos + lz * sin, z = o.z - lx * sin + lz * cos;
+      const y = o.gy - 0.08 + ly;
+      m.positions.push(x, y, z);
+      const nx = part.nor[i * 3], ny = part.nor[i * 3 + 1], nz = part.nor[i * 3 + 2];
+      m.normals.push(nx * cos + nz * sin, ny, -nx * sin + nz * cos);
+      m.uvs.push(x / 4, z / 4);
+      let r = part.col[i * 3], gg = part.col[i * 3 + 1], b = part.col[i * 3 + 2];
+      if (isLeaf && o.evergreen) { // 常緑: 濃緑へ寄せ、明暗は元の葉色から
+        const lum = 0.35 + (r + gg + b) / 3;
+        r = 0.13 * lum * 1.6; gg = 0.30 * lum * 1.6; b = 0.16 * lum * 1.6;
+      } else if (isLeaf && o.season === 'spring' && species !== 'cherry') {
+        r = r * 0.75 + 0.10; gg = gg * 0.85 + 0.12; b = b * 0.75 + 0.05; // 新緑
+      }
+      // 雪は上面に薄く（三角錐の積雪塊は作らない）
+      const topness = clampN((part.pos[i * 3 + 1] / g.height - 0.55) / 0.45, 0, 1);
+      const sw = snow * topness * (isLeaf ? 0.45 : 0.30);
+      r = (r * (1 - sw) + 0.94 * sw) * vary;
+      gg = (gg * (1 - sw) + 0.96 * sw) * vary;
+      b = (b * (1 - sw) + 1.0 * sw) * vary;
+      m.colors.push(clampN(r, 0, 1), clampN(gg, 0, 1), clampN(b, 0, 1), 1);
+    }
+    for (let i = 0; i < part.idx.length; i++) m.indices.push(base + part.idx[i]);
+    tris += part.tris;
+  };
+  if (!o.shrub) stampPart(g.wood, false);
+  stampPart(g.leaf, true);
+  return tris;
 }

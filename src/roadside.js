@@ -9,6 +9,7 @@ import { clamp } from './util.js?v=util1';
 import { pointParts, ROADSIDE_DETAIL_DEFAULTS } from './roadside-details.js?v=citymod1';
 import { buildEstimatedRecords } from './estimated-detail.js?v=citymod1';
 import { canopyColor, canopyScale, isEvergreen, leafLitterColor, forestCapFor, normalizeRiverRecord, riversideCapFor, riversideLodFor, riversideColor } from './season.js?v=riverside1';
+import { stampTree, speciesForHash, treeLodFor } from './trees.js?v=treeall1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];
@@ -123,12 +124,22 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
   };
   const season = options.season || 'summer';
   const snowAmt = Math.min(1, Math.max(0, options.snowAmount || 0));
+  // treeall1: 全ての木をKYOTO TREE v8減面LODで刻む（hero近距離GLBは除く）
+  const stampV8 = (c, x, z, gy, h, crownR, th, extra = {}) => {
+    const dist = Math.hypot(x - ccx * 500, z - ccz * 500);
+    const lod = Math.min(3, treeLodFor(dist, options.quality || 'standard') + (extra.lodBoost || 0));
+    const evergreen = extra.evergreen ?? isEvergreen(th);
+    stats.treeTris += stampTree(c.canopy, { x, z, gy, h, crownR, th, lod,
+      species: speciesForHash(th), evergreen, season, snow: snowAmt,
+      yaw: (hashStr(`${Math.round(x)},${Math.round(z)}`) % 628) / 100, ...extra });
+    stats.v8Trees++; stats.treeLod[lod]++;
+  };
   const stats = { dashes: 0, edgeLines: 0, trees: 0, heroTrees: 0, lamps: 0, signals: 0,
     towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
     barriers: 0, skipped: 0, vending: 0, busStops: 0, benches: 0, bollards: 0,
     cycleBarriers: 0, gates: 0, retainingWalls: 0, retainingSkipped: 0,
     estimatedPoles: 0, estimatedWires: 0, estimatedCurbs: 0, estimatedDrainage: 0,
-    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0, riverside: 0, riversideSkipped: 0 };
+    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0, riverside: 0, riversideSkipped: 0, v8Trees: 0, treeTris: 0, treeLod: [0, 0, 0, 0] };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -230,38 +241,13 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
       if (world.collisionAt(p.x, p.z, gy, 0.3)?.kind === 'building') { stats.skipped++; continue; }
       const h = clamp(p.h || 6.5, 3, 18);
       const crownR = clamp(p.crown ? p.crown / 2 : h * 0.28, 1.1, 4.5);
-      // 近距離モデル（trees.js）へ差し替える木は幹・樹冠を描かない（衝突・落ち葉は維持）
+      // 近距離hero（原寸GLB）以外は全てv8減面LODで刻む（treeall1）。
+      // 冬の落葉樹は幹・枝のみで、白い三角錐樹冠は出さない。
       const hero = options.heroKeys?.has(`${p.x},${p.z}`);
       if (hero) stats.heroTrees++;
-      if (!hero) prism(c.trunk, p.x, p.z, gy - 0.2, gy + h * 0.48, 0.16, 0.1, 5);
       const gh = hashStr(`${p.x},${p.z}`);
       const th = (gh % 1000) / 1000;
-      const evergreen = isEvergreen(th);
-      const cs = canopyScale(season, evergreen);
-      if (!hero) {
-        if (season === 'winter' && !evergreen) {
-          // 落葉樹は枝だけ（幹から斜めの枝3本）
-          for (let i = 0; i < 3; i++) {
-            const a = gh % 628 / 100 + i * 2.1;
-            beam(c.trunk, [p.x, gy + h * 0.45, p.z],
-              [p.x + Math.cos(a) * crownR * 0.9, gy + h * (0.78 + i * 0.07), p.z + Math.sin(a) * crownR * 0.9], 0.09);
-          }
-        }
-        c.canopy.curColor = canopyColor(season, th, { evergreen, snow: snowAmt * 0.55 });
-        octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR * cs, h * 0.34 * cs, crownR * cs);
-        // 樹冠を3つの塊にして丸みを出す（位置は決定的ハッシュ、実位置は幹）
-        for (let i = 0; i < 2; i++) {
-          const a = (gh >> (i * 5)) % 628 / 100;
-          c.canopy.curColor = canopyColor(season, (th + 0.37 * (i + 1)) % 1, { evergreen, snow: snowAmt * 0.55 });
-          octa(c.canopy, p.x + Math.cos(a) * crownR * 0.55, gy + h * (0.62 + i * 0.16),
-            p.z + Math.sin(a) * crownR * 0.55, crownR * 0.62 * cs, h * 0.24 * cs, crownR * 0.62 * cs);
-        }
-        if (snowAmt > 0.15) { // 樹冠上面の積雪
-          c.canopy.curColor = [0.94, 0.96, 1, 1];
-          octa(c.canopy, p.x, gy + h * 0.74 + h * 0.30 * cs, p.z,
-            crownR * 0.72 * cs, h * 0.10 * cs * snowAmt + 0.05, crownR * 0.72 * cs);
-        }
-      }
+      if (!hero) stampV8(c, p.x, p.z, gy, h, crownR, th);
       if (season === 'autumn' || season === 'winter') { // 落ち葉絨毯（実在木の下）
         c.detail.curColor = leafLitterColor(th);
         const lr = crownR * 1.25;
@@ -860,28 +846,13 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
               c.canopy.curColor = riversideColor(kind, season, (th + 0.5) % 1, snowAmt);
               octa(c.canopy, x, gy + hgt + 0.16, z, 0.09, 0.24, 0.09);
             } else if (kind === 'shrub') {
+              // 低木もv8葉LODを縮小して使う（冬は常緑扱いで葉を残す）
               const r = 0.7 + th * 0.9;
-              c.canopy.curColor = riversideColor(kind, season, th, snowAmt);
-              octa(c.canopy, x, gy + r * 0.75, z, r, r * 0.72, r);
-              if (lod === 0) {
-                c.canopy.curColor = riversideColor(kind, season, (th + 0.33) % 1, snowAmt);
-                octa(c.canopy, x + r * 0.55, gy + r * 0.55, z + r * 0.3, r * 0.62, r * 0.5, r * 0.62);
-              }
-              if (snowAmt > 0.15) {
-                c.canopy.curColor = [0.94, 0.96, 1, 1];
-                octa(c.canopy, x, gy + r * 1.32, z, r * 0.66, r * 0.16 * snowAmt + 0.03, r * 0.66);
-              }
-            } else { // 水辺の樹木（既存樹木生成の再利用、衝突なしの推定）
+              stampV8(c, x, z, gy - r * 0.9, r * 2.4, r, th,
+                { shrub: true, evergreen: true, lodBoost: 1 });
+            } else { // 水辺の樹木（v8減面LOD、衝突なしの推定）
               const h = 5.5 + th * 5, crownR = 1.4 + th * 1.6;
-              const evergreen = isEvergreen(th);
-              const cs = canopyScale(season, evergreen);
-              prism(c.trunk, x, z, gy - 0.2, gy + h * 0.48, 0.15, 0.09, 5);
-              c.canopy.curColor = riversideColor(kind, season, th, snowAmt);
-              octa(c.canopy, x, gy + h * 0.74, z, crownR * cs, h * 0.34 * cs, crownR * cs);
-              if (lod === 0) {
-                c.canopy.curColor = riversideColor(kind, season, (th + 0.37) % 1, snowAmt);
-                octa(c.canopy, x + crownR * 0.5, gy + h * 0.6, z, crownR * 0.6 * cs, h * 0.22 * cs, crownR * 0.6 * cs);
-              }
+              stampV8(c, x, z, gy, h, crownR, th, { lodBoost: 1 });
             }
             stats.riverside++;
           }
@@ -917,16 +888,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
         const c = get(x, z);
         const h = 7 + th * 8, crownR = 1.8 + th * 1.9;
         const evergreen = isEvergreen(th) || slope > 0.55;
-        const cs = canopyScale(season, evergreen);
-        prism(c.trunk, x, z, gy - 0.3, gy + h * 0.45, 0.20, 0.12, 5);
-        c.canopy.curColor = canopyColor(season, th, { evergreen, snow: snowAmt * 0.6 });
-        // 遠景LOD: 推定森林は樹冠1塊のみ（実在木は3塊）
-        octa(c.canopy, x, gy + h * 0.72, z, crownR * cs, h * 0.36 * cs, crownR * cs);
-        if (snowAmt > 0.15) {
-          c.canopy.curColor = [0.94, 0.96, 1, 1];
-          octa(c.canopy, x, gy + h * 0.72 + h * 0.32 * cs, z,
-            crownR * 0.7 * cs, h * 0.09 * cs * snowAmt + 0.05, crownR * 0.7 * cs);
-        }
+        stampV8(c, x, z, gy, h, crownR, th, { evergreen, lodBoost: 1 });
         stats.forestTrees++;
       }
     }
