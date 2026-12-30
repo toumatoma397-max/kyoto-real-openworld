@@ -67,8 +67,8 @@ export function audioParams(kmh, gas) {
     rpm,
     hz: 42 + rpm * 165,
     filterHz: 420 + rpm * 2400 + (gas ? 500 : 0),
-    engGain: 0.035 + rpm * 0.055 + (gas ? 0.028 : 0),
-    windGain: windT ** 1.6 * 0.15,
+    engGain: 0.10 + rpm * 0.16 + (gas ? 0.05 : 0),
+    windGain: windT ** 1.6 * 0.24,
     windHz: 380 + v * 7,
   };
 }
@@ -129,8 +129,8 @@ export function rainParams(intensity, speedMs = 0) {
   const i = clamp(intensity || 0, 0, 1);
   const speedBoost = 1 + clamp(Math.abs(speedMs) / 30, 0, 1) * 0.25;
   return {
-    lowGain: i * 0.11 * speedBoost,   // ざーっという低めの層
-    highGain: i * 0.045 * speedBoost, // ぱらぱら感の高めの層
+    lowGain: i * 0.20 * speedBoost,   // ざーっという低めの層
+    highGain: i * 0.085 * speedBoost, // ぱらぱら感の高めの層
     lowHz: 900 + i * 500,
     highHz: 3800 + i * 1200,
   };
@@ -169,12 +169,18 @@ export function createEngineAudio() {
   let ambEnv = { hour: 12, weather: 'clear', urban: 0.4, waterDist: Infinity };
   let ambGain, leavesGain, leavesFilter, riverGain, cityGain, insectGain, insectOsc;
   let ambAppliedAt = -1, nextBirdAt = 0, nextCarAt = 0, leafWander = 1;
-  let resumePending = false;
+  let resumePending = false, lastResumeAt = 0;
   // 開始・再開の試行。失敗しても例外も rejection も外へ出さない。
   // 失敗したままなら次の pointerdown / keydown（start経由）で再試行される。
-  function tryResume() {
+  function tryResume(force = false) {
     if (!ctx || ctx.state === 'running' || resumePending) return;
+    // 操作起点（force）は即時、それ以外（update/statechange）は2秒間隔に絞る
+    const now = Date.now();
+    if (!force && now - lastResumeAt < 2000) return;
+    lastResumeAt = now;
     resumePending = true;
+    // iOSでPromiseが返ってこないことがあるため、固まったら次の操作で再試行できるよう戻す
+    setTimeout(() => { resumePending = false; }, 1500);
     try {
       const p = ctx.resume?.();
       if (p && typeof p.then === 'function') {
@@ -255,13 +261,41 @@ export function createEngineAudio() {
     src.connect(f); f.connect(g); g.connect(out);
     src.start(t, Math.random()); src.stop(t + dur + 0.05);
   }
+  // iOS: サイレントスイッチONでも鳴らすため再生カテゴリを宣言する
+  // （AudioSession API、Safari 16.4+。無い環境では無視）
+  function setPlaybackSession() {
+    try {
+      const nav = window.navigator || globalThis.navigator;
+      if (nav && nav.audioSession) nav.audioSession.type = 'playback';
+    } catch { /* 対応していない環境では従来どおり */ }
+  }
+  // iOS定番のunlock: ユーザー操作の中で無音バッファを1回鳴らす
+  function unlockBuffer() {
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      src.connect(ctx.destination); src.start(0);
+    } catch { /* 失敗しても次の操作で再試行 */ }
+  }
   function start() {
-    if (started) { tryResume(); return; }
+    setPlaybackSession();
+    if (started) { unlockBuffer(); tryResume(true); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
       ctx = new AC();
-      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ctx.destination);
+      // 割り込み（着信・他アプリ）で止まったら、見えている間は復帰を試みる
+      ctx.onstatechange = () => {
+        if (started && ctx.state !== 'running' && !document.hidden) tryResume();
+      };
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 1.0;
+      // 音量を上げた分のピークをコンプレッサーで抑える（無い環境は直結）
+      if (ctx.createDynamicsCompressor) {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -18; comp.ratio.value = 6;
+        master.connect(comp); comp.connect(ctx.destination);
+      } else master.connect(ctx.destination);
+      unlockBuffer();
       engFilter = ctx.createBiquadFilter(); engFilter.type = 'lowpass'; engFilter.frequency.value = 700; engFilter.Q.value = 2;
       engGain = ctx.createGain(); engGain.gain.value = 0;
       engOsc = ctx.createOscillator(); engOsc.type = 'sawtooth'; engOsc.frequency.value = 55;
@@ -297,7 +331,7 @@ export function createEngineAudio() {
       [rainHighFilter, rainHighGain] = mkRain('bandpass', 4200);
       applyRain(0);
       // 環境音の常時層。ノイズ源は雨音と共有し、層ごとにフィルタで色を分ける
-      ambGain = ctx.createGain(); ambGain.gain.value = 0.9; ambGain.connect(master);
+      ambGain = ctx.createGain(); ambGain.gain.value = 1.8; ambGain.connect(master);
       const mkAmb = (type, freq, q, rate) => {
         const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
         src.playbackRate.value = rate;
@@ -320,7 +354,7 @@ export function createEngineAudio() {
       insectOsc.start(); lfo.start();
       applyAmbient(0);
       started = true;
-      tryResume();
+      tryResume(true);
     } catch {
       // 音が出なくても走行は続ける。作りかけの ctx は捨てて次のタップで作り直す
       swallowAudioPromise(ctx?.close?.());
@@ -329,13 +363,36 @@ export function createEngineAudio() {
   }
   // iOS: ユーザー操作の中でしか開始できない。失敗時は次の操作で再試行
   window.addEventListener('pointerdown', start, { passive: true });
+  window.addEventListener('touchend', start, { passive: true });
+  window.addEventListener('click', start, { passive: true });
   window.addEventListener('keydown', start);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) swallowAudioPromise(ctx?.suspend?.());
-    else if (started) tryResume();
+    else if (started) tryResume(true);
   });
   return {
     get muted() { return muted; },
+    get state() { return !ctx ? '未開始' : ctx.state === 'running' ? (muted ? 'ミュート中' : '再生中') : ctx.state; },
+    unlock() { start(); return this.state; },
+    // 設定の「音テスト」用: 開始・再開して確認音を2音鳴らす。ミュート中でも鳴らす
+    playTestTone() {
+      start();
+      if (!ctx) return this.state;
+      tryResume(true);
+      try {
+        const t = ctx.currentTime + 0.03;
+        [880, 1318].forEach((hz, i) => {
+          const osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.value = hz;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0, t + i * 0.18);
+          g.gain.linearRampToValueAtTime(0.28, t + i * 0.18 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.18 + 0.16);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(t + i * 0.18); osc.stop(t + i * 0.18 + 0.2);
+        });
+      } catch { /* 鳴らせなくても状態表示で分かる */ }
+      return this.state;
+    },
     setRain(intensity) { rainIntensity = clamp(intensity || 0, 0, 1); applyRain(0); },
     get rainIntensity() { return rainIntensity; },
     // 環境音: 場所・時刻・天候を渡す（main.js が約0.5秒ごとに更新）
@@ -371,9 +428,10 @@ export function createEngineAudio() {
       } catch { return false; }
       return true;
     },
-    toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.9; if (!muted) start(); return muted; },
+    toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 1.0; if (!muted) start(); return muted; },
     update(speed, gas) {
-      if (!started || !ctx || ctx.state !== 'running') return;
+      if (!started || !ctx) return;
+      if (ctx.state !== 'running') { tryResume(); return; }
       const kmh = Math.abs(speed) * 3.6;
       const gear = gearForKmh(kmh);
       const t = ctx.currentTime;

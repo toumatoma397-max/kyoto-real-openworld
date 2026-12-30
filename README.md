@@ -1150,3 +1150,19 @@ opacityMap適用済みだった）。花びらの桃色も濃くし、UVのセ�
 実測総三角形: 八木東IC 262k・園部駅 293k・園部IC 291k（京都駅741kより軽い）。
 npm test全通過（tests/north1.test.mjs追加）。公開URL ?v=north1、実機確認待ち
 （八木IC接続部・園部市街地・FPS）。Phase2（日吉）はチャッピー報告・返答後。
+
+## audiofix2（2026-12-31）スマホで音が出ない修正
+透摩実機報告「スマホやと音出ない」。原因候補を全部潰した:
+- iOSサイレントスイッチ: AudioSession APIで type='playback' を宣言
+  （Safari 16.4+、無い環境は従来どおり）。
+- 開始条件: pointerdownに加えtouchend/clickでも開始、操作の中で
+  無音バッファを鳴らす定番unlock、割り込み（interrupted/suspended）
+  後はupdate/statechange/画面復帰で復帰試行（2秒間隔に制限、
+  resume Promiseが返らない場合の固まりもタイムアウトで解消）。
+- 音量: エンジン音ゲインを約2.5倍、雨音・環境音も増量し、
+  マスターにコンプレッサーを入れてピークを抑制。従来は低音中心で
+  スマホスピーカーではほぼ聞こえない水準だった。
+- 設定に「音テスト」ボタン追加（確認音2音＋状態表示:
+  再生中/ミュート中/suspended等）。
+tests/audiofix2.test.mjs追加、npm test全通過。
+公開URL ?v=audiofix2、実機確認待ち（音テストが鳴るか、走行音）。

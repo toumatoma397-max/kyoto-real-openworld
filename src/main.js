@@ -32,7 +32,7 @@ import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
 import { createPhysics, createLegacyPhysics } from './physics.js?v=slopefix1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
-import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=audiofix1';
+import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=audiofix2';
 import { urbanFactor, nearestWaterDistance } from './ambient.js?v=ambient1';
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
@@ -868,6 +868,12 @@ function toggleButton(label, top, onTap) {
   actionButton(`${label}：入`, top, (el) => { el.textContent = `${label}：${onTap() ? '入' : '切'}`; });
 }
 toggleButton('音', 102, () => !engineAudio.toggleMute());
+// 音が出ない時の切り分け用: 押すと確認音が鳴り、状態（再生中/ミュート中/suspended等）を表示
+actionButton('音テスト：押して確認', 0, (el) => {
+  const st = engineAudio.playTestTone();
+  el.textContent = `音テスト：${st}`;
+  setTimeout(() => { el.textContent = `音テスト：${engineAudio.state}`; }, 600);
+});
 // 環境音（鳥・虫・ざわめき・川・市街の生活音）。選択は端末に保存する
 try { engineAudio.setAmbientEnabled(localStorage.getItem('kr-ambient') !== 'off'); } catch { /* 保存が無くても既定で鳴る */ }
 actionButton(`環境音：${engineAudio.ambientEnabled ? '入' : '切'}`, 0, (el) => {
