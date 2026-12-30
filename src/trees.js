@@ -171,8 +171,8 @@ export function decodeTreeLod(b64) {
   lodCache.set(b64, out);
   return out;
 }
-export function treeLodGeometry(species, season, lod, evergreen = false) {
-  const sp = TREE_LOD_DATA[species] || TREE_LOD_DATA.zelkova;
+export function treeLodGeometry(species, season, lod, evergreen = false, data = TREE_LOD_DATA) {
+  const sp = data[species] || data.zelkova;
   const variant = season === 'autumn' ? 'autumn'
     : season === 'spring' && species === 'cherry' ? 'spring' : 'summer';
   return {
@@ -187,7 +187,7 @@ const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
 export function stampTree(m, o) {
   const species = o.species || 'zelkova'; // 常緑推定はケヤキ形状を濃緑に
   const lod = o.lod ?? treeLodFor(o.dist ?? 0, o.quality);
-  const g = treeLodGeometry(species, o.season, lod, o.evergreen);
+  const g = treeLodGeometry(species, o.season, lod, o.evergreen, o.lodData);
   const sy = clampN((o.h || 6.5) / g.height, 0.4, 2.6);
   const crownScale = o.crownR ? clampN(o.crownR / 1.9, 0.4, 2.4) : sy;
   const sxz = Math.sqrt(sy * crownScale) * (o.shrub ? 1.15 : 1);

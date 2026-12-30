@@ -1,0 +1,112 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KYOTO RIDE 木プレビュー</title>
+<style>
+:root{color-scheme:light dark;--bg:#dfe7ee;--ink:#1f2a47;--card:#fbfaf7;--line:#b9c2cc}
+@media(prefers-color-scheme:dark){:root{--bg:#171b28;--ink:#e8e6e1;--card:#232941;--line:#444c6b}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+#view{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;display:block;touch-action:none}
+#info{position:absolute;left:8px;top:6px;background:rgba(0,0,0,.45);color:#fff;padding:4px 8px;border-radius:6px;pointer-events:none}
+#panel{max-height:46%;overflow:auto;padding:8px}
+@media(orientation:landscape){body{flex-direction:row}#panel{max-height:none;height:100%;width:300px}}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
+.row b{width:4.5em;flex:none}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+button.on{background:#2e7d4f;color:#fff;border-color:#2e7d4f}
+.note{line-height:1.6;opacity:.85}
+</style></head><body>
+<div id="view"><canvas id="c"></canvas><div id="info">読み込み中…</div></div>
+<div id="panel">
+<div class="row" id="species"><b>樹種</b></div>
+<div class="row" id="season"><b>季節</b></div>
+<div class="row" id="lod"><b>LOD</b></div>
+<div class="row" id="opts"><b>条件</b></div>
+<div class="row" id="ver"><b>比較</b></div>
+<p class="note">ドラッグで回転、ピンチ／ホイールでズーム。白い柱は身長1.7mの目安。
+「修正前」はtreeall1の頂点クラスタリング減面、「修正後」は現在のゲームと同じ描画です。
+原寸heroは近距離用のGLBそのまま（冬は落葉モデルが無いため幹枝LODで表示）。</p>
+</div>
+<script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
+<script type="module">
+import * as pc from '../vendor/playcanvas.min.mjs';
+import { stampTree, createHeroTrees, modelFileFor, TREE_MODELS } from '../src/trees.js?v=treefix1';
+import { TREE_LOD_DATA as BEFORE } from './tree-lod-data-before.js?v=treefix1';
+const $=id=>document.getElementById(id);
+const state={species:'zelkova',season:'winter',lod:1,snow:true,evergreen:false,before:false};
+const app=new pc.Application($('c'),{graphicsDeviceOptions:{antialias:true}});
+app.graphicsDevice.maxPixelRatio=Math.min(devicePixelRatio,2);
+app.scene.ambientLight=new pc.Color(.5,.52,.55);
+const cam=new pc.Entity('cam');cam.addComponent('camera',{fov:38,clearColor:new pc.Color(.62,.70,.80)});
+app.root.addChild(cam);
+const sun=new pc.Entity('sun');sun.addComponent('light',{type:'directional',intensity:1.15});
+sun.setLocalEulerAngles(48,35,0);app.root.addChild(sun);
+const mat=(r,g,b,extra={})=>{const m=new pc.StandardMaterial();m.diffuse=new pc.Color(r,g,b);Object.assign(m,extra);m.update();return m;};
+const ground=new pc.Entity('ground');ground.addComponent('render',{type:'cylinder',material:mat(.45,.52,.42)});
+ground.setLocalScale(14,.1,14);ground.setLocalPosition(0,-.05,0);app.root.addChild(ground);
+const pole=new pc.Entity('pole');pole.addComponent('render',{type:'box',material:mat(.95,.95,.95)});
+pole.setLocalScale(.08,1.7,.08);pole.setLocalPosition(2.6,.85,0);app.root.addChild(pole);
+const canopyMat=mat(1,1,1,{vertexColors:true,cull:pc.CULLFACE_NONE});
+let treeEntity=null;const hero=createHeroTrees(pc,app);
+async function rebuild(){
+  if(treeEntity){for(const mi of treeEntity.render?.meshInstances||[])mi.mesh?.destroy();treeEntity.destroy();treeEntity=null;}
+  hero.clear();
+  const spName={zelkova:'ケヤキ',cherry:'桜',ginkgo:'イチョウ',maple:'モミジ'}[state.species];
+  const seName={spring:'春',summer:'夏',autumn:'秋',winter:'冬'}[state.season];
+  if(state.lod==='hero'&&state.season!=='winter'){
+    const file=modelFileFor(state.species,state.season,state.species==='cherry'&&state.season==='spring');
+    $('info').textContent='原寸GLB読み込み中…';
+    const rel=(Array.isArray(file)?file:[file]).map(f=>'../'+f);
+    const ok=await hero.set([{key:'p',x:0,z:0,h:7,species:state.species,yaw:.4,file:rel.length>1?rel:rel[0]}],()=>0);
+    $('info').textContent=ok?`${spName}・${seName}・原寸hero（高さ約7m）`:'原寸GLBの読み込みに失敗';
+    return;
+  }
+  const lod=state.lod==='hero'?0:state.lod;
+  const m={positions:[],normals:[],uvs:[],colors:[],indices:[]};
+  const tris=stampTree(m,{x:0,z:0,gy:0,h:7,crownR:2,th:.1,lod,species:state.species,
+    evergreen:state.evergreen,season:state.season,snow:state.snow?.8:0,yaw:.4,
+    lodData:state.before?BEFORE:undefined});
+  let maxY=0,maxR=0;
+  for(let i=0;i<m.positions.length;i+=3){maxY=Math.max(maxY,m.positions[i+1]);
+    maxR=Math.max(maxR,Math.hypot(m.positions[i],m.positions[i+2]));}
+  const mesh=new pc.Mesh(app.graphicsDevice);
+  mesh.setPositions(m.positions);mesh.setNormals(m.normals);mesh.setUvs(0,m.uvs);
+  mesh.setColors(m.colors,4);mesh.setIndices(m.indices);mesh.update();
+  treeEntity=new pc.Entity('tree');
+  treeEntity.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,canopyMat)]});
+  app.root.addChild(treeEntity);
+  $('info').textContent=`${spName}・${seName}・L${lod}${state.before?'（修正前）':'（修正後）'}`
+    +` ${tris.toLocaleString()}三角形 高さ${maxY.toFixed(1)}m 樹冠半径${maxR.toFixed(1)}m`
+    +(state.snow?' 雪あり':'')+(state.evergreen?' 常緑':'');
+}
+let yaw=35,pitch=10,dist=15;const ptrs=new Map();let lx=null,ly=null,pinchD=0;
+const canvas=$('c');
+canvas.onpointerdown=e=>{ptrs.set(e.pointerId,[e.clientX,e.clientY]);lx=e.clientX;ly=e.clientY;
+  if(ptrs.size===2){const a=[...ptrs.values()];pinchD=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);}};
+const ptrEnd=e=>{ptrs.delete(e.pointerId);if(!ptrs.size)lx=ly=null;};
+addEventListener('pointerup',ptrEnd);addEventListener('pointercancel',ptrEnd);
+canvas.onpointermove=e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2){const a=[...ptrs.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);
+    if(pinchD>0)dist=Math.min(40,Math.max(4,dist*pinchD/d));pinchD=d;lx=e.clientX;ly=e.clientY;return;}
+  if(lx!==null){yaw-=(e.clientX-lx)*.5;pitch=Math.min(60,Math.max(-20,pitch+(e.clientY-ly)*.35));lx=e.clientX;ly=e.clientY;}};
+canvas.onwheel=e=>{e.preventDefault();dist=Math.min(40,Math.max(4,dist*(e.deltaY>0?1.1:.9)));};
+app.on('update',()=>{
+  const yr=yaw*Math.PI/180,pr=pitch*Math.PI/180;
+  cam.setPosition(Math.sin(yr)*Math.cos(pr)*dist,3.2+Math.sin(pr)*dist,Math.cos(yr)*Math.cos(pr)*dist);
+  cam.lookAt(0,3.2,0);
+});
+const groups=[];
+function group(row,items,key){
+  const btns=items.map(([v,label])=>{const b=document.createElement('button');b.textContent=label;
+    b.onclick=()=>{state[key]=v;sync();rebuild();};$(row).appendChild(b);return[v,b];});
+  groups.push([key,btns]);
+}
+group('species',[['zelkova','ケヤキ'],['cherry','桜'],['ginkgo','イチョウ'],['maple','モミジ']],'species');
+group('season',[['spring','春'],['summer','夏'],['autumn','秋'],['winter','冬']],'season');
+group('lod',[['hero','原寸hero'],[0,'L0近'],[1,'L1中'],[2,'L2遠'],[3,'L3超遠']],'lod');
+group('opts',[[true,'雪あり'],[false,'雪なし']],'snow');
+group('opts',[[false,'落葉'],[true,'常緑']],'evergreen');
+group('ver',[[false,'修正後'],[true,'修正前']],'before');
+function sync(){for(const[key,btns]of groups)for(const[v,b]of btns)b.classList.toggle('on',state[key]===v);}
+sync();rebuild();app.start();
+</script></body></html>
