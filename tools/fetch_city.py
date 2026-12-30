@@ -532,7 +532,8 @@ def add_city(name, cache, prefix, relation, cz_min=None):
     all_tiles = existing | dilated
     all_core = existing_core | core
     manifest["generated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    manifest["spec"] = ("Kameoka + Kyoto city + Nantan/Kyotanba (north phase1, cz>=-24) 500m tiles (+1 dilation), packed 5x5 supertiles, "
+    phase = { -24: "phase1", -35: "phase2" }.get(cz_min, "phase?")
+    manifest["spec"] = (f"Kameoka + Kyoto city + Nantan/Kyotanba (north {phase}, cz>={cz_min}) 500m tiles (+1 dilation), packed 5x5 supertiles, "
                         "EPSG:6674, X east+, Z south+, Y = height - H0, DEM 10m grid")
     manifest["boundary_relations"] = sorted(set(
         manifest.get("boundary_relations", [manifest.get("boundary_relation", "relation/357785")]) + [relation]))
@@ -619,8 +620,13 @@ if __name__ == "__main__":
                     help="既存マップへ京都市（relation/357794）をマージ追加")
     ap.add_argument("--add-north-phase1", action="store_true",
                     help="北部拡張Phase1: 南丹市+京丹波町 cz>=-24（園部まで）")
+    ap.add_argument("--add-north-phase2", action="store_true",
+                    help="北部拡張Phase2: 南丹市+京丹波町 cz>=-35（日吉まで）")
     args = ap.parse_args()
-    if args.add_north_phase1:
+    if args.add_north_phase2:
+        add_city("南丹市", "boundary_nantan.json", "nantan", "relation/357246", cz_min=-35)
+        add_city("京丹波町", "boundary_kyotanba.json", "kyotanba", "relation/357247", cz_min=-35)
+    elif args.add_north_phase1:
         add_city("南丹市", "boundary_nantan.json", "nantan", "relation/357246", cz_min=-24)
         add_city("京丹波町", "boundary_kyotanba.json", "kyotanba", "relation/357247", cz_min=-24)
     elif args.add_kyoto:

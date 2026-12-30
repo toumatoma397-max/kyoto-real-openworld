@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:05:41+0000",
+ "generated": "2026-12-30T17:25:54+0000",
  "spec": "OSM roadside objects per 2.5km supertile; codes in tools/fetch_roadside.py",
  "sources": [
   {
@@ -15,21 +15,21 @@
  ],
  "stats": {
   "points": {
-   "4": 2119,
-   "1": 1070,
-   "3": 10955,
-   "2": 1453,
+   "4": 2154,
+   "1": 1162,
+   "3": 11051,
+   "2": 1466,
    "6": 330,
    "0": 498,
    "5": 17
   },
   "lines": {
-   "1": 2972,
-   "3": 2337,
-   "0": 64,
-   "2": 1835
+   "1": 2988,
+   "3": 2341,
+   "0": 78,
+   "2": 1856
   },
-  "dropped_outside": 690,
+  "dropped_outside": 399,
   "candidates": {
    "bus_stop": 3129,
    "vending_machine": 3064,
@@ -38,11 +38,47 @@
  },
  "supers": [
   {
+   "file": "super_m9_m8.json",
+   "sx": -9,
+   "sz": -8,
+   "bytes": 131,
+   "sha256": "3457f13c3f26a350775e9f2cd4b02544c3947b4121d07ed7eacb0123e5f68ce3",
+   "points": 4,
+   "lines": 0
+  },
+  {
+   "file": "super_m9_m7.json",
+   "sx": -9,
+   "sz": -7,
+   "bytes": 259,
+   "sha256": "70ad080793ce78fbf63dae4f877c3b695c0ecf35829151f198eb2a13a87c0910",
+   "points": 11,
+   "lines": 0
+  },
+  {
+   "file": "super_m9_m6.json",
+   "sx": -9,
+   "sz": -6,
+   "bytes": 128,
+   "sha256": "5eb06c7f0140a2f866d47abaeaf9ea1ba981275898a7e1bfc5e6533643857995",
+   "points": 4,
+   "lines": 0
+  },
+  {
    "file": "super_m8_m3.json",
    "sx": -8,
    "sz": -3,
    "bytes": 93,
    "sha256": "ece006eac1301c07f57a5cccfc7a0a9afb250a5e38827004c86cffc2409d23fd",
+   "points": 2,
+   "lines": 0
+  },
+  {
+   "file": "super_m7_m8.json",
+   "sx": -7,
+   "sz": -8,
+   "bytes": 93,
+   "sha256": "b0cbf477834e82e7ed8447047730e9960f625ff034a09e3a9a232438b3cc2f79",
    "points": 2,
    "lines": 0
   },
@@ -62,6 +98,24 @@
    "bytes": 209,
    "sha256": "8a855c1b9d45d3f975279eb10ad5d74cebe61a866dff9deb507154b258feb824",
    "points": 8,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m7.json",
+   "sx": -6,
+   "sz": -7,
+   "bytes": 363,
+   "sha256": "78cb5e8aeccbb61e526183b144751535f146f39de057d27e7e232678088edf3c",
+   "points": 16,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m6.json",
+   "sx": -6,
+   "sz": -6,
+   "bytes": 266,
+   "sha256": "65bf2b1479fd5337cbe59d378db60184e66e0a1f2a391837c0c59d01f10ab61a",
+   "points": 11,
    "lines": 0
   },
   {
@@ -110,6 +164,24 @@
    "lines": 0
   },
   {
+   "file": "super_m5_m7.json",
+   "sx": -5,
+   "sz": -7,
+   "bytes": 171,
+   "sha256": "5f8d2a08816756d029e9045327aaeaa2e0ef96643c824245dab093d5666fdc8b",
+   "points": 6,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m6.json",
+   "sx": -5,
+   "sz": -6,
+   "bytes": 227,
+   "sha256": "b4634721c07590a26467b96a3213c4eb37864838eff41fc065abe259cc0e6f25",
+   "points": 9,
+   "lines": 0
+  },
+  {
    "file": "super_m5_m5.json",
    "sx": -5,
    "sz": -5,
@@ -153,6 +225,33 @@
    "sha256": "aa7f99ae0fb12ffff5c56ef0ba84feabb297ba440cabe9d47bbcfbf4c79793e8",
    "points": 8,
    "lines": 0
+  },
+  {
+   "file": "super_m4_m8.json",
+   "sx": -4,
+   "sz": -8,
+   "bytes": 234,
+   "sha256": "eee3d2f0afb3ded53e7641b6adc30c4881f08e25366d18a4a24b7325db26bdc0",
+   "points": 5,
+   "lines": 1
+  },
+  {
+   "file": "super_m4_m7.json",
+   "sx": -4,
+   "sz": -7,
+   "bytes": 667,
+   "sha256": "0d534fb30220d8eb850ad2ed9de9aec83e90424de9ad4ea9008cee38c92bfede",
+   "points": 14,
+   "lines": 5
+  },
+  {
+   "file": "super_m4_m6.json",
+   "sx": -4,
+   "sz": -6,
+   "bytes": 229,
+   "sha256": "77a684f00b903f9cb4772a0e4c3f1e5dcd43b1a2484648311473cd8923e20be4",
+   "points": 6,
+   "lines": 1
   },
   {
    "file": "super_m4_m5.json",
@@ -216,6 +315,33 @@
    "sha256": "c5d41b9ab5b22c813fd8783769d2eb5d707dad9500831c4d1fb2997c298db644",
    "points": 3,
    "lines": 0
+  },
+  {
+   "file": "super_m3_m8.json",
+   "sx": -3,
+   "sz": -8,
+   "bytes": 72,
+   "sha256": "a86517bec4c0e2ea38f2f056c8d00e4a6941647c3657d7323a23599691da8824",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m3_m7.json",
+   "sx": -3,
+   "sz": -7,
+   "bytes": 1992,
+   "sha256": "bc973ccfdc98ee566597c9edeadd24e6e9930dedc5d6b47969b0938f5b454998",
+   "points": 49,
+   "lines": 12
+  },
+  {
+   "file": "super_m3_m6.json",
+   "sx": -3,
+   "sz": -6,
+   "bytes": 3678,
+   "sha256": "91aa232e0cb93432371b17a17730e907d870f5d741d53cda33304a6ed95b793e",
+   "points": 48,
+   "lines": 36
   },
   {
    "file": "super_m3_m5.json",
@@ -290,12 +416,21 @@
    "lines": 1
   },
   {
+   "file": "super_m2_m7.json",
+   "sx": -2,
+   "sz": -7,
+   "bytes": 72,
+   "sha256": "37f656803a9deb11a1040f30ced22490aeea79a280ddd80b9bc90bfbac9bcbe3",
+   "points": 1,
+   "lines": 0
+  },
+  {
    "file": "super_m2_m6.json",
    "sx": -2,
    "sz": -6,
-   "bytes": 73,
-   "sha256": "35af6a599c797aaea73c0bdfddbf3adccd272487d467a19e8227122e7587f082",
-   "points": 1,
+   "bytes": 1005,
+   "sha256": "a9a6c6d8600ecc608ff7ba8e97ca4e79edd9d3c28b16507460b06a3a665c8289",
+   "points": 50,
    "lines": 0
   },
   {
@@ -1577,8 +1712,8 @@
    "lines": 0
   }
  ],
- "total_bytes": 797938,
- "total_gzip_bytes": 286324,
+ "total_bytes": 807452,
+ "total_gzip_bytes": 290656,
  "plateau_frn": {
   "dataset": "26100_frn_lod3 (京都市 都市設備 LOD3, 先斗町周辺のみ)",
   "added": {

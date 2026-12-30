@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/41864613","highway":"primary","name":"天若トンネル","ref":"50","layer":-1,"pts":[[-4374.9,-13477.9],[-4390.2,-13498.3],[-4422.0,-13522.8],[-4703.8,-13678.5],[-4787.7,-13724.8]],"len":483.4,"estimated":{"cls":"A","clearance":4.8,"coverMedian":43.9,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

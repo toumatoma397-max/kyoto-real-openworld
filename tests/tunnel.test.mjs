@@ -13,7 +13,7 @@ const city = createCityLoader(fetchJson);
 await city.init();
 const tl = createTunnelLoader(fetchJson);
 const manifest = await tl.init();
-assert.equal(manifest.stats.car, 259, 'car tunnels');
+assert.equal(manifest.stats.car, 295, 'car tunnels');
 assert.ok(manifest.stats.clsA >= 30 && manifest.stats.clsC >= 150, 'classification counts');
 
 async function windowAt(cx, cz) {

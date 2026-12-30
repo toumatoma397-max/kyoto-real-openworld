@@ -2,8 +2,8 @@
  "source": "OpenStreetMap (Overpass API), ODbL, (c) OpenStreetMap contributors",
  "spec": "car tunnel ways per 2.5km supertile; cls/clearance/cover are estimated",
  "stats": {
-  "total": 1285,
-  "car": 259,
+  "total": 1284,
+  "car": 295,
   "skipped": {
    "highway=path": 46,
    "highway=track": 10,
@@ -17,17 +17,47 @@
    "highway=corridor": 9,
    "access=private": 1,
    "highway=proposed": 3,
-   "outside_map": 66
+   "outside_map": 29
   },
-  "clsA": 43,
+  "clsA": 57,
   "clsB": 11,
-  "clsC": 205
+  "clsC": 227
  },
  "supers": [
+  {
+   "file": "super_m9_m8.json",
+   "sx": -9,
+   "sz": -8,
+   "count": 1
+  },
+  {
+   "file": "super_m9_m6.json",
+   "sx": -9,
+   "sz": -6,
+   "count": 2
+  },
+  {
+   "file": "super_m8_m8.json",
+   "sx": -8,
+   "sz": -8,
+   "count": 1
+  },
   {
    "file": "super_m8_m3.json",
    "sx": -8,
    "sz": -3,
+   "count": 1
+  },
+  {
+   "file": "super_m7_m7.json",
+   "sx": -7,
+   "sz": -7,
+   "count": 10
+  },
+  {
+   "file": "super_m7_m6.json",
+   "sx": -7,
+   "sz": -6,
    "count": 1
   },
   {
@@ -43,16 +73,52 @@
    "count": 1
   },
   {
+   "file": "super_m6_m7.json",
+   "sx": -6,
+   "sz": -7,
+   "count": 3
+  },
+  {
+   "file": "super_m6_m6.json",
+   "sx": -6,
+   "sz": -6,
+   "count": 8
+  },
+  {
    "file": "super_m6_m5.json",
    "sx": -6,
    "sz": -5,
    "count": 1
   },
   {
+   "file": "super_m5_m6.json",
+   "sx": -5,
+   "sz": -6,
+   "count": 2
+  },
+  {
    "file": "super_m5_m5.json",
    "sx": -5,
    "sz": -5,
    "count": 2
+  },
+  {
+   "file": "super_m4_m8.json",
+   "sx": -4,
+   "sz": -8,
+   "count": 1
+  },
+  {
+   "file": "super_m4_m7.json",
+   "sx": -4,
+   "sz": -7,
+   "count": 2
+  },
+  {
+   "file": "super_m4_m6.json",
+   "sx": -4,
+   "sz": -6,
+   "count": 3
   },
   {
    "file": "super_m4_m5.json",
@@ -73,10 +139,28 @@
    "count": 1
   },
   {
+   "file": "super_m3_m7.json",
+   "sx": -3,
+   "sz": -7,
+   "count": 2
+  },
+  {
+   "file": "super_m3_m6.json",
+   "sx": -3,
+   "sz": -6,
+   "count": 1
+  },
+  {
    "file": "super_m3_m3.json",
    "sx": -3,
    "sz": -3,
    "count": 13
+  },
+  {
+   "file": "super_m2_m6.json",
+   "sx": -2,
+   "sz": -6,
+   "count": 1
   },
   {
    "file": "super_m2_m4.json",

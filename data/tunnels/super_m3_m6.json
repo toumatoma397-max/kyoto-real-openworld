@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/1082508219","highway":"unclassified","name":null,"ref":null,"layer":-1,"pts":[[-7121.7,-14962.1],[-7106.6,-14953.0]],"len":17.7,"estimated":{"cls":"C","clearance":4.0,"coverMedian":0.0,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}
