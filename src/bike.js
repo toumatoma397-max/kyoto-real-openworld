@@ -257,11 +257,12 @@ function createLegacyBike(pc, app, leanParent, root) {
 // ---- Meshy生成バイク（透摩制作、Meshy 6 Lite、CC BY 4.0） ----
 // 元GLB 407,382面を車体22,000＋前輪3,499＋後輪3,499=28,998面へ軽量化し、
 // 独自バイナリKMB2（量子化）に変換して assets/ に置いたもの。
-// 生成過程は tools/meshy_bike_process.mjs 参照。単一メッシュだったため
-// 前後輪は幾何的に切り分けて回転させる。フォーク・ハンドルは車体側に
-// 残るので、操舵は前輪のみ・角度は55%に抑えてフォークとの干渉を減らす。
+// 生成過程は tools/meshy_bike_parts.py + tools/meshy_bike_process2.mjs 参照。
+// 単一メッシュを7部品(body/frontTire/frontRim/rearTire/rearRim/steer/screen)
+// に幾何切り分けし、フォーク・ハンドル・ミラー・フェンダーを前輪と一体で
+// 操舵させる。スクリーンは半透明素材、タイヤは艶なし黒ゴム素材に分離。
 export const MESHY_AXLES = { front: [0, 0.2988, -0.6753], rear: [0, 0.3019, 0.6611] };
-export const MESHY_STEER_SCALE = 0.55;
+export const MESHY_STEER_SCALE = 1.0; // ハンドル・フォーク・前輪が一体なので操舵角は入力と一致
 
 // KMB2バイナリを部品配列へ復号する（テスト可能な純粋関数）
 export function parseMeshyBike(buffer) {
@@ -314,9 +315,9 @@ export function createBike(pc, app, leanParent, root) {
   const variant = ['mid', 'full'].includes(params?.get('bike')) ? params.get('bike') : 'light';
   // 原寸版は反映経路のサイズ上限のため3分割して置き、連結して復号する
   const binUrls = variant === 'full'
-    ? [0, 1, 2].map((i) => new URL(`../assets/bike-meshy-full.bin.gz.b64.part0${i}?v=meshybike1`, import.meta.url))
-    : [new URL(`../assets/bike-meshy-${variant}.bin.gz.b64?v=meshybike1`, import.meta.url)];
-  const texUrl = new URL('../assets/bike-meshy.jpg.b64?v=meshybike1', import.meta.url);
+    ? [0, 1, 2].map((i) => new URL(`../assets/bike-meshy-full.bin.gz.b64.part0${i}?v=bikefix1`, import.meta.url))
+    : [new URL(`../assets/bike-meshy-${variant}.bin.gz.b64?v=bikefix1`, import.meta.url)];
+  const texUrl = new URL('../assets/bike-meshy.jpg.b64?v=bikefix1', import.meta.url);
   const fetchB64 = (urls) => Promise.all([].concat(urls).map((url) => fetch(url).then((r) => {
     if (!r.ok) throw new Error(`asset ${r.status}`);
     return r.text();
@@ -343,14 +344,24 @@ export function createBike(pc, app, leanParent, root) {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
     });
     texture.setSource(img);
-    const mat = Object.assign(new pc.StandardMaterial(), {
-      useMetalness: true, diffuseMap: texture,
-      diffuse: new pc.Color(1.12, 1.12, 1.12), // 黒基調が夜に潰れないよう少し持ち上げる
-      metalness: 0.18, gloss: 0.72, cull: pc.CULLFACE_NONE, // 元モデルが両面描画
-    });
-    mat.envMapIntensity = 0.55;
-    mat.update();
-    const makeEnt = (part) => {
+    // 素材分離: 車体は反射を抑えて白飛び/青化を防ぎ、タイヤは艶なし黒ゴム、
+    // スクリーンだけ半透明(向こうが見える)。タイヤは透けない。
+    const mkMat = (opts) => {
+      const m = Object.assign(new pc.StandardMaterial(), {
+        useMetalness: true, diffuseMap: texture, cull: pc.CULLFACE_NONE, ...opts,
+      });
+      m.update();
+      return m;
+    };
+    const bodyMat = mkMat({ diffuse: new pc.Color(0.96, 0.96, 0.96), metalness: 0.05, gloss: 0.52 });
+    bodyMat.envMapIntensity = 0.32; bodyMat.update();
+    const tireMat = mkMat({ diffuse: new pc.Color(0.42, 0.42, 0.44), metalness: 0, gloss: 0.16 });
+    tireMat.envMapIntensity = 0.10; tireMat.update();
+    const screenMat = mkMat({ diffuse: new pc.Color(0.55, 0.62, 0.70), metalness: 0, gloss: 0.85,
+      opacity: 0.38, blendType: pc.BLEND_NORMAL, depthWrite: false });
+    screenMat.envMapIntensity = 0.5; screenMat.update();
+    const PART_MAT = [bodyMat, tireMat, bodyMat, tireMat, bodyMat, bodyMat, screenMat];
+    const makeEnt = (part, material, castShadows = true) => {
       const mesh = new pc.Mesh(app.graphicsDevice);
       mesh.setPositions(part.positions);
       mesh.setNormals(part.normals);
@@ -359,28 +370,36 @@ export function createBike(pc, app, leanParent, root) {
       mesh.update();
       const e = new pc.Entity();
       e.addComponent('render', {
-        meshInstances: [new pc.MeshInstance(mesh, mat)],
-        castShadows: true, receiveShadows: true,
+        meshInstances: [new pc.MeshInstance(mesh, material)],
+        castShadows, receiveShadows: true,
       });
       return e;
     };
-    // 車体はサスペンションで沈む sprung の子（排気も同じ sprung に付く）
-    legacy.sprung.addChild(makeEnt(parts[0]));
-    // 前輪: 操舵ピボット -> 車軸 -> スピン
+    // 車体とスクリーンはサスペンションで沈む sprung の子（排気も同じ sprung に付く）
+    legacy.sprung.addChild(makeEnt(parts[0], PART_MAT[0]));
+    legacy.sprung.addChild(makeEnt(parts[6], PART_MAT[6], false)); // 半透明は影を落とさない
+    // 操舵: ピボット(STEER_PIVOT) -> 操舵部(フォーク/ハンドル/ミラー) + 前輪
     const steerPivot = new pc.Entity('meshySteer');
-    steerPivot.setLocalPosition(0, 0.9, -0.5);
+    steerPivot.setLocalPosition(...STEER_PIVOT);
     leanParent.addChild(steerPivot);
+    steerPivot.addChild(makeEnt(parts[5], PART_MAT[5]));
     const frontAxle = new pc.Entity();
     frontAxle.setLocalPosition(
-      MESHY_AXLES.front[0], MESHY_AXLES.front[1] - 0.9, MESHY_AXLES.front[2] + 0.5);
+      MESHY_AXLES.front[0] - STEER_PIVOT[0],
+      MESHY_AXLES.front[1] - STEER_PIVOT[1],
+      MESHY_AXLES.front[2] - STEER_PIVOT[2]);
     steerPivot.addChild(frontAxle);
-    const frontSpin = makeEnt(parts[1]);
+    const frontSpin = new pc.Entity('meshyFrontSpin');
+    frontSpin.addChild(makeEnt(parts[1], PART_MAT[1]));
+    frontSpin.addChild(makeEnt(parts[2], PART_MAT[2]));
     frontAxle.addChild(frontSpin);
     // 後輪: 車軸 -> スピン
     const rearAxle = new pc.Entity();
     rearAxle.setLocalPosition(...MESHY_AXLES.rear);
     leanParent.addChild(rearAxle);
-    const rearSpin = makeEnt(parts[2]);
+    const rearSpin = new pc.Entity('meshyRearSpin');
+    rearSpin.addChild(makeEnt(parts[3], PART_MAT[3]));
+    rearSpin.addChild(makeEnt(parts[4], PART_MAT[4]));
     rearAxle.addChild(rearSpin);
     meshy = { frontSpin, rearSpin, steerPivot };
     frontSpin.rotateLocal(-distTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);

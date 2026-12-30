@@ -65,7 +65,8 @@ let mode='legacy',mintRoot=null,mintBones={},mintState='',mintRide=false,helmet=
 const MINT_TRIS=19464;
 $('mintNote').innerHTML='Mint「Realistic Male Character」アニメ版（CC0 1.0、出典 mint.gg、モーション Mesh2Motion）。'+
  '19,464三角形・骨17本（指・つま先なし）・服装一体型。ドラッグで回転、ピンチ／ホイールでズーム。'+
- '乗車姿勢は座面・グリップ・ステップへ手足を合わせる試行で、手の向きと足首の角度は骨不足のため完全には合いません。';
+ '乗車姿勢は座面・グリップ・ステップへ手足を合わせる試行で、手の向きと足首の角度は骨不足のため完全には合いません。'+
+ '走る／全力疾走は上体のねじれ・上下動・腕の開きを抑えた補正版モーションです。';
 function setMode(m){mode=m;$('legacyPanel').hidden=m!=='legacy';$('mintPanel').hidden=m!=='mint';
   man.root.enabled=m==='legacy';crowd.forEach(c=>c.root.enabled=m==='legacy');
   if(mintRoot)mintRoot.enabled=m==='mint';
@@ -81,12 +82,12 @@ function playMint(name){if(!mintRoot)return;mintRoot.anim.enabled=true;
   if(mintState!==name){mintRoot.anim.baseLayer.transition(name,.25);mintState=name;}}
 async function loadMint(){mintLoading=true;$('info').textContent='Mint人物を読み込み中…';
   try{
-    const t=await(await fetch('./mint-realistic-male.glb.gz.b64?v=fit2')).text();
+    const t=await(await fetch('./mint-realistic-male-runfix.glb.gz.b64?v=fit3')).text();
     const bin=atob(t.replace(/\s/g,''));const bytes=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
     const buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const url=URL.createObjectURL(new Blob([buf],{type:'model/gltf-binary'}));
-    const asset=new pc.Asset('mint-man','container',{url,filename:'mint-realistic-male.glb'});
+    const asset=new pc.Asset('mint-man','container',{url,filename:'mint-realistic-male-runfix.glb'});
     await new Promise((res,rej)=>{asset.once('load',res);asset.once('error',rej);app.assets.add(asset);app.assets.load(asset);});
     mintRoot=asset.resource.instantiateRenderEntity();
     mintRoot.name='mintMan';app.root.addChild(mintRoot);

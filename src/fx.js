@@ -155,7 +155,9 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
   setEnv(false);
 
   sun.light.shadowType = pc.SHADOW_PCF5_32F;
-  sun.light.shadowDistance = 60; sun.light.shadowBias = 0.25; sun.light.normalOffsetBias = 0.08;
+  // 影が青いピクセル帯にならないよう、範囲を絞って解像度密度を上げ、
+  // バイアス過大による影のずれ・欠けを抑える(解像度は画質側で設定)
+  sun.light.shadowDistance = 32; sun.light.shadowBias = 0.12; sun.light.normalOffsetBias = 0.03;
   sun.light.color = new pc.Color(1, 0.94, 0.84);
 
   let high = false;

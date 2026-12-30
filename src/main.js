@@ -9,9 +9,9 @@ import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
-import { createBike } from './bike.js?v=meshybike1';
+import { createBike } from './bike.js?v=bikefix1';
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=stage10';
+import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
 import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
@@ -546,7 +546,7 @@ function applyQuality(next) {
   gd.maxPixelRatio = DPR[mode];
   sun.light.castShadows = rich;
   bikeModel.setContactShadowVisible(!rich); // 実影がある画質では丸い接地影を消して二重影を防ぐ
-  sun.light.shadowResolution = mode === 'high' ? 2048 : 1024;
+  sun.light.shadowResolution = 2048; // 標準でも影のピクセル帯を出さない
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');
   refreshTimeWeather(); // 環境反射の強さと雨雪粒子数を画質に合わせ直す
