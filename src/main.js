@@ -10,7 +10,8 @@ import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { createBike } from './bike.js?v=gapfix1';
-import { createGtr } from './gtr.js?v=gapfix1'; // GT-R M3 駐車配置 (src/gtr.js)
+import { createGtr, GTR_PARK } from './gtr.js?v=rideswitch1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -362,6 +363,17 @@ async function loadWorld() {
     addStationName();
     pos.y = world.heightAt(pos.x, pos.z);
     gtr.place((x, z) => world.heightAt(x, z));
+    // 検証用: ?start=near-gtr でGT-Rの横、?start=gtr で乗った状態から始める
+    const startParam = new URLSearchParams(location.search).get('start');
+    if (startParam === 'near-gtr' || startParam === 'gtr') {
+      pos.set(GTR_PARK.x - 3.2, 0, GTR_PARK.z + 1.5);
+      pos.y = world.heightAt(pos.x, pos.z);
+      heading = 0;
+      if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading);
+      bike.setPosition(pos); bike.setEulerAngles(0, heading, 0);
+      snapCameraBehind(5.76, 1.935);
+      if (startParam === 'gtr') boardCar();
+    }
     // 亀岡＋京都市マップの目録を裏で読む（失敗しても駅周辺はそのまま遊べる）
     city.init().catch((err) => window.__showError?.(`マップ読込失敗: ${err.message}`));
   } catch (err) {
@@ -399,7 +411,7 @@ bike.addChild(body);
 app.root.addChild(bike);
 
 const bikeModel = createBike(pc, app, body, bike);
-const gtr = createGtr(pc, app, app.root); // 駅ロータリーに駐車 (M3は配置のみ)
+const gtr = createGtr(pc, app, app.root); // 駅ロータリーに駐車。乗り換えで運転可能
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
@@ -715,6 +727,89 @@ const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
 const camPos = new pc.Vec3(-5.7, 3, 12.3); // 開始位置の後方（南側）
 
+// ---- バイク⇔GT-R乗り換え ----
+// pos/heading/speed は「今乗っている車両」の状態。降りた車両は駐車位置に残る。
+const carPhys = createCarPhysics();
+const ride = createRideSwitch(
+  { x: pos.x, z: pos.z, y: pos.y, heading },
+  { x: GTR_PARK.x, z: GTR_PARK.z, y: 0, heading: GTR_PARK.headingDeg });
+const inCar = () => ride.state.mode === 'car';
+function snapCameraBehind(dist, height) {
+  const rad = heading * pc.math.DEG_TO_RAD;
+  camPos.set(pos.x + Math.sin(rad) * dist, pos.y + height, pos.z + Math.cos(rad) * dist);
+  orbit.reset();
+}
+function parkBikeVisual() { // 倒れない駐車姿勢（リーン・操舵・沈み込みを戻す）
+  bikeModel.setSteer(0);
+  bikeModel.setSuspension(0.025, 0.025);
+  body.setLocalEulerAngles(0, 0, 0);
+  body.setLocalPosition(0, 0, 0);
+}
+function boardCar() {
+  if (!world || gtr.variant === 'off' || inCar()) return false;
+  const carPose = ride.board({ x: pos.x, z: pos.z, y: pos.y, heading });
+  if (!carPose) return false;
+  parkBikeVisual();
+  heading = carPose.heading;
+  pos.set(carPose.x, world.heightAt(carPose.x, carPose.z, carPose.y), carPose.z);
+  carPhys.reset(pos.x, pos.z, pos.y, heading);
+  gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading, steerDeg: 0 },
+    (x, z, refY) => world.heightAt(x, z, refY));
+  speed = 0;
+  snapCameraBehind(9.8, 2.9);
+  updateRideButton(true);
+  return true;
+}
+function alightCar() {
+  if (!world || !inCar()) return false;
+  const bikePose = ride.alight(
+    { x: pos.x, z: pos.z, y: pos.y, heading }, carPhys.state.speed);
+  if (!bikePose) return false; // 走行中は降りられない
+  gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading, steerDeg: carPhys.state.steerDeg },
+    (x, z, refY) => world.heightAt(x, z, refY));
+  heading = bikePose.heading;
+  pos.set(bikePose.x, world.heightAt(bikePose.x, bikePose.z, bikePose.y), bikePose.z);
+  if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
+  bike.setPosition(pos);
+  bike.setEulerAngles(0, heading, 0);
+  parkBikeVisual();
+  speed = 0;
+  snapCameraBehind(5.76, 1.935);
+  updateRideButton(true);
+  return true;
+}
+// 乗り換えボタン（下中央・速度表示の上。近づいた時とGT-R運転中だけ出す）
+const rideBtn = document.createElement('button');
+rideBtn.id = 'rideBtn';
+rideBtn.style.cssText = 'position:fixed;z-index:16;left:50%;transform:translateX(-50%);'
+  + 'bottom:calc(env(safe-area-inset-bottom) + 92px);min-height:52px;padding:12px 26px;border:0;'
+  + 'border-radius:999px;background:#b3001bcc;color:#fff;font-size:17px;font-weight:700;'
+  + 'touch-action:manipulation;display:none;box-shadow:0 2px 10px #0008';
+document.body.appendChild(rideBtn);
+let rideBtnShown = '';
+function updateRideButton(force = false) {
+  let label = '';
+  if (gtr.variant !== 'off' && world) {
+    if (inCar()) label = Math.abs(carPhys.state.speed) <= CAR.alightMaxSpeed ? '降りる' : '降りる（停車して）';
+    else if (ride.nearCar(pos.x, pos.z)) label = 'GT-Rに乗る';
+  }
+  if (!force && label === rideBtnShown) return;
+  rideBtnShown = label;
+  rideBtn.textContent = label;
+  rideBtn.style.display = label ? 'block' : 'none';
+  rideBtn.style.opacity = label === '降りる（停車して）' ? '0.55' : '1';
+}
+rideBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (inCar()) alightCar(); else boardCar();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyE' && e.code !== 'KeyF') return;
+  if (inCar()) alightCar();
+  else if (ride.nearCar(pos.x, pos.z)) boardCar();
+});
+window.__ride = { ride, carPhys, boardCar, alightCar, get mode() { return ride.state.mode; } };
+
 // 近くの道へ戻る（草地・建物の裏等で詰まった時の復帰。速度0・道の向きに合わせる）
 function returnToRoad() {
   if (!world) return;
@@ -722,11 +817,16 @@ function returnToRoad() {
   if (!r) return;
   pos.set(r.x, r.y, r.z);
   heading = r.headingDeg;
-  if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
+  if (inCar()) {
+    carPhys.reset(pos.x, pos.z, pos.y, heading);
+    gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading, steerDeg: 0 },
+      (x, z, refY) => world.heightAt(x, z, refY));
+  } else if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
   orbit.reset();
   speed = 0;
   const rad = heading * pc.math.DEG_TO_RAD;
-  camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76); // カメラも後ろへ瞬間移動
+  const back = inCar() ? 9.8 : 5.76;
+  camPos.set(pos.x + Math.sin(rad) * back, pos.y + (inCar() ? 2.9 : 1.935), pos.z + Math.cos(rad) * back); // カメラも後ろへ瞬間移動
 }
 document.getElementById('returnRoad').addEventListener('pointerdown', (e) => { e.preventDefault(); returnToRoad(); });
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyR') returnToRoad(); });
@@ -762,11 +862,16 @@ async function warpToStation(st) {
     const r = world.nearestRoad(st.x, st.z, heading);
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);
-    if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
+    if (inCar()) {
+      carPhys.reset(pos.x, pos.z, pos.y, heading);
+      gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading, steerDeg: 0 },
+        (x, z, refY) => world.heightAt(x, z, refY));
+    } else if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading); else phys.impact(0);
   orbit.reset();
     speed = 0;
     const rad = heading * pc.math.DEG_TO_RAD;
-    camPos.set(pos.x + Math.sin(rad) * 5.76, pos.y + 1.935, pos.z + Math.cos(rad) * 5.76);
+    const back = inCar() ? 9.8 : 5.76;
+    camPos.set(pos.x + Math.sin(rad) * back, pos.y + (inCar() ? 2.9 : 1.935), pos.z + Math.cos(rad) * back);
     placeEl.textContent = st.name;
     placeTimer = 1; // 着地先の地名を取り直す
   } catch (err) {
@@ -853,8 +958,45 @@ app.on('update', (dt) => {
               - (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0);
 
   let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
-  gasNow = gas;
-  if (LEGACY_PHYS) {
+  gasNow = gas && !inCar(); // 排気演出はバイクのみ
+  if (inCar()) {
+    // GT-R運転: 車物理 -> 車体3円（前・中央・後、半径0.95m）で統一衝突を解決
+    const prevX = pos.x, prevZ = pos.z, prevHeading = heading;
+    pr = { ...pr, ...carPhys.update(dt, { gas, brake, steer }, {
+      ground: (x, z, refY) => world.surfaceAt(x, z, refY),
+      frictionScale: wetFrictionScale(carPhys.state.surface, wetness),
+    }) };
+    speed = carPhys.state.speed;
+    heading = carPhys.state.heading;
+    pos.set(carPhys.state.x, carPhys.state.y, carPhys.state.z);
+    const circleAt = (cx, cz, hDeg, along) => {
+      const r = hDeg * pc.math.DEG_TO_RAD;
+      return [cx - Math.sin(r) * along, cz - Math.cos(r) * along];
+    };
+    for (let iter = 0; iter < 2; iter++) {
+      let corrected = false;
+      for (const along of CAR.circleOffsets) {
+        const [pcx, pcz] = circleAt(prevX, prevZ, prevHeading, along);
+        const [ncx, ncz] = circleAt(pos.x, pos.z, heading, along);
+        const res = world.resolveMove(pcx, pcz, ncx, ncz, carPhys.state.y, CAR.halfWidth);
+        if (!res.hit) continue;
+        pos.x += res.x - ncx;
+        pos.z += res.z - ncz;
+        corrected = true;
+        const radC = heading * pc.math.DEG_TO_RAD;
+        const vn = -Math.sin(radC) * res.nx - Math.cos(radC) * res.nz;
+        if (speed * vn < 0) {
+          carPhys.impact(Math.abs(vn) > 0.7 ? 0.12 : Math.max(0.25, 1 - Math.abs(vn) * 0.7));
+          speed = carPhys.state.speed;
+        }
+        lastHitKind = res.kind; hitTimer = 0.6;
+      }
+      if (!corrected) break;
+    }
+    carPhys.syncPosition(pos.x, pos.z, world.heightAt(pos.x, pos.z, carPhys.state.y));
+    pos.y = carPhys.state.y;
+    if (hitTimer > 0) { hitTimer -= rawDt; if (hitTimer <= 0) lastHitKind = null; }
+  } else if (LEGACY_PHYS) {
     const rad0 = heading * pc.math.DEG_TO_RAD;
     const fx0 = -Math.sin(rad0), fz0 = -Math.cos(rad0);
     const yAhead0 = world.heightAt(pos.x + fx0 * 0.72, pos.z + fz0 * 0.72, pos.y);
@@ -902,36 +1044,57 @@ app.on('update', (dt) => {
   }
   const rad = heading * pc.math.DEG_TO_RAD;
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
-  // 道路脇（電柱・樹木・柵等）との衝突: 法線方向へ押し出す
-  const rsHit = currentRoadside?.collide(pos.x, pos.z, BIKE_RADIUS);
-  if (rsHit) {
+  // 道路脇（電柱・樹木・柵等）との衝突: 法線方向へ押し出す。
+  // GT-Rは車体長方向3円、バイクは従来どおり中心1円
+  const rsCircles = inCar()
+    ? CAR.circleOffsets.map((along) => [pos.x + fwd.x * along, pos.z + fwd.z * along, CAR.halfWidth])
+    : [[pos.x, pos.z, BIKE_RADIUS]];
+  for (const [ccx, ccz, cr] of rsCircles) {
+    const rsHit = currentRoadside?.collide(ccx, ccz, cr);
+    if (!rsHit) continue;
     pos.x += rsHit.nx * (rsHit.depth + 0.005);
     pos.z += rsHit.nz * (rsHit.depth + 0.005);
     if (!pr.airborne) pos.y = world.heightAt(pos.x, pos.z, pos.y);
-    if (phys.syncPosition) phys.syncPosition(pos.x, pos.z, pr.airborne ? undefined : pos.y);
+    if (inCar()) carPhys.syncPosition(pos.x, pos.z, pos.y);
+    else if (phys.syncPosition) phys.syncPosition(pos.x, pos.z, pr.airborne ? undefined : pos.y);
     const vn = fwd.x * rsHit.nx + fwd.z * rsHit.nz;
-    if (speed * vn < 0) { phys.impact(Math.abs(vn) > 0.7 ? 0.15 : 0.4); speed = phys.state.speed; }
+    if (speed * vn < 0) {
+      if (inCar()) { carPhys.impact(Math.abs(vn) > 0.7 ? 0.12 : 0.4); speed = carPhys.state.speed; }
+      else { phys.impact(Math.abs(vn) > 0.7 ? 0.15 : 0.4); speed = phys.state.speed; }
+    }
     lastHitKind = rsHit.kind;
     hitTimer = 0.6;
   }
+  if (inCar()) {
+    // GT-R姿勢: 接地傾き・前輪操舵・車輪回転を連動。バイクは駐車位置に残す
+    gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading,
+      steerDeg: carPhys.state.steerDeg, spinDeg: carPhys.state.spinDeg },
+      (x, z, refY) => world.heightAt(x, z, refY));
+    pos.y = gtr.pose.y;
+    carPhys.syncPosition(pos.x, pos.z, pos.y);
+  }
 
-  bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
-  // カウンターステア: 倒し込みで前輪が逆へ切れる。ドリフト中は進行方向へ戻す
-  const steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
-  bikeModel.setSteer(steerDeg); // 前輪・フォーク・ハンドル連動
-  bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
+  if (!inCar()) {
+    bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
+    // カウンターステア: 倒し込みで前輪が逆へ切れる。ドリフト中は進行方向へ戻す
+    const steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
+    bikeModel.setSteer(steerDeg); // 前輪・フォーク・ハンドル連動
+    bikeModel.setSuspension(pr.suspFront, pr.suspRear); // 車体だけ沈む（車輪は接地したまま）
+    bike.setPosition(pos);
+    bike.setEulerAngles(0, heading + pr.driftDeg, 0); // リアが滑ると車体が内を向く（進行方向は不変）
+  }
   fx.update(dt, speed);
-  bike.setPosition(pos);
-  bike.setEulerAngles(0, heading + pr.driftDeg, 0); // リアが滑ると車体が内を向く（進行方向は不変）
   // 登りで車体が水平のままだと坂が真っ直ぐな平坦路に見えるため、
   // 前後輪位置の高さ差からピッチを付ける（ホイールベース約1.44m）
   const yAhead = world.heightAt(pos.x + fwd.x * 0.72, pos.z + fwd.z * 0.72, pos.y);
   const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
-  const wantPitch = LEGACY_PHYS
-    ? Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG
-    : pr.pitchDeg;
+  const wantPitch = inCar() ? carPhys.state.pitchDeg
+    : LEGACY_PHYS
+      ? Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG
+      : pr.pitchDeg;
   pitchDeg += (pc.math.clamp(wantPitch, -25, 25) - pitchDeg) * (1 - Math.pow(0.001, dt));
-  body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg); // リーン+坂+ウィリー/ストッピー
+  if (!inCar()) body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg); // リーン+坂+ウィリー/ストッピー
+  updateRideButton();
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
   maybeRecenter(cx, cz);
@@ -950,7 +1113,8 @@ app.on('update', (dt) => {
 
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする
-  const sf = speedFx.update(dt, { speed, accel: phys.state.accel, leanDeg: pr.leanDeg, heading });
+  const sf = speedFx.update(dt, { speed, accel: inCar() ? carPhys.state.accel : phys.state.accel,
+    leanDeg: inCar() ? 0 : pr.leanDeg, heading }); // GT-Rはロールなし
   camera.camera.fov = sf.fov;
   // ビネットは変化が小さい間DOMを触らない
   if (Math.abs(sf.vignette - lastVignette) > 0.004) { lastVignette = sf.vignette; vignetteEl.style.opacity = sf.vignette.toFixed(3); }
@@ -969,16 +1133,19 @@ app.on('update', (dt) => {
     });
   }
   applyTimeWeather(rawDt); // 時間帯・天候（自動は端末時計に追従）
+  if (inCar()) headlight.light.intensity = 0; // バイク前照灯は駐車中消灯（GT-RライトはM8）
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
-  body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
+  if (!inCar()) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   orbit.update(rawDt, speed, performance.now() / 1000);
   const orb = orbit.state;
   const camRad = (sf.camHeading + orb.yaw) * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
   const camRight = new pc.Vec3(-camFwd.z, 0, camFwd.x);
-  const camDist = orbitDistance(sf.dist, orb.distScale);
-  const camHeight = Math.max(0.6, sf.height + Math.sin(orb.pitch * pc.math.DEG_TO_RAD) * camDist * 0.7);
+  // GT-Rは車体が大きい分、カメラを後ろ・高くする（三人称のみ。運転席カメラなし）
+  const camDist = orbitDistance(sf.dist, orb.distScale) * (inCar() ? 1.45 : 1) + (inCar() ? 1.4 : 0);
+  const camHeight = Math.max(0.6, sf.height + (inCar() ? 0.95 : 0)
+    + Math.sin(orb.pitch * pc.math.DEG_TO_RAD) * camDist * 0.7);
   const want = pos.clone().sub(camFwd.clone().scale(camDist * Math.cos(orb.pitch * pc.math.DEG_TO_RAD * 0.6)))
     .add(camRight.scale(orb.active ? 0 : sf.sideOffset)) // コーナー外側へ少し膨らむ
     .add(new pc.Vec3(sf.shakeX, camHeight + sf.shakeY, 0));
@@ -988,7 +1155,7 @@ app.on('update', (dt) => {
   // 注視点も勾配に沿わせる（登りで路面の先が下に逃げて平らに見えるのを防ぐ）
   const lookBlend = Math.max(0, Math.cos(orb.yaw * pc.math.DEG_TO_RAD)); // 横・前視点ではバイク中心を見る
   const lookAheadEff = sf.lookAhead * lookBlend;
-  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * lookAheadEff + 1;
+  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * lookAheadEff + (inCar() ? 1.35 : 1);
   const rollRad = sf.rollDeg * pc.math.DEG_TO_RAD;
   // upベクトルを進行方向まわりに倒してロールさせる
   const upX = -Math.cos(camRad) * Math.sin(rollRad), upZ = Math.sin(camRad) * Math.sin(rollRad);

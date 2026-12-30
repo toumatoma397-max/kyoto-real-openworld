@@ -1,7 +1,8 @@
-// GT-R R35 Premium Edition (2011 DBA, 黒・純正仕様) M3: 駐車配置のみ。
+// GT-R R35 Premium Edition (2011 DBA, 黒・純正仕様) M3駐車配置＋乗り換え運転対応。
 // 透摩のMeshy生成物 (CC BY 4.0) を補正したもの。生成過程は
 // tools/gtr_r35_correct.py、報告書は docs/GTR_R35_M3_REPORT_2026-12-30.md。
-// 走行・コライダー・カメラはM4以降。ここでは車両専用Entityとして置くだけで、
+// 走行物理は src/car.js、乗り換え制御は main.js。ここでは車両専用Entityの
+// 姿勢（位置・向き・接地傾き・前輪操舵・車輪回転）だけを受け持つ。
 // バイク・地形・道路・建物・座標変換には触れない。
 // 部品順 (KMB3): body, trim, steer_FL, steer_FR,
 //   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
@@ -56,12 +57,47 @@ export function createGtr(pc, app, parent) {
   root.setPosition(GTR_PARK.x, 0, GTR_PARK.z);
   root.setEulerAngles(0, GTR_PARK.headingDeg, 0);
   parent.addChild(root);
-  if (variant === 'off' || typeof fetch === 'undefined') {
-    return { entity: root, place() {}, variant, model, requestedModel };
+  // 現在の姿勢（駐車位置は乗り換えで移動する）。place() はこの姿勢へ接地させる
+  const pose = { x: GTR_PARK.x, z: GTR_PARK.z, y: 0, headingDeg: GTR_PARK.headingDeg, steerDeg: 0, spinDeg: 0 };
+  const steerPivots = [], spinPivots = [];
+  function applySteerSpin() {
+    for (const p of steerPivots) p.setLocalEulerAngles(0, pose.steerDeg, 0);
+    for (const p of spinPivots) p.setLocalEulerAngles(pose.spinDeg, 0, 0);
   }
+  // 姿勢を更新する。heightAt があれば4輪サンプルで接地・傾きを合わせる
+  function setPose(next, heightAt) {
+    Object.assign(pose, next);
+    const { x, z, headingDeg } = pose;
+    if (heightAt) {
+      const rad = headingDeg * Math.PI / 180;
+      const fwd = [-Math.sin(rad), -Math.cos(rad)];
+      const right = [Math.cos(rad), -Math.sin(rad)];
+      const at = (along, side) => heightAt(x + fwd[0] * along + right[0] * side,
+        z + fwd[1] * along + right[1] * side, pose.y);
+      const yF = (at(1.483, -0.786) + at(1.483, 0.786)) / 2;
+      const yB = (at(-1.368, -0.786) + at(-1.368, 0.786)) / 2;
+      const yR = (at(1.483, 0.786) + at(-1.368, 0.786)) / 2;
+      const yL = (at(1.483, -0.786) + at(-1.368, -0.786)) / 2;
+      pose.y = Math.max(heightAt(x, z, pose.y), (yF + yB) / 2);
+      const pitch = Math.atan2(yF - yB, 2.851) * 180 / Math.PI;
+      const roll = Math.atan2(yR - yL, 1.572) * 180 / Math.PI;
+      root.setPosition(x, pose.y, z);
+      root.setEulerAngles(-pitch, headingDeg, roll);
+    } else {
+      root.setPosition(x, pose.y, z);
+      root.setEulerAngles(0, headingDeg, 0);
+    }
+    applySteerSpin();
+    return pose;
+  }
+  const api = {
+    entity: root, variant, model, requestedModel, pose, setPose,
+    place(heightAt) { if (heightAt) setPose({}, heightAt); },
+  };
+  if (variant === 'off' || typeof fetch === 'undefined') return api;
 
-  const steerDeg = Math.max(-35, Math.min(35, Number(params?.get('gtrsteer')) || 0));
-  const spinDeg = Number(params?.get('gtrspin')) || 0;
+  pose.steerDeg = Math.max(-35, Math.min(35, Number(params?.get('gtrsteer')) || 0));
+  pose.spinDeg = Number(params?.get('gtrspin')) || 0;
 
   // 接地影 (実影が無い画質でも浮いて見えないように)
   const shadowMat = new pc.StandardMaterial();
@@ -147,11 +183,13 @@ export function createGtr(pc, app, parent) {
     for (const [side, steerIdx, tireIdx, rimIdx] of frontSides) {
       const pivot = new pc.Entity(side < 0 ? 'gtrSteerFL' : 'gtrSteerFR');
       pivot.setLocalPosition(side * GTR_AXLES.front.x, GTR_AXLES.front.y, GTR_AXLES.front.z);
-      pivot.setLocalEulerAngles(0, steerDeg, 0);
+      pivot.setLocalEulerAngles(0, pose.steerDeg, 0);
+      steerPivots.push(pivot);
       root.addChild(pivot);
       pivot.addChild(makeEnt(parts[steerIdx], rimMat));
       const spin = new pc.Entity(side < 0 ? 'gtrSpinFL' : 'gtrSpinFR');
-      spin.setLocalEulerAngles(spinDeg, 0, 0);
+      spin.setLocalEulerAngles(pose.spinDeg, 0, 0);
+      spinPivots.push(spin);
       pivot.addChild(spin);
       spin.addChild(makeEnt(parts[tireIdx], tireMat));
       spin.addChild(makeEnt(parts[rimIdx], rimMat));
@@ -161,7 +199,8 @@ export function createGtr(pc, app, parent) {
     for (const [side, tireIdx, rimIdx] of rearSides) {
       const spin = new pc.Entity(side < 0 ? 'gtrSpinRL' : 'gtrSpinRR');
       spin.setLocalPosition(side * GTR_AXLES.rear.x, GTR_AXLES.rear.y, GTR_AXLES.rear.z);
-      spin.setLocalEulerAngles(spinDeg, 0, 0);
+      spin.setLocalEulerAngles(pose.spinDeg, 0, 0);
+      spinPivots.push(spin);
       root.addChild(spin);
       spin.addChild(makeEnt(parts[tireIdx], tireMat));
       spin.addChild(makeEnt(parts[rimIdx], rimMat));
@@ -170,27 +209,5 @@ export function createGtr(pc, app, parent) {
     console.warn('GT-R load failed, parking spot left empty', err);
   });
 
-  return {
-    entity: root,
-    variant,
-    model,
-    requestedModel,
-    // 地面の高さに合わせて接地させる (前後左右の傾きも地面に追従)
-    place(heightAt) {
-      if (!heightAt) return;
-      const { x, z, headingDeg } = GTR_PARK;
-      const rad = headingDeg * Math.PI / 180;
-      const fwd = [-Math.sin(rad), -Math.cos(rad)];
-      const right = [Math.cos(rad), -Math.sin(rad)];
-      const yC = heightAt(x, z);
-      const yF = heightAt(x + fwd[0] * 1.48, z + fwd[1] * 1.48);
-      const yB = heightAt(x - fwd[0] * 1.37, z - fwd[1] * 1.37);
-      const yR = heightAt(x + right[0] * 0.8, z + right[1] * 0.8);
-      const yL = heightAt(x - right[0] * 0.8, z - right[1] * 0.8);
-      const pitch = Math.atan2(yF - yB, 2.85) * 180 / Math.PI;
-      const roll = Math.atan2(yR - yL, 1.6) * 180 / Math.PI;
-      root.setPosition(x, yC, z);
-      root.setEulerAngles(-pitch, headingDeg, roll);
-    },
-  };
+  return api;
 }
