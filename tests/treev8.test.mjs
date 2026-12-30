@@ -54,9 +54,46 @@ for (const season of ['spring', 'summer', 'autumn', 'winter']) {
   assert.ok(tris > 0 && m.indices.length === tris * 3);
   assert.ok(m.positions.every(Number.isFinite));
   assert.equal(m.colors.length, m.positions.length / 3 * 4);
-  if (season === 'winter') assert.ok(tris < 200, 'winter wood only, no snow pyramid');
+  if (season === 'winter') assert.ok(tris < 400, 'winter wood only, no snow pyramid'); // treefix1: 幹枝角柱L1は294三角形
 }
 const roadsideAll = fs.readFileSync(path.join(root, 'src/roadside.js'), 'utf8');
 assert.ok(!roadsideAll.includes('octa(c.canopy, p.x'), 'no octa real trees');
 assert.ok(roadsideAll.includes('stampV8'), 'all trees stamped v8');
 console.log('treeall1 PASS');
+
+// treefix1: 頂点クラスタリング破片化の回帰防止。葉ブロブ/幹枝角柱は
+// 大きな三角形を持たず、範囲は元モデル寸法に収まり、雪でも白くならない。
+for (const species of ['zelkova', 'cherry', 'ginkgo', 'maple']) {
+  for (let lod = 0; lod <= 3; lod++) {
+    const g = treeLodGeometry(species, 'summer', lod, true);
+    for (const part of [g.wood, g.leaf]) {
+      // 破片三角形は面積が大きい。幹の長い角柱（細長い）は面積小で許容。
+      let maxArea = 0;
+      for (let t = 0; t < part.idx.length; t += 3) {
+        const [ia, ib, ic] = [0, 1, 2].map((k) => part.idx[t + k] * 3);
+        const u = [0, 1, 2].map((k) => part.pos[ib + k] - part.pos[ia + k]);
+        const v = [0, 1, 2].map((k) => part.pos[ic + k] - part.pos[ia + k]);
+        maxArea = Math.max(maxArea, 0.5 * Math.hypot(
+          u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]));
+      }
+      assert.ok(maxArea < 0.9, `${species} L${lod} maxArea ${maxArea.toFixed(2)} (shard)`);
+    }
+    const ys = g.leaf.pos.filter((_, i) => i % 3 === 1);
+    assert.ok(Math.max(...ys) < g.height + 0.9, `${species} L${lod} crown height`);
+    assert.ok(Math.min(...ys) > 1.4, `${species} L${lod} crown bottom`);
+  }
+}
+for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+  for (const snow of [0, 0.8]) {
+    const m = { positions: [], normals: [], uvs: [], indices: [], colors: [] };
+    const tris = stampTree(m, { x: 0, z: 0, gy: 0, h: 7, crownR: 2, th: 0.8,
+      species: 'zelkova', evergreen: true, season, snow, lod: 1, yaw: 0.3 });
+    assert.ok(tris > 0);
+    // 雪でも頂点色がほぼ白にならない（白い破片の再発防止）
+    let white = 0;
+    for (let i = 0; i < m.colors.length; i += 4)
+      if (m.colors[i] > 0.9 && m.colors[i + 1] > 0.9 && m.colors[i + 2] > 0.9) white++;
+    assert.equal(white, 0, `${season} snow=${snow} white verts`);
+  }
+}
+console.log('treefix1 PASS');

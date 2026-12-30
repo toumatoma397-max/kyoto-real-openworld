@@ -9,7 +9,7 @@ import { clamp } from './util.js?v=util1';
 import { pointParts, ROADSIDE_DETAIL_DEFAULTS } from './roadside-details.js?v=citymod1';
 import { buildEstimatedRecords } from './estimated-detail.js?v=citymod1';
 import { canopyColor, canopyScale, isEvergreen, leafLitterColor, forestCapFor, normalizeRiverRecord, riversideCapFor, riversideLodFor, riversideColor } from './season.js?v=riverside1';
-import { stampTree, speciesForHash, treeLodFor } from './trees.js?v=treeall1';
+import { stampTree, speciesForHash, treeLodFor } from './trees.js?v=treefix1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];

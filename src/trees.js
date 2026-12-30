@@ -9,7 +9,7 @@
 // treeall1（2026-12-30 透摩指示「全部にして」）: 近距離hero以外も全てv8由来の
 // 減面LOD（tools/tree_lod_pack.py生成、tree-lod-data.js）を結合メッシュへ刻む。
 // 冬の落葉樹は幹・枝のみ（白い三角錐樹冠は出さない。雪は枝上面へ薄く色付け）。
-import { TREE_LOD_DATA } from './tree-lod-data.js?v=treeall1';
+import { TREE_LOD_DATA } from './tree-lod-data.js?v=treefix1';
 export const TREE_MODELS = {
   zelkova: { summer: 'assets/tree-zelkova-summer.glb.gz.b64', autumn: 'assets/tree-zelkova-autumn.glb.gz.b64', height: 6.94, tris: { summer: 14948, autumn: 51208 } },
   cherry: { summer: 'assets/tree-cherry-summer.glb.gz.b64', autumn: 'assets/tree-cherry-autumn.glb.gz.b64', spring: ['assets/tree-cherry-spring.glb.gz.b64.part00', 'assets/tree-cherry-spring.glb.gz.b64.part01'], height: 6.32, tris: { summer: 12868, autumn: 43208, spring: 103558 } },
@@ -215,9 +215,10 @@ export function stampTree(m, o) {
       } else if (isLeaf && o.season === 'spring' && species !== 'cherry') {
         r = r * 0.75 + 0.10; gg = gg * 0.85 + 0.12; b = b * 0.75 + 0.05; // 新緑
       }
-      // 雪は上面に薄く（三角錐の積雪塊は作らない）
+      // 雪は上向き面にだけ薄く（treefix1: 全面が白い破片に見えたため弱める）
       const topness = clampN((part.pos[i * 3 + 1] / g.height - 0.55) / 0.45, 0, 1);
-      const sw = snow * topness * (isLeaf ? 0.45 : 0.30);
+      const upFace = clampN((ny - 0.25) / 0.75, 0, 1);
+      const sw = snow * topness * upFace * (isLeaf ? 0.30 : 0.16);
       r = (r * (1 - sw) + 0.94 * sw) * vary;
       gg = (gg * (1 - sw) + 0.96 * sw) * vary;
       b = (b * (1 - sw) + 1.0 * sw) * vary;
