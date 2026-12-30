@@ -3,8 +3,10 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=treefix1';
-import { selectHeroTrees, createHeroTrees } from './trees.js?v=treefix1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=treeleaf1';
+import { selectHeroTrees, createHeroTrees } from './trees.js?v=treeleaf1';
+import { selectAltTrees, createAltTrees } from './trees-alt.js?v=alt2';
+import { createFoliageSwap } from './trees-real.js?v=real1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
@@ -237,13 +239,17 @@ try { showForest = localStorage.getItem('kr-forest') === 'on'; } catch { /* 既�
 let showRiverside = false;
 try { showRiverside = localStorage.getItem('kr-riverside') === 'on'; } catch { /* 既定OFF */ }
 let lastLandSample = null, lastBuildArgs = null;
-const heroTrees = createHeroTrees(pc, app);
+// ?tree=alt 別版GLB / ?tree=real 葉カード版（src/trees-alt.js・trees-real.js）
+const TREE_MODE = new URLSearchParams(location.search).get('tree');
+const TREE_ALT = TREE_MODE === 'alt' || TREE_MODE === 'real';
+const heroTrees = TREE_ALT ? createAltTrees(pc, app,
+  TREE_MODE === 'real' ? createFoliageSwap(pc, app, () => seasonNow) : null) : createHeroTrees(pc, app);
 function addRoadside(objects, useHero = true) {
   for (const e of roadsideEntities) destroyMeshEntity(e);
   roadsideEntities = [];
   lastRoadsideObjects = objects;
   // 近距離の実在木だけKYOTO TREE v8モデルへ差し替え（失敗時は既存樹冠で描き直す）
-  const heroSel = useHero && world ? selectHeroTrees(objects.points, world.center, seasonNow, mode) : [];
+  const heroSel = useHero && world ? (TREE_ALT ? selectAltTrees : selectHeroTrees)(objects.points, world.center, seasonNow, mode, world) : [];
   currentRoadside = buildRoadside(world, objects, { showEstimated, season: seasonNow,
     showForest, showRiverside, landSample: lastLandSample, quality: mode,
     heroKeys: new Set(heroSel.map((t) => t.key)),

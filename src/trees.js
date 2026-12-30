@@ -9,7 +9,8 @@
 // treeall1（2026-12-30 透摩指示「全部にして」）: 近距離hero以外も全てv8由来の
 // 減面LOD（tools/tree_lod_pack.py生成、tree-lod-data.js）を結合メッシュへ刻む。
 // 冬の落葉樹は幹・枝のみ（白い三角錐樹冠は出さない。雪は枝上面へ薄く色付け）。
-import { TREE_LOD_DATA } from './tree-lod-data.js?v=treefix1';
+// treeleaf1: 葉は不規則二十面体クラスタ（六角両錐の菱形回避、重なりで密度）。
+import { TREE_LOD_DATA } from './tree-lod-data.js?v=treeleaf1';
 export const TREE_MODELS = {
   zelkova: { summer: 'assets/tree-zelkova-summer.glb.gz.b64', autumn: 'assets/tree-zelkova-autumn.glb.gz.b64', height: 6.94, tris: { summer: 14948, autumn: 51208 } },
   cherry: { summer: 'assets/tree-cherry-summer.glb.gz.b64', autumn: 'assets/tree-cherry-autumn.glb.gz.b64', spring: ['assets/tree-cherry-spring.glb.gz.b64.part00', 'assets/tree-cherry-spring.glb.gz.b64.part01'], height: 6.32, tris: { summer: 12868, autumn: 43208, spring: 103558 } },
@@ -138,9 +139,9 @@ export function createHeroTrees(pc, app) {
 // ---- 全置換LOD（treeall1） ----
 // 距離帯（窓中心から）: L0近/L1中/L2遠/L3超遠。画質で帯を伸縮。
 export const TREE_LOD_BANDS = {
-  lite: [90, 220, 480],
-  standard: [130, 320, 650],
-  high: [180, 450, 800],
+  lite: [70, 160, 340],
+  standard: [95, 210, 430],
+  high: [150, 360, 650],
 };
 export function treeLodFor(dist, quality = 'standard') {
   const b = TREE_LOD_BANDS[quality] || TREE_LOD_BANDS.standard;
@@ -210,10 +211,10 @@ export function stampTree(m, o) {
       m.uvs.push(x / 4, z / 4);
       let r = part.col[i * 3], gg = part.col[i * 3 + 1], b = part.col[i * 3 + 2];
       if (isLeaf && o.evergreen) { // 常緑: 濃緑へ寄せ、明暗は元の葉色から
-        const lum = 0.35 + (r + gg + b) / 3;
-        r = 0.13 * lum * 1.6; gg = 0.30 * lum * 1.6; b = 0.16 * lum * 1.6;
+        const lum = 0.45 + (r + gg + b) / 3;
+        r = 0.10 * lum * 1.9; gg = 0.34 * lum * 1.9; b = 0.15 * lum * 1.9;
       } else if (isLeaf && o.season === 'spring' && species !== 'cherry') {
-        r = r * 0.75 + 0.10; gg = gg * 0.85 + 0.12; b = b * 0.75 + 0.05; // 新緑
+        r = r * 0.72 + 0.14; gg = gg * 0.92 + 0.16; b = b * 0.62 + 0.04; // 新緑（黄緑で鮮やか）
       }
       // 雪は上向き面にだけ薄く（treefix1: 全面が白い破片に見えたため弱める）
       const topness = clampN((part.pos[i * 3 + 1] / g.height - 0.55) / 0.45, 0, 1);

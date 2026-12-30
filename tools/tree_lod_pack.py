@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""KYOTO TREE FINAL v8 全置換用LOD生成（treefix1、2026-12-30）。
+"""KYOTO TREE FINAL v8 全置換用LOD生成（treeleaf1、2026-12-30）。
 
 treeall1の頂点クラスタリングは、葉の小塊1000個・枝の細管80本という
 元モデルの構造を無視して頂点を平均統合したため、離れた塊同士を
 大きな三角形でつなぎ、白い破片・伸びた幹になった（透摩実機スクショ）。
 treefix1では構造を保って減面する:
-- 葉: 小塊の重心をボクセルでまとめ、各セルを六角両錐ブロブ（12三角形）にする。
-  塊同士を三角形でつながないので破片化しない。
+- 葉: 小塊の重心をボクセルでまとめ、各セルを不規則な二十面体クラスタ
+  （20三角形、頂点半径ジッタ＋縦つぶし＋3D回転）にする。treefix1の
+  六角両錐は遠距離で菱形に見えた（透摩実機評価）ため廃止。半径を
+  セルより大きくして隣と重ね、スカスカ感をなくす。
 - 幹・枝: 管コンポーネントごとに主軸方向の角柱へ置き換える。
   遠LODでは細い枝から間引く。幹は全段で残す。
 座標はY-up化（GLBはZ-up格納: (x,y,z)->(x,z,-y)）、原点=幹元。
@@ -19,7 +21,7 @@ SRC = os.path.join(os.path.dirname(__file__), '..', 'assets-candidates', 'kyoto-
 DST = os.path.join(os.path.dirname(__file__), '..', 'src', 'tree-lod-data.js')
 
 # LOD段: (葉ボクセルm, 枝の保持本数, 角柱の面数, 枝の最小半径m)
-LODS = [(0.72, 58, 3, 0.030), (1.12, 30, 3, 0.038), (1.90, 12, 3, 0.048), (3.20, 4, 3, 0.060)]
+LODS = [(0.68, 58, 3, 0.030), (1.18, 30, 3, 0.038), (1.85, 12, 3, 0.048), (2.60, 4, 3, 0.060)]
 SPECIES = ['zelkova', 'cherry', 'ginkgo', 'maple']
 VARIANTS = {sp: ['summer', 'autumn'] for sp in SPECIES}
 VARIANTS['cherry'].append('spring')
@@ -98,8 +100,44 @@ def avg_color(col, ids):
     return tuple(sum(col[i][k] for i in ids) / len(ids) for k in range(3))
 
 
-# ---- 葉: 小塊重心のボクセル統合 -> 六角両錐ブロブ ----
-def leaf_blobs(pos, col, idx, cell):
+# ---- 葉: 小塊重心のボクセル統合 -> 不規則二十面体クラスタ ----
+# 六角両錐（上下に尖る）は遠距離で菱形に見えるため使わない。
+# 二十面体をランダム回転＋頂点半径ジッタ＋縦つぶしで崩し、半径は
+# セルより大きく取って隣同士を重ね、樹冠の隙間を埋める。
+_PHI = (1 + math.sqrt(5)) / 2
+_ICO_V = []
+for _a, _b in ((-1, -_PHI), (1, -_PHI), (-1, _PHI), (1, _PHI)):
+    _ICO_V.append((0, _a, _b))
+for _a, _b in ((-1, -_PHI), (1, -_PHI), (-1, _PHI), (1, _PHI)):
+    _ICO_V.append((_a, _b, 0))
+for _a, _b in ((-1, -_PHI), (1, -_PHI), (-1, _PHI), (1, _PHI)):
+    _ICO_V.append((_b, 0, _a))
+_ICO_V = [tuple(c / math.hypot(*v) for c in v) for v in _ICO_V]
+_ICO_F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11),
+          (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+          (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9),
+          (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+
+
+def _hash01(n):
+    n = (n * 2654435761) & 0xffffffff
+    n ^= n >> 13
+    n = (n * 1274126177) & 0xffffffff
+    return ((n ^ (n >> 16)) & 0xffff) / 65535.0
+
+
+def vivid(c, lod):
+    # 遠LODほど彩度・明度を上げ、霧・距離で色が抜けて灰色に見えないようにする
+    sat = (1.24, 1.32, 1.44, 1.58)[min(lod, 3)]
+    lift = (1.10, 1.14, 1.20, 1.27)[min(lod, 3)]
+    avg = sum(c) / 3
+    out = [(avg + (v - avg) * sat) * lift + 0.025 for v in c]
+    if c[0] > c[1] and c[0] > c[2]:  # 桜ピンク・紅葉は赤を立てる
+        out[0] *= 1.12; out[1] *= 0.94
+    return tuple(min(1.0, max(0.0, v)) for v in out)
+
+
+def leaf_blobs(pos, col, idx, cell, lod=0):
     lo = [min(q[k] for q in pos) for k in range(3)]
     hi = [max(q[k] for q in pos) for k in range(3)]
     cells = {}
@@ -112,33 +150,44 @@ def leaf_blobs(pos, col, idx, cell):
         cx = sum(i[0][0] for i in items) / len(items)
         cy = sum(i[0][1] for i in items) / len(items)
         cz = sum(i[0][2] for i in items) / len(items)
-        base_col = tuple(sum(i[1][k] for i in items) / len(items) for k in range(3))
-        # 決定的なばらつき（回転・半径・明暗）で格子感を消す
-        h = (key[0] * 73856093 ^ key[1] * 19349663 ^ key[2] * 83492791) & 0xffff
-        rot = (h % 628) / 100.0
-        r = min(cell * 0.52, 0.95) * (0.88 + (h % 25) / 100.0)
-        ry = r * 1.05
-        # ブロブが元の樹冠範囲から大きくはみ出さないよう中心を寄せる
-        cx = min(max(cx, lo[0] + r * 0.45), hi[0] - r * 0.45)
-        cz = min(max(cz, lo[2] + r * 0.45), hi[2] - r * 0.45)
-        cy = min(max(cy, lo[1] + ry * 0.45), hi[1] - ry * 0.45)
-        shade = 0.92 + (h % 17) / 100.0
+        base_col = vivid(tuple(sum(i[1][k] for i in items) / len(items) for k in range(3)), lod)
+        seed = (key[0] * 73856093 ^ key[1] * 19349663 ^ key[2] * 83492791) & 0xffffffff
+        # 隣と重なる半径で隙間を埋める（密度感）。縦はつぶして尖らせない
+        r = min(cell * 0.68, 1.15) * (0.90 + _hash01(seed) * 0.28)
+        squash = 0.72 + _hash01(seed ^ 0x9e37) * 0.22
+        stretch = 0.88 + _hash01(seed ^ 0x51f7) * 0.30
+        cx = min(max(cx, lo[0] + r * 0.35), hi[0] - r * 0.35)
+        cz = min(max(cz, lo[2] + r * 0.35), hi[2] - r * 0.35)
+        cy = min(max(cy, lo[1] + r * squash * 0.35), hi[1] - r * squash * 0.35)
+        shade = 0.84 + _hash01(seed ^ 0xabcd) * 0.34
+        # クラスタごとに色味を振る（黄寄り/深緑寄り）単色ベタ塗り回避
+        hue_jit = tuple(1 + (_hash01(seed ^ (0x1234 + k * 977)) - 0.5) * 0.20 for k in range(3))
+        # ランダム3D回転（軸角）
+        ax = (_hash01(seed ^ 11) - 0.5, _hash01(seed ^ 23) - 0.5, _hash01(seed ^ 37) - 0.5)
+        al = math.hypot(*ax) or 1.0
+        ax = tuple(a / al for a in ax)
+        ang = _hash01(seed ^ 53) * math.pi * 2
+        ca, sa = math.cos(ang), math.sin(ang)
         base = len(npos)
-        # 上下頂点＋赤道6頂点
-        verts = [(cx, cy + ry, cz, 1.10), (cx, cy - ry, cz, 0.78)]
-        for s in range(6):
-            a = rot + s * math.pi / 3
-            verts.append((cx + math.cos(a) * r, cy, cz + math.sin(a) * r, 0.95))
-        for (x, y, z, lit) in verts:
+        for vi, v in enumerate(_ICO_V):
+            # Rodrigues回転
+            dot = sum(ax[k] * v[k] for k in range(3))
+            cross = (ax[1] * v[2] - ax[2] * v[1], ax[2] * v[0] - ax[0] * v[2],
+                     ax[0] * v[1] - ax[1] * v[0])
+            rv = tuple(v[k] * ca + cross[k] * sa + ax[k] * dot * (1 - ca) for k in range(3))
+            jit = 0.82 + _hash01(seed ^ (vi * 7919 + 101)) * 0.34
+            x = cx + rv[0] * r * jit * stretch
+            y = cy + rv[1] * r * jit * squash
+            z = cz + rv[2] * r * jit / stretch
+            # 頂点ごとの明暗ノイズで葉の質感を出す（上面明るく下面暗く）
+            lit = 0.72 + 0.38 * (rv[1] * 0.5 + 0.5) + (_hash01(seed ^ (vi * 104729)) - 0.5) * 0.22
             npos.append((x, y, z))
-            ncol.append(tuple(min(1.0, c * shade * lit) for c in base_col))
-            nx, ny, nz = x - cx, (y - cy) * 0.85, z - cz
+            ncol.append(tuple(min(1.0, base_col[k] * hue_jit[k] * shade * lit) for k in range(3)))
+            nx, ny, nz = rv[0], rv[1] * 0.85, rv[2]
             nl = math.hypot(nx, ny, nz) or 1.0
             nnor.append((nx / nl, ny / nl, nz / nl))
-        for s in range(6):
-            a, b = 2 + s, 2 + (s + 1) % 6
-            nidx += [base, base + b, base + a]          # 上錐
-            nidx += [base + 1, base + a, base + b]      # 下錐
+        for f in _ICO_F:
+            nidx += [base + f[0], base + f[1], base + f[2]]
     return npos, ncol, nnor, nidx
 
 
@@ -271,11 +320,11 @@ def main():
                     base = len(merged[0])
                     merged[0].extend(p0); merged[1].extend(c0)
                     merged[2].extend(j + base for j in i0)
-                p, c, n, i = leaf_blobs(*merged, cell)
+                p, c, n, i = leaf_blobs(*merged, cell, li)
                 data[sp][var].append(encode(p, c, n, i))
                 report.append(f'{sp} {var} L{li}: {len(i)//3} tris {len(p)} verts bounds={bounds(p)}')
-    js = ('// KYOTO TREE FINAL v8 減面LODデータ（tools/tree_lod_pack.py 生成、treefix1）。\n'
-          '// 葉=小塊ボクセル統合ブロブ、幹枝=管角柱。全ての木をv8由来形状で描く。手編集禁止。\n'
+    js = ('// KYOTO TREE FINAL v8 減面LODデータ（tools/tree_lod_pack.py 生成、treeleaf1）。\n'
+          '// 葉=不規則二十面体クラスタ（菱形回避・重なり密度）、幹枝=管角柱。全ての木をv8由来形状で描く。手編集禁止。\n'
           'export const TREE_LOD_DATA = ' + json.dumps(data) + ';\n')
     open(DST, 'w').write(js)
     print('\n'.join(report))

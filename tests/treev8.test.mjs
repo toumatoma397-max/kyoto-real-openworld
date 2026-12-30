@@ -41,7 +41,8 @@ console.log('treev8.test PASS');
 import { stampTree, treeLodFor, treeLodGeometry } from '../src/trees.js';
 assert.equal(treeLodFor(50, 'standard'), 0);
 assert.equal(treeLodFor(200, 'standard'), 1);
-assert.equal(treeLodFor(500, 'standard'), 2);
+assert.equal(treeLodFor(400, 'standard'), 2); // treeleaf1: 帯を詰めた
+assert.equal(treeLodFor(500, 'standard'), 3);
 assert.equal(treeLodFor(900, 'standard'), 3);
 assert.ok(treeLodFor(200, 'high') <= treeLodFor(200, 'lite'));
 assert.equal(treeLodGeometry('zelkova', 'winter', 0, false).leaf, null, 'winter deciduous no leaf');
@@ -76,7 +77,7 @@ for (const species of ['zelkova', 'cherry', 'ginkgo', 'maple']) {
         maxArea = Math.max(maxArea, 0.5 * Math.hypot(
           u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]));
       }
-      assert.ok(maxArea < 0.9, `${species} L${lod} maxArea ${maxArea.toFixed(2)} (shard)`);
+      assert.ok(maxArea < [0.6, 1.3, 2.6, 2.6][lod], `${species} L${lod} maxArea ${maxArea.toFixed(2)} (shard)`); // treeleaf1: 大クラスタ分をLOD別に
     }
     const ys = g.leaf.pos.filter((_, i) => i % 3 === 1);
     assert.ok(Math.max(...ys) < g.height + 0.9, `${species} L${lod} crown height`);
@@ -97,3 +98,29 @@ for (const season of ['spring', 'summer', 'autumn', 'winter']) {
   }
 }
 console.log('treefix1 PASS');
+
+// treeleaf1: 六角両錐ブロブ（8頂点/12三角形、上下に尖る菱形）の再発防止。
+// 葉は不規則二十面体クラスタ（12頂点/20三角形）で、遠LODでも密度を保つ。
+for (const species of ['zelkova', 'cherry', 'ginkgo', 'maple']) {
+  for (let lod = 0; lod <= 3; lod++) {
+    const leaf = treeLodGeometry(species, 'summer', lod, true).leaf;
+    const verts = leaf.pos.length / 3;
+    assert.equal(verts % 12, 0, `${species} L${lod} leaf verts ${verts} (icosa cluster)`);
+    assert.equal(leaf.tris, verts / 12 * 20, `${species} L${lod} leaf tris`);
+  }
+}
+assert.ok(treeLodGeometry('zelkova', 'summer', 1, true).leaf.tris >= 600, 'L1 leaf density');
+assert.ok(treeLodGeometry('zelkova', 'summer', 3, true).leaf.tris >= 160, 'L3 leaf density');
+console.log('treeleaf1 PASS');
+
+// tree-real: ?tree=real 葉カード版と ?tree=alt の統合（現行・altを巻き戻さない）
+{
+  const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
+  assert.ok(main.includes("TREE_MODE === 'real'"), 'tree=real mode');
+  assert.ok(main.includes("TREE_MODE === 'alt'"), 'tree=alt retained');
+  const real = fs.readFileSync(path.join(root, 'src/trees-real.js'), 'utf8');
+  assert.ok(real.includes('REAL_CARDS') && real.includes('alphaTest'), 'real leaf cards');
+  for (const f of fs.readdirSync(path.join(root, 'assets/tree-alt')).filter((x) => x.endsWith('.glb.gz')))
+    assert.ok(fs.existsSync(path.join(root, 'assets/tree-alt', f + '.b64')), `${f}.b64 for Pages`);
+}
+console.log('tree-real PASS');

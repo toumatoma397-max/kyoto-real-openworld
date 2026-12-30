@@ -24,14 +24,16 @@ button.on{background:#2e7d4f;color:#fff;border-color:#2e7d4f}
 <div class="row" id="opts"><b>条件</b></div>
 <div class="row" id="ver"><b>比較</b></div>
 <p class="note">ドラッグで回転、ピンチ／ホイールでズーム。白い柱は身長1.7mの目安。
-「修正前」はtreeall1の頂点クラスタリング減面、「修正後」は現在のゲームと同じ描画です。
-原寸heroは近距離用のGLBそのまま（冬は落葉モデルが無いため幹枝LODで表示）。</p>
+「修正前」はtreefix1の六角両錐ブロブ（遠距離で菱形）、「修正後」は不規則クラスタで現在のゲームと同じ描画です。
+原寸heroは近距離用のGLBそのまま（冬は落葉モデルが無いため幹枝LODで表示）。altはZIP原寸GLB、realは葉をカードに置き換えた版で、ゲームでは ?tree=alt / ?tree=real で比較できます（季節を夏に）。</p>
 </div>
 <script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
 <script type="module">
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { stampTree, createHeroTrees, modelFileFor, TREE_MODELS } from '../src/trees.js?v=treefix1';
-import { TREE_LOD_DATA as BEFORE } from './tree-lod-data-before.js?v=treefix1';
+import { stampTree, createHeroTrees, modelFileFor, TREE_MODELS } from '../src/trees.js?v=treeleaf1';
+import { TREE_LOD_DATA as BEFORE } from './tree-lod-data-before.js?v=treeleaf1';
+import { createAltTrees } from '../src/trees-alt.js?v=alt2';
+import { createFoliageSwap } from '../src/trees-real.js?v=real1';
 const $=id=>document.getElementById(id);
 const state={species:'zelkova',season:'winter',lod:1,snow:true,evergreen:false,before:false};
 const app=new pc.Application($('c'),{graphicsDeviceOptions:{antialias:true}});
@@ -47,12 +49,23 @@ ground.setLocalScale(14,.1,14);ground.setLocalPosition(0,-.05,0);app.root.addChi
 const pole=new pc.Entity('pole');pole.addComponent('render',{type:'box',material:mat(.95,.95,.95)});
 pole.setLocalScale(.08,1.7,.08);pole.setLocalPosition(2.6,.85,0);app.root.addChild(pole);
 const canopyMat=mat(1,1,1,{vertexColors:true,cull:pc.CULLFACE_NONE});
+const altTrees=createAltTrees(pc,app,null);
+const realTrees=createAltTrees(pc,app,createFoliageSwap(pc,app,()=>state.season));
 let treeEntity=null;const hero=createHeroTrees(pc,app);
 async function rebuild(){
   if(treeEntity){for(const mi of treeEntity.render?.meshInstances||[])mi.mesh?.destroy();treeEntity.destroy();treeEntity=null;}
-  hero.clear();
+  hero.clear();altTrees.clear();realTrees.clear();
   const spName={zelkova:'ケヤキ',cherry:'桜',ginkgo:'イチョウ',maple:'モミジ'}[state.species];
   const seName={spring:'春',summer:'夏',autumn:'秋',winter:'冬'}[state.season];
+  if((state.lod==='alt'||state.lod==='real')&&state.season!=='winter'){
+    const file=`kyoto_${state.species}_${state.season==='spring'&&state.species!=='cherry'?'summer':state.season}.glb.gz`;
+    $('info').textContent='GLB読み込み中…';
+    const ok=await (state.lod==='real'?realTrees:altTrees).set(
+      [{key:'p',x:0,z:0,h:7,species:state.species,yaw:.4,tier:'near',file}],()=>0);
+    $('info').textContent=ok?`${spName}・${seName}・${state.lod==='real'?'real葉カード版':'alt原寸GLB版'}`
+      :'GLBの読み込みに失敗';
+    return;
+  }
   if(state.lod==='hero'&&state.season!=='winter'){
     const file=modelFileFor(state.species,state.season,state.species==='cherry'&&state.season==='spring');
     $('info').textContent='原寸GLB読み込み中…';
@@ -103,7 +116,7 @@ function group(row,items,key){
 }
 group('species',[['zelkova','ケヤキ'],['cherry','桜'],['ginkgo','イチョウ'],['maple','モミジ']],'species');
 group('season',[['spring','春'],['summer','夏'],['autumn','秋'],['winter','冬']],'season');
-group('lod',[['hero','原寸hero'],[0,'L0近'],[1,'L1中'],[2,'L2遠'],[3,'L3超遠']],'lod');
+group('lod',[['hero','原寸hero'],['alt','alt原寸'],['real','real葉カード'],[0,'L0近'],[1,'L1中'],[2,'L2遠'],[3,'L3超遠']],'lod');
 group('opts',[[true,'雪あり'],[false,'雪なし']],'snow');
 group('opts',[[false,'落葉'],[true,'常緑']],'evergreen');
 group('ver',[[false,'修正後'],[true,'修正前']],'before');
