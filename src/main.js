@@ -20,7 +20,8 @@ import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
 import { createPhysics, createLegacyPhysics } from './physics.js?v=slopefix1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
-import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=batch1';
+import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=ambient1';
+import { urbanFactor, nearestWaterDistance } from './ambient.js?v=ambient1';
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
@@ -676,6 +677,13 @@ function toggleButton(label, top, onTap) {
   actionButton(`${label}：入`, top, (el) => { el.textContent = `${label}：${onTap() ? '入' : '切'}`; });
 }
 toggleButton('音', 102, () => !engineAudio.toggleMute());
+// 環境音（鳥・虫・ざわめき・川・市街の生活音）。選択は端末に保存する
+try { engineAudio.setAmbientEnabled(localStorage.getItem('kr-ambient') !== 'off'); } catch { /* 保存が無くても既定で鳴る */ }
+actionButton(`環境音：${engineAudio.ambientEnabled ? '入' : '切'}`, 0, (el) => {
+  const on = engineAudio.toggleAmbient();
+  el.textContent = `環境音：${on ? '入' : '切'}`;
+  try { localStorage.setItem('kr-ambient', on ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
+});
 toggleButton('ブラー', 148, () => motionBlur.toggle());
 // 時間帯・天候ボタン（右上スタックの続き。選択は端末に保存する）
 const timeBtn = actionButton(`時間：${TIME_LABELS[timePreset]}`, 286, () => {
@@ -727,6 +735,7 @@ window.addEventListener('keydown', (e) => { if (e.code === 'KeyR') returnToRoad(
 const placeEl = document.getElementById('place');
 const placeLookup = createPlaceLookup();
 let placeTimer = 1; // 起動直後に1回取得する
+let ambTimer = 1; // 環境音の条件更新タイマー（起動直後に1回）
 function updatePlace() {
   placeLookup.update(pos.x, pos.z, (name) => { placeEl.textContent = name; });
 }
@@ -948,6 +957,17 @@ app.on('update', (dt) => {
   drawStreaks(dt, sf.streak); // 75km/h超で周辺の流れ（補助）
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
   engineAudio.update(speed, gas);
+  // 環境音の条件更新（0.5秒ごと。川までの距離は水路ラインから実測）
+  ambTimer += rawDt;
+  if (ambTimer > 0.5) {
+    ambTimer = 0;
+    engineAudio.setAmbient({
+      hour: twTarget?.hour ?? 12,
+      weather: weatherPreset,
+      urban: urbanFactor(placeEl.textContent || '', world?.buildings?.length || 0),
+      waterDist: world ? nearestWaterDistance(world.lines, pos.x, pos.z) : Infinity,
+    });
+  }
   applyTimeWeather(rawDt); // 時間帯・天候（自動は端末時計に追従）
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);

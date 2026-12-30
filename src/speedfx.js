@@ -7,6 +7,7 @@
 //  - 加速でカメラが少し置いていかれ、ブレーキで前に寄る（荷重の見た目）
 //  - ブラー/ビネット/スピードラインは併用時に互いを弱め、重ねがけで画面が汚れない
 import { clamp, damp, curve } from './util.js?v=util1';
+import { ambientParams } from './ambient.js?v=ambient1';
 // 透摩指定の初期案: 低速65 / 中速70 / 高速78 / 超高速85（維持）
 export const fovForKmh = (kmh) => curve(Math.abs(kmh), [[0, 65], [40, 67], [60, 70], [100, 78], [140, 85], [170, 86]]);
 // カメラ距離: 迫力強化（-10%）の停車値を維持しつつ、高速での後退を緩める。
@@ -146,11 +147,18 @@ export function landingParams(impactSpeed, surface = 'road') {
   };
 }
 
-// ---- エンジン音 + 風切り音 + 雨音 + 着地音（合成） ----
+// ---- エンジン音 + 風切り音 + 雨音 + 着地音 + 環境音（合成） ----
+// 環境音（鳥・虫・木々のざわめき・川・市街の生活音）も同じ ctx/master に
+// つなぐので、ミュートと自動再生制限（初回タップ開始）は既存仕組みに従う。
 export function createEngineAudio() {
   let ctx = null, master, engOsc, engOsc2, engGain, engFilter, windGain, windFilter, muted = false, started = false;
   let rainLowGain, rainHighGain, rainLowFilter, rainHighFilter, rainIntensity = 0, noiseBuf = null, lastLandingAt = -1;
   let lastGear = 0, shiftUntil = 0; // 変速の瞬間に一瞬だけ回転と音量を落とす
+  // 環境音の状態。env は main.js が場所・時刻・天候から渡す
+  let ambEnabled = true;
+  let ambEnv = { hour: 12, weather: 'clear', urban: 0.4, waterDist: Infinity };
+  let ambGain, leavesGain, leavesFilter, riverGain, cityGain, insectGain, insectOsc;
+  let ambAppliedAt = -1, nextBirdAt = 0, nextCarAt = 0, leafWander = 1;
   function applyRain(speedMs) {
     if (!ctx || !rainLowGain) return;
     const p = rainParams(rainIntensity, speedMs);
@@ -159,6 +167,70 @@ export function createEngineAudio() {
     rainHighGain.gain.setTargetAtTime(p.highGain, t, 0.6);
     rainLowFilter.frequency.setTargetAtTime(p.lowHz, t, 0.6);
     rainHighFilter.frequency.setTargetAtTime(p.highHz, t, 0.6);
+  }
+  // 環境音の常時層（ざわめき・川・市街・虫）のゲインをゆっくり追従させる。
+  // ざわめきはランダムに揺らして合成っぽい一定音にしない
+  function applyAmbient(speedMs) {
+    if (!ctx || !ambGain) return;
+    const p = ambientParams({ ...ambEnv, speedMs, enabled: ambEnabled });
+    const t = ctx.currentTime;
+    leafWander = clamp(leafWander + (Math.random() - 0.5) * 0.35, 0.45, 1.35);
+    leavesGain.gain.setTargetAtTime(p.leaves * leafWander, t, 1.4);
+    leavesFilter.frequency.setTargetAtTime(520 + leafWander * 260, t, 1.4);
+    riverGain.gain.setTargetAtTime(p.river, t, 1.2);
+    cityGain.gain.setTargetAtTime(p.city, t, 1.6);
+    insectGain.gain.setTargetAtTime(p.insect, t, 1.6);
+    return p;
+  }
+  function panNode(pan) {
+    if (!ctx.createStereoPanner) return ambGain;
+    const pn = ctx.createStereoPanner(); pn.pan.value = clamp(pan, -0.8, 0.8);
+    pn.connect(ambGain); return pn;
+  }
+  // 鳥のさえずり: 周波数が滑る短い音を2〜5回、間隔と高さを毎回変える
+  function chirp(gainMax) {
+    const t0 = ctx.currentTime + 0.02;
+    const out = panNode(Math.random() * 1.4 - 0.7);
+    const notes = 2 + Math.floor(Math.random() * 4);
+    const base = 2600 + Math.random() * 1500;
+    let t = t0;
+    for (let i = 0; i < notes; i++) {
+      const dur = 0.07 + Math.random() * 0.09;
+      const osc = ctx.createOscillator(); osc.type = 'sine';
+      const f0 = base * (0.92 + Math.random() * 0.25);
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f0 * (1.08 + Math.random() * 0.3), t + dur * 0.55);
+      osc.frequency.exponentialRampToValueAtTime(f0 * (0.85 + Math.random() * 0.15), t + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(gainMax * (0.6 + Math.random() * 0.4), t + dur * 0.3);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+      osc.connect(g); g.connect(out); osc.start(t); osc.stop(t + dur + 0.03);
+      t += dur + 0.05 + Math.random() * 0.14;
+    }
+  }
+  // 遠くを車が通り過ぎる音: ノイズの帯域が下がりながら左右へ抜ける
+  function carPass(gainMax) {
+    const t = ctx.currentTime + 0.02, dur = 2.6 + Math.random() * 1.8;
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    src.playbackRate.value = 0.5 + Math.random() * 0.2;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9;
+    f.frequency.setValueAtTime(900, t);
+    f.frequency.exponentialRampToValueAtTime(320, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gainMax, t + dur * 0.45);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    let out = ambGain;
+    if (ctx.createStereoPanner) {
+      const pn = ctx.createStereoPanner();
+      pn.pan.setValueAtTime(-0.75 * dir, t);
+      pn.pan.linearRampToValueAtTime(0.75 * dir, t + dur);
+      pn.connect(ambGain); out = pn;
+    }
+    src.connect(f); f.connect(g); g.connect(out);
+    src.start(t, Math.random()); src.stop(t + dur + 0.05);
   }
   function start() {
     if (started) { ctx?.resume?.(); return; }
@@ -201,6 +273,29 @@ export function createEngineAudio() {
       [rainLowFilter, rainLowGain] = mkRain('lowpass', 1100);
       [rainHighFilter, rainHighGain] = mkRain('bandpass', 4200);
       applyRain(0);
+      // 環境音の常時層。ノイズ源は雨音と共有し、層ごとにフィルタで色を分ける
+      ambGain = ctx.createGain(); ambGain.gain.value = 0.9; ambGain.connect(master);
+      const mkAmb = (type, freq, q, rate) => {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        src.playbackRate.value = rate;
+        const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+        const gn = ctx.createGain(); gn.gain.value = 0;
+        src.connect(f); f.connect(gn); gn.connect(ambGain); src.start();
+        return [f, gn];
+      };
+      [leavesFilter, leavesGain] = mkAmb('bandpass', 680, 0.45, 0.62); // 木々のざわめき
+      [, riverGain] = mkAmb('bandpass', 1500, 0.35, 0.85);            // 川のせせらぎ
+      [, cityGain] = mkAmb('lowpass', 230, 0.5, 0.4);                 // 市街の低いうなり
+      // 虫の音: 高い持続音にゆっくりした脈動をかける（コオロギ風の推定）
+      insectOsc = ctx.createOscillator(); insectOsc.type = 'sine'; insectOsc.frequency.value = 4350;
+      const insectAm = ctx.createGain(); insectAm.gain.value = 0.55;
+      const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 13;
+      const lfoGain = ctx.createGain(); lfoGain.gain.value = 0.45;
+      lfo.connect(lfoGain); lfoGain.connect(insectAm.gain);
+      insectGain = ctx.createGain(); insectGain.gain.value = 0;
+      insectOsc.connect(insectAm); insectAm.connect(insectGain); insectGain.connect(ambGain);
+      insectOsc.start(); lfo.start();
+      applyAmbient(0);
       started = true;
       ctx.resume?.();
     } catch { /* 音が出なくても走行は続ける */ }
@@ -213,6 +308,11 @@ export function createEngineAudio() {
     get muted() { return muted; },
     setRain(intensity) { rainIntensity = clamp(intensity || 0, 0, 1); applyRain(0); },
     get rainIntensity() { return rainIntensity; },
+    // 環境音: 場所・時刻・天候を渡す（main.js が約0.5秒ごとに更新）
+    setAmbient(env = {}) { ambEnv = { ...ambEnv, ...env }; },
+    setAmbientEnabled(on) { ambEnabled = !!on; if (started) applyAmbient(0); return ambEnabled; },
+    toggleAmbient() { return this.setAmbientEnabled(!ambEnabled); },
+    get ambientEnabled() { return ambEnabled; },
     playLanding(impactSpeed, surface = 'road') {
       if (!started || !ctx || ctx.state !== 'running' || muted) return false;
       const p = landingParams(impactSpeed, surface);
@@ -259,6 +359,22 @@ export function createEngineAudio() {
       windGain.gain.setTargetAtTime(p.windGain, t, 0.12);
       windFilter.frequency.setTargetAtTime(p.windHz, t, 0.15);
       if (rainIntensity > 0) applyRain(speed);
+      // 環境音は0.4秒ごとにゲイン追従＋間欠音の予約（毎フレームの計算を避ける）
+      if (ambGain && t - ambAppliedAt > 0.4) {
+        ambAppliedAt = t;
+        const ap = applyAmbient(speed);
+        if (ap && !muted) {
+          if (ap.bird > 0.004 && t >= nextBirdAt) {
+            chirp(ap.bird);
+            // 平均間隔 60/birdRate 秒の指数分布っぽいばらつき
+            nextBirdAt = t + (60 / Math.max(0.5, ap.birdRate)) * (0.35 + Math.random() * 1.5);
+          }
+          if (ap.city > 0.012 && t >= nextCarAt) {
+            carPass(ap.city * 0.85);
+            nextCarAt = t + 9 + Math.random() * 22;
+          }
+        }
+      }
     },
   };
 }
