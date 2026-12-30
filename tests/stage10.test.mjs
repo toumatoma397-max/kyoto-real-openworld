@@ -48,9 +48,9 @@ assert.ok(main.includes("g.fillStyle = '#b4b4aa'; // 白に近いと頂点色ま
   'ground texture fillRect active');
 for (const m of ['station','landuse','timeweather'])
   assert.ok(main.includes(`${m}.js?v=stage10`), `stage10 cache bust ${m}`);
-// world は左車線修正で leftlane1、roadside は街モジュール統合で citymod1
-assert.ok(main.includes('world.js?v=leftlane1'), 'leftlane1 cache bust world');
-assert.ok(main.includes('roadside.js?v=citymod1'), 'citymod1 cache bust roadside');
+// world/roadside はトンネル修正で tunnelfix1（旧 leftlane1/citymod1）
+assert.ok(main.includes('world.js?v=tunnelfix1'), 'tunnelfix1 cache bust world');
+assert.ok(main.includes('roadside.js?v=tunnelfix1'), 'tunnelfix1 cache bust roadside');
 // 夜景: 窓明かり点灯率・決定的、ヘッドライトのペナンブラ、夜の環境光
 for (let style = 0; style < 5; style++) {
   const pat = litWindowPattern(style);

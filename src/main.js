@@ -2,15 +2,15 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=leftlane1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=citymod1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=tunnelfix1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
-import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnel1';
+import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=gapfix2';
 import { createGtr, GTR_PARK } from './gtr.js?v=gapfix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
@@ -185,8 +185,8 @@ const ROADSIDE_MATS = {
   mirrorFace: cullNone(mat(0.72, 0.78, 0.82, { metalness: 0.85, gloss: 0.9 })), // 銀色鏡面
   barrier: cullNone(mat(0.55, 0.53, 0.5)), hedge: cullNone(mat(0.2, 0.36, 0.2)),
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
-  marking: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }),
-  sidewalk: cullNone(mat(0.66, 0.65, 0.62)), // 歩道舗装＋縁石
+  marking: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true, depthBias: -2, slopeDepthBias: -2 }), // 路面+5cmの標示チカチカ対策
+  sidewalk: Object.assign(cullNone(mat(0.66, 0.65, 0.62)), { depthBias: -1, slopeDepthBias: -1 }), // 歩道舗装＋縁石
   glow: Object.assign(mat(1, 0.8, 0.52, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false, vertexColors: true, useLighting: false }),
   signalLamp: Object.assign(mat(1, 1, 1), { vertexColors: true }),
   bank: cullNone(mat(0.42, 0.46, 0.38)), // 河岸の護岸・草地
@@ -320,7 +320,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   if (tunnelShell) {
     const tm = {
       tunnelShell: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }),
-      tunnelLight: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE, useLighting: false }),
+      tunnelLight: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE, useLighting: false, depthBias: -1, slopeDepthBias: -1 }),
     };
     for (const [kind, data] of Object.entries(tunnelShell.kinds)) {
       const e = addMesh(data, tm[kind], kind);

@@ -240,7 +240,8 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     }
     lines.push({ id: t.id, kind: 'road', w: ROAD_W[t.highway] || 5, p, y, bridge: false,
       layer: t.layer ?? -1, passage: false, tunnel: true, tunnelCls: cls, clearance,
-      portals: t.portals || [true, true], highway: t.highway, sub: null, length: total });
+      portals: t.portals || [true, true], highway: t.highway, sub: null, length: total,
+      name: t.name || null });
   }
   // 2b) 橋面プロファイル是正（2026-12-30 実機「サンガに向かう橋落ちてまんで」）。
   // 橋が複数のwayに分割されていると、分割点のDEMは橋下（川底・地面）の高さのため、
@@ -411,6 +412,31 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
         }
     });
   }
+  // トンネル内空への地形の張り出しだけを抑える（2026-12-30 実機「線路に
+  // ぶち当たってる」）。従来はトンネルを整地対象外にしたため、浅いアンダー
+  // パスでは盛土の地形面が内壁の内側に山として残り、路面を塞いで見えた。
+  // 内空（路面〜天井）に入り込む格子点だけ路面下へ落とし、天井より十分
+  // 高い山・盛土はそのまま残す。横方向は内壁の少し外まで効かせ、斜面が
+  // 内壁の外で始まるようにする（地形全体は壊さない）。
+  const tunnelCap = new Float32Array(N * N).fill(Infinity);
+  for (const l of lines) {
+    if (!l.tunnel) continue;
+    const hw = l.w / 2 + 0.9, R = hw + 3.0;
+    const clear = (l.clearance || 4.5) + 0.4;
+    const intrudeTop = l.tunnelCls === 'A' ? clear + 0.6 : clear + 2.4;
+    l.p.forEach(([x, z], k) => {
+      for (let j = Math.max(0, Math.ceil((z - R - MIN_Z) / CELL)); j <= Math.min(N - 1, Math.floor((z + R - MIN_Z) / CELL)); j++)
+        for (let i = Math.max(0, Math.ceil((x - R - MIN_X) / CELL)); i <= Math.min(N - 1, Math.floor((x + R - MIN_X) / CELL)); i++) {
+          const d = Math.hypot(MIN_X + i * CELL - x, MIN_Z + j * CELL - z);
+          if (d > R) continue;
+          const idx = j * N + i, v = raw[idx];
+          if (v <= l.y[k] - 0.15 || v >= l.y[k] + intrudeTop) continue; // 内空に入っていない
+          const t = clamp((R - d) / (R - hw - 0.9), 0, 1), w = t * t * (3 - 2 * t); // 内壁+0.9mまで全開
+          const cap = v + ((l.y[k] - 0.25) - v) * w;
+          if (cap < tunnelCap[idx]) tunnelCap[idx] = cap;
+        }
+    });
+  }
   const grid = raw.map((v, k) => {
     let g = v;
     if (wSum[k] > 0) {
@@ -423,7 +449,9 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     if (capY[k] !== Infinity) g = Math.min(g, capY[k]);
     // 駅前平坦化（地形側。道路・線路の縦断にも同じ係数を適用済み）
     const x = MIN_X + (k % N) * CELL, z = MIN_Z + Math.floor(k / N) * CELL;
-    return applyFlat(x, z, g);
+    g = applyFlat(x, z, g);
+    if (tunnelCap[k] !== Infinity) g = Math.min(g, tunnelCap[k]); // 平坦化で内空へ戻さない
+    return g;
   });
   // 橋の桁深さを規模で決める（描画セグメントと橋脚で一致させる）
   for (const l of lines) {

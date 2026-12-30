@@ -55,6 +55,39 @@ async function windowAt(cx, cz) {
   const midY = Math.min(...l.y);
   assert.ok(midY < l.y[0] - 0.5, 'profile dips under cover (estimated)');
 }
+// tunnelfix1: 内空への地形張り出し・坑口高さ・チカチカ対策
+{
+  const world = await windowAt(0, 0);
+  for (const id of ['way/951378422', 'way/631834963']) {
+    const l = world.lines.find((x) => x.id === id);
+    assert.ok(l, id);
+    let maxIn = -99;
+    l.p.forEach((p, k) => {
+      const a = l.p[Math.max(0, k - 1)], b = l.p[Math.min(l.p.length - 1, k + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+      for (let o = -l.w / 2; o <= l.w / 2; o += 0.5)
+        maxIn = Math.max(maxIn, world.tri(p[0] - dz / len * o, p[1] + dx / len * o) - l.y[k]);
+    });
+    assert.ok(maxIn < 0.6, `${id} terrain intrusion ${maxIn.toFixed(2)}m (was >2m mound)`);
+    // 坑口面壁が開口+1.65mを超えて上の線路側へ突き出さない
+    const shell = buildTunnelShell(world);
+    const clear = (l.clearance || 4.5) + 0.4;
+    for (const end of [0, 1]) {
+      const p = end ? l.p[l.p.length - 1] : l.p[0], py = end ? l.y[l.y.length - 1] : l.y[0];
+      let mx = -99; const pos = shell.kinds.tunnelShell.positions;
+      for (let i = 0; i < pos.length; i += 3)
+        if (Math.hypot(pos[i] - p[0], pos[i + 2] - p[1]) < 14) mx = Math.max(mx, pos[i + 1] - py);
+      assert.ok(mx <= clear + 1.65, `${id} portal top ${mx.toFixed(2)} <= clear+1.65`);
+      assert.ok(mx >= clear + 0.4, `${id} portal face exists ${mx.toFixed(2)}`);
+    }
+  }
+  const main = fs.readFileSync('src/main.js', 'utf8');
+  assert.ok(main.includes('depthBias: -2'), 'marking depthBias');
+  assert.ok(main.includes('tunnel.js?v=tunnelfix1'), 'tunnelfix1 cache bust');
+  const roadside = fs.readFileSync('src/roadside.js', 'utf8');
+  assert.ok(roadside.includes('x0 + tx') && roadside.includes('x1 - tx'),
+    'retaining wall faces offset (no coplanar double quad)');
+}
 // トンネル無し窓でも壊れない（回帰）
 {
   const world = buildWorld(await city.getWindow(0, 0), { cx: 0, cz: 0 });

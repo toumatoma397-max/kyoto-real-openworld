@@ -476,10 +476,14 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
         const nrm = [-dz / dl, 0, dx / dl];
         const c = get((x0 + x1) / 2, (z0 + z1) / 2);
         c.detail.curColor = [0.50, 0.49, 0.45, 1];
-        quad(c.detail, [x0, y0 - 0.3, z0], [x1, y1 - 0.3, z1], [x1, y1 + H, z1], [x0, y0 + H, z0], nrm);
-        quad(c.detail, [x1, y1 - 0.3, z1], [x0, y0 - 0.3, z0], [x0, y0 + H, z0], [x1, y1 + H, z1],
-          [-nrm[0], 0, -nrm[2]]);
+        // 厚み±0.14mの両面。同一面に表裏2枚を重ねるとz-fightingで
+        // チカチカする（2026-12-30実機指摘）ため面を分ける
         const tx = -dz / dl * 0.14, tz = dx / dl * 0.14;
+        quad(c.detail, [x0 + tx, y0 - 0.3, z0 + tz], [x1 + tx, y1 - 0.3, z1 + tz],
+          [x1 + tx, y1 + H, z1 + tz], [x0 + tx, y0 + H, z0 + tz], nrm);
+        quad(c.detail, [x1 - tx, y1 - 0.3, z1 - tz], [x0 - tx, y0 - 0.3, z0 - tz],
+          [x0 - tx, y0 + H, z0 - tz], [x1 - tx, y1 + H, z1 - tz],
+          [-nrm[0], 0, -nrm[2]]);
         quad(c.detail, [x0 - tx, y0 + H, z0 - tz], [x1 - tx, y1 + H, z1 - tz],
           [x1 + tx, y1 + H, z1 + tz], [x0 + tx, y0 + H, z0 + tz]);
         stats.retainingWalls++;
