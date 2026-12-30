@@ -1,0 +1,61 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>京都OW 人物フィッティング</title>
+<meta name="claude:search" content="京都の街を舞台にしたゲーム用の仮人物モデルを試すページ。服と色、季節コーデ、歩行やバイク乗降の動きを切り替えて3Dで確認する。着せ替えビューア。">
+<style>:root{--bg:#e8e6e1;--ink:#1f2a47;--card:#fbfaf7;--line:#c9c4b8;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171b28;--ink:#e8e6e1;--card:#232941;--line:#444c6b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#171b28;--ink:#e8e6e1;--card:#232941;--line:#444c6b;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+#view{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;display:block;touch-action:none}#info{position:absolute;left:8px;top:6px}
+#panel{height:42%;overflow:auto;padding:8px}@media(orientation:landscape){body{flex-direction:row}#panel{height:100%;width:320px}}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}label{display:flex;gap:6px;align-items:center;width:100%}label span{width:5em}label select{flex:1;min-width:0}</style></head>
+<body><div id="view"><canvas id="c"></canvas><div id="info">読み込み中…</div></div><div id="panel"><div class="row" id="anim"></div><div class="row" id="preset"></div><div class="row" id="opt"></div><div id="slots"></div></div>
+<script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
+<script type="module">
+import * as pc from '../vendor/playcanvas.min.mjs';
+window.pc=pc;
+await import('./character.js');
+const $=id=>document.getElementById(id);
+try{
+const {Character,CATALOG,COLORS,PRESETS,SLOTS}=KyotoCharacter,canvas=$('c');
+const app=new pc.Application(canvas,{graphicsDeviceOptions:{antialias:true}});
+app.graphicsDevice.maxPixelRatio=Math.min(devicePixelRatio,2);
+app.scene.ambientLight=new pc.Color(.45,.45,.5);
+const add=(name,type,data,pos,rot)=>{const e=new pc.Entity(name);if(type)e.addComponent(type,data);if(pos)e.setLocalPosition(...pos);if(rot)e.setLocalEulerAngles(...rot);app.root.addChild(e);return e;};
+const cam=add('cam','camera',{fov:35,clearColor:new pc.Color(.62,.66,.7)});
+add('sun','light',{type:'directional',intensity:1.1},null,[45,35,0]);
+const mat=(r,g,b)=>{const m=new pc.StandardMaterial();m.diffuse=new pc.Color(r,g,b);m.update();return m;};
+const box=(pos,scale,m,type='box')=>{const e=add('b','render',{type},pos);e.setLocalScale(...scale);e.render.material=m;return e;};
+box([0,-.05,0],[8,.1,8],mat(.32,.33,.35));
+const man=new Character(app);app.root.addChild(man.root);
+// 仮バイク(anchorsに合わせた目印)
+const bm=mat(.08,.08,.09),bike=[box([0,.68,-.18],[.22,.14,.56],bm),box([0,.62,.2],[.25,.3,.4],bm),box([0,.93,.44],[.6,.035,.035],bm),box([0,.36,-.02],[.44,.025,.04],bm),box([0,.3,.66],[.6,.1,.6],bm,'cylinder'),box([0,.3,-.66],[.6,.13,.6],bm,'cylinder')];
+bike[4].setLocalEulerAngles(0,0,90);bike[5].setLocalEulerAngles(0,0,90);
+let yaw=35,dist=4,crowd=[],lx=null;
+canvas.onpointerdown=e=>lx=e.clientX;window.onpointerup=window.onpointercancel=()=>lx=null;
+canvas.onpointermove=e=>{if(lx!==null){yaw-=(e.clientX-lx)*.5;lx=e.clientX;}};
+const btn=(row,text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=()=>{fn();sync();};$(row).appendChild(b);};
+[['idle','待機'],['walk','歩く'],['run','走る'],['turn','振り向く'],['arms','腕を動かす'],['wave','手を振る'],['crouch','しゃがむ'],['sit','座る'],['idle','立ち上がる'],['ride','乗車'],['dismount','降車'],['helmet','ヘルメット着脱'],['gloves','グローブ着脱']].forEach(([a,n])=>btn('anim',n,()=>man.play(a)));
+Object.keys(PRESETS).forEach(n=>btn('preset',n,()=>man.apply(PRESETS[n])));
+const store=fn=>{try{return fn();}catch(e){return null;}};
+btn('opt','コーデ保存',()=>store(()=>localStorage.setItem('kow-outfit',JSON.stringify(man.getOutfit()))));
+btn('opt','呼び出し',()=>{const s=store(()=>JSON.parse(localStorage.getItem('kow-outfit')));if(s)man.apply(s);});
+btn('opt','男女',()=>man.setOptions({female:!man.o.female}));
+btn('opt','身長',()=>man.setHeight(man.o.height>=1.85?1.55:man.o.height+.1));
+btn('opt','軽量/標準',()=>man.setOptions({light:!man.o.light}));
+btn('opt','複数人表示',()=>{if(crowd.length){crowd.forEach(c=>c.destroy());crowd=[];return;}
+  Object.keys(PRESETS).slice(0,6).forEach((n,i)=>{const c=new Character(app,{light:true,female:i%2==1});c.apply(PRESETS[n]);c.root.setLocalPosition(-2.5+i,0,-2.5);app.root.addChild(c.root);c.play('walk');c.t=i;crowd.push(c);});});
+const NAMES=['トップス','アウター','ボトムス','靴','頭','目元','バッグ','首','手首・手'];
+const opt=(sel,v,t)=>sel.add(new Option(t,v));
+const rows=SLOTS.map((s,i)=>{const l=document.createElement('label'),n=document.createElement('span'),a=document.createElement('select'),c=document.createElement('select');n.textContent=NAMES[i];
+  CATALOG[s].forEach(x=>opt(a,x.id,x.name));Object.keys(COLORS).forEach(k=>opt(c,k,k));c.style.flex='0 0 6.5em';
+  a.onchange=c.onchange=()=>man.wear(s,a.value,c.value);l.append(n,a,c);$('slots').appendChild(l);l.style.marginBottom='4px';return[s,a,c];});
+function sync(){rows.forEach(([s,a,c])=>{a.value=man.items[s];c.value=man.colors[s];});}
+sync();
+let f=0,acc=0;
+app.on('update',dt=>{dt=Math.min(dt,.05);man.update(dt);crowd.forEach(c=>c.update(dt));
+  const riding=man.anim==='ride'||man.anim==='dismount';bike.forEach(b=>b.enabled=riding);
+  const r=yaw*Math.PI/180;cam.setPosition(Math.sin(r)*dist,1.35,Math.cos(r)*dist);cam.lookAt(0,.9,0);
+  f++;acc+=dt;if(acc>.5){$('info').textContent=Math.round(f/acc)+' FPS、主人公 '+man.triangles()+' 三角形';f=acc=0;}});
+const size=()=>{const v=$('view');app.graphicsDevice.resizeCanvas(v.clientWidth,v.clientHeight);};
+addEventListener('resize',size);size();app.start();
+}catch(e){$('info').textContent='エラー: '+e.message;console.error(e);}
+</script></body></html>
