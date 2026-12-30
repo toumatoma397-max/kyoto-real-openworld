@@ -32,6 +32,29 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
       g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${0.03 + rnd() * 0.05})`;
       g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
     }
+    // 表面ディテール（Module12）: スタイル別に目地・タイル割り・継ぎ目
+    if (style === 0) { // 金属パネル: 縦継ぎ目
+      g.fillStyle = 'rgba(0,0,0,0.20)';
+      for (let x = 0; x < 256; x += 42) g.fillRect(x, 0, 2, 256);
+      g.fillStyle = 'rgba(255,255,255,0.10)';
+      for (let x = 2; x < 256; x += 42) g.fillRect(x, 0, 1, 256);
+    } else if (style === 1) { // タイル割り（集合住宅）
+      g.fillStyle = 'rgba(0,0,0,0.13)';
+      for (let x = 0; x < 256; x += 32) g.fillRect(x, 0, 1, 256);
+      for (let y = 0; y < 256; y += 16) g.fillRect(0, y, 256, 1);
+    } else if (style === 2) { // サイディング横張り（住宅）
+      for (let y = 0; y < 256; y += 21) {
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y + 18, 256, 3);
+        g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, y, 256, 2);
+      }
+    } else if (style === 3) { // コンクリートパネル目地（オフィス系）
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let x = 0; x < 256; x += 85) g.fillRect(x, 0, 3, 256);
+      g.fillRect(0, 128, 256, 3);
+    } else { // 漆喰・木質: 細い縦目地
+      g.fillStyle = 'rgba(0,0,0,0.10)';
+      for (let x = 0; x < 256; x += 18) g.fillRect(x, 0, 1, 256);
+    }
     g.fillStyle = 'rgba(0,0,0,0.16)'; // パネル目地
     g.fillRect(0, 0, 256, 3); g.fillRect(0, 0, 3, 256);
     g.fillStyle = 'rgba(255,255,255,0.10)';

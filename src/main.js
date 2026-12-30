@@ -8,7 +8,7 @@ import { selectHeroTrees, createHeroTrees } from './trees.js?v=treeall1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
-import { buildBuildings } from './buildings.js?v=stage10';
+import { buildBuildings } from './buildings.js?v=bldg1';
 import { buildFacilities, createFacilityLoader } from './facility.js?v=facility1';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
@@ -22,7 +22,7 @@ import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=bikefix1';
+import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
 import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
@@ -343,7 +343,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   };
   addChunks(world.chunks, MATS);
   const cityDetail = new URLSearchParams(location.search).get('city') !== 'plain';
-  addChunks(buildBuildings(world, CHUNK, { detail: cityDetail, skipIds: landmarkSkipIds(world) }).chunks,
+  addChunks(buildBuildings(world, CHUNK, { detail: cityDetail, quality: mode, skipIds: landmarkSkipIds(world) }).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
       roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2],
       detail: fx.detail, detailDark: fx.detailDark,

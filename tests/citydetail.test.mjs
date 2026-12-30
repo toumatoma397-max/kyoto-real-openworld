@@ -48,3 +48,19 @@ assert.ok(main.includes('detail: fx.detail'), 'detail material wired');
 assert.ok(main.includes("'city') !== 'plain'"), 'city=plain switch');
 assert.ok(main.includes('sidewalk:'), 'sidewalk material');
 console.log('citydetail.test PASS');
+
+// bldg1: 用途分類（実データ/推定分離）と新細部
+import { classifyUse } from '../src/buildings.js';
+assert.deepEqual(classifyUse({ building: 'apartments' }, 300, 15), { use: 'apartments', real: true });
+assert.deepEqual(classifyUse({ building: 'temple' }, 200, 8), { use: 'temple', real: true });
+assert.equal(classifyUse({ building: 'yes' }, 80, 6).real, false);
+assert.equal(classifyUse({}, 1000, 15).use, 'apartments');
+const bw = buildWorld(await city.getWindow(32, 7), { cx: 32, cz: 7 });
+const bb = buildBuildings(bw, 500, { quality: 'standard' });
+assert.ok(bb.stats.uses.house > 0 && bb.stats.estimatedUse > 0, 'uses counted');
+assert.ok(bb.stats.hipRoofs > 0, 'hip roofs');
+assert.ok(bb.stats.canopies > 0 && bb.stats.acUnits > 0, 'canopies/ac');
+assert.ok(bb.stats.stairHouses > 0, 'stair houses');
+const lite = buildBuildings(bw, 500, { quality: 'lite' });
+assert.ok(count(lite.chunks).tris < count(bb.chunks).tris, 'lite detail smaller');
+console.log('bldg1 PASS');
