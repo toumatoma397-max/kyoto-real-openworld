@@ -7,11 +7,11 @@ import { buildRoadside, createRoadsideLoader } from './roadside.js?v=stage10';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
-import { buildBuildings } from './buildings.js?v=city1';
+import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { createBike } from './bike.js?v=meshybike1';
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=night1';
+import { createFx } from './fx.js?v=stage10';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
 import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
@@ -178,7 +178,7 @@ const ROADSIDE_MATS = {
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
   marking: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }),
   sidewalk: cullNone(mat(0.66, 0.65, 0.62)), // 歩道舗装＋縁石
-  glow: Object.assign(mat(1, 0.82, 0.5, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false }),
+  glow: Object.assign(mat(1, 0.8, 0.52, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false, vertexColors: true, useLighting: false }),
   signalLamp: Object.assign(mat(1, 1, 1), { vertexColors: true }),
   bank: cullNone(mat(0.42, 0.46, 0.38)), // 河岸の護岸・草地
 };
@@ -456,8 +456,8 @@ function applyTimeWeather(dt) {
     twLampApplied = lamp;
     ROADSIDE_MATS.lamp.emissive.set(0.95 * lamp, 0.78 * lamp, 0.42 * lamp);
     ROADSIDE_MATS.lamp.update();
-    ROADSIDE_MATS.glow.opacity = lamp * 0.16; // 街灯の光だまり
-    ROADSIDE_MATS.glow.emissive.set(0.9 * lamp, 0.7 * lamp, 0.38 * lamp);
+    ROADSIDE_MATS.glow.opacity = lamp * 0.26; // 街灯の光だまり（頂点アルファで放射状に消える）
+    ROADSIDE_MATS.glow.emissive.set(0, 0, 0);
     ROADSIDE_MATS.glow.update();
     const sl = 0.3 + lamp * 0.7;
     ROADSIDE_MATS.signalLamp.emissive.set(sl, sl, sl); // 頂点色×発光で灯色が光る

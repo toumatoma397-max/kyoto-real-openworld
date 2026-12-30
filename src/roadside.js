@@ -9,7 +9,7 @@ import { clamp } from './util.js?v=util1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank'];
-const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign']); // 頂点色で色違いを1描画に統合
+const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign', 'glow']); // 頂点色で色違いを1描画に統合
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -244,16 +244,27 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       prism(c.pole, p.x, p.z, gy - 0.2, gy + 7, 0.1, 0.07, 5);
       box(c.pole, p.x + ax * 0.8, gy + 6.95, p.z + az * 0.8, 1.7, 0.09, 0.09, yaw);
       box(c.lamp, p.x + ax * 1.55, gy + 6.88, p.z + az * 1.55, 0.75, 0.12, 0.28, yaw);
-      // 夜の光だまり（実位置の街灯下。昼は不透明度0）
+      // 夜の光だまり（実位置の街灯下。昼は不透明度0）。
+      // 頂点アルファの放射グラデーションで縁を滑らかに消す（ベタ塗り八角形対策。
+      // 描画回数は同じ、三角形は10→30/基）
       {
-        const gx = p.x + ax * 1.55, gz = p.z + az * 1.55, r = 4.2, seg = 10;
+        const gx = p.x + ax * 1.55, gz = p.z + az * 1.55, r = 5.2, seg = 12;
+        const ring = (rr, alpha) => {
+          c.glow.curColor = [1, 1, 1, alpha];
+          return Array.from({ length: seg }, (_, i) => {
+            const a = i / seg * Math.PI * 2;
+            return vert(c.glow, gx + Math.cos(a) * rr, gy + 0.16, gz + Math.sin(a) * rr);
+          });
+        };
+        c.glow.curColor = [1, 1, 1, 1];
         const ctr = vert(c.glow, gx, gy + 0.16, gz);
-        const ringPts = [];
+        const mid = ring(r * 0.5, 0.42), outer = ring(r, 0);
         for (let i = 0; i < seg; i++) {
-          const a = i / seg * Math.PI * 2;
-          ringPts.push(vert(c.glow, gx + Math.cos(a) * r, gy + 0.16, gz + Math.sin(a) * r));
+          const j = (i + 1) % seg;
+          c.glow.indices.push(ctr, mid[j], mid[i]);
+          c.glow.indices.push(mid[i], mid[j], outer[j], mid[i], outer[j], outer[i]);
         }
-        for (let i = 0; i < seg; i++) c.glow.indices.push(ctr, ringPts[(i + 1) % seg], ringPts[i]);
+        c.glow.curColor = [1, 1, 1, 1];
       }
       addCircle(p.x, p.z, 0.16);
       stats.lamps++;

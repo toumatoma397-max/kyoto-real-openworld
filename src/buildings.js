@@ -47,15 +47,17 @@ export function buildBuildings(world, chunkM = 500, opts = {}) {
       [outer, ...holes].forEach((ring, ri) => {
         // 外周は外向き、内周(中庭)は内向きの面になる向きにそろえる
         const r = (signed(ring) > 0) === (ri === 0) ? ring : [...ring].reverse();
-        let u = 0;
+        // 窓明かりアトラス(4x4)のセルを建物ごとにずらす。整数オフセットなので
+        // 昼の外壁テクスチャは変わらない
+        let u = n % 4;
         r.forEach(([ax, az], i) => {
           const [bx, bz] = r[(i + 1) % r.length], len = Math.hypot(bx - ax, bz - az);
           if (len < 1e-3) return;
-          const nx = (bz - az) / len, nz = -(bx - ax) / len, u1 = u + len / TILE_M, v = (y1 - y0) / TILE_M;
+          const nx = (bz - az) / len, nz = -(bx - ax) / len, u1 = u + len / TILE_M, v0 = (n >> 2) % 4, v = v0 + (y1 - y0) / TILE_M;
           const q = wall.positions.length / 3;
           wall.positions.push(ax, y0, az, bx, y0, bz, ax, y1, az, bx, y1, bz);
           for (let k = 0; k < 4; k++) wall.normals.push(nx, 0, nz);
-          wall.uvs.push(u, 0, u1, 0, u, v, u1, v);
+          wall.uvs.push(u, v0, u1, v0, u, v, u1, v);
           wall.indices.push(q, q + 2, q + 1, q + 1, q + 2, q + 3);
           u = u1;
         });

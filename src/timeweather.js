@@ -16,10 +16,10 @@ export const HEADLIGHT_BEAM = {
   eulerXDeg: 87,        // -Y光軸を前方(-Z)・3°下向きへ倒す
   downDeg: 3,
   heightM: 0.82,
-  rangeM: 55,
-  innerConeDeg: 18,
-  outerConeDeg: 34,
-  intensity: 2.8,       // 夜間全開時。昼は lightingFor().headlight=0 で消灯
+  rangeM: 60,
+  innerConeDeg: 9,   // ペナンブラを広く取り、照射の縁を段階的に落とす
+  outerConeDeg: 44,
+  intensity: 2.3,       // 夜間全開時。昼は lightingFor().headlight=0 で消灯
 };
 // 光軸の単位ベクトル（バイク局所座標。前方=-Z、上=+Y）
 export function headlightDirection() {
@@ -34,14 +34,14 @@ const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], 
 // 1日のキー点: hour, 太陽高度(度,概算), 方位(度,北0東90), 色まわり
 // 京都付近の見た目用概算。測量・天文計算の正確さは主張しない（推定）。
 const DAY_KEYS = [
-  { h: 0,  elev: -18, azim: 0,   sky: [0.02, 0.03, 0.07], fog: [0.03, 0.04, 0.08], amb: [0.05, 0.06, 0.10], sun: [0.35, 0.45, 0.70], sunI: 0.06, exp: 0.72 },
-  { h: 5,  elev: -6,  azim: 80,  sky: [0.10, 0.13, 0.24], fog: [0.12, 0.15, 0.25], amb: [0.10, 0.12, 0.18], sun: [0.60, 0.55, 0.70], sunI: 0.10, exp: 0.76 },
+  { h: 0,  elev: -18, azim: 0,   sky: [0.03, 0.05, 0.10], fog: [0.04, 0.06, 0.11], amb: [0.11, 0.13, 0.19], sun: [0.35, 0.45, 0.70], sunI: 0.15, exp: 0.78 }, // 月明かり相当。バイクがシルエット化しない程度
+  { h: 5,  elev: -6,  azim: 80,  sky: [0.10, 0.13, 0.24], fog: [0.12, 0.15, 0.25], amb: [0.13, 0.15, 0.22], sun: [0.60, 0.55, 0.70], sunI: 0.14, exp: 0.78 },
   { h: 6.5,elev: 4,   azim: 95,  sky: [0.55, 0.48, 0.42], fog: [0.48, 0.42, 0.38], amb: [0.24, 0.22, 0.24], sun: [1.00, 0.62, 0.38], sunI: 0.85, exp: 0.84 },
   { h: 9,  elev: 32,  azim: 130, sky: [0.50, 0.64, 0.78], fog: [0.19, 0.31, 0.47], amb: [0.28, 0.33, 0.42], sun: [1.00, 0.94, 0.84], sunI: 1.22, exp: 0.82 },
   { h: 15, elev: 34,  azim: 225, sky: [0.48, 0.62, 0.77], fog: [0.19, 0.31, 0.47], amb: [0.28, 0.33, 0.42], sun: [1.00, 0.93, 0.82], sunI: 1.20, exp: 0.82 },
   { h: 17.5,elev: 6,  azim: 262, sky: [0.62, 0.42, 0.30], fog: [0.50, 0.38, 0.32], amb: [0.26, 0.20, 0.20], sun: [1.00, 0.55, 0.30], sunI: 0.90, exp: 0.84 },
-  { h: 19, elev: -4,  azim: 278, sky: [0.14, 0.16, 0.30], fog: [0.14, 0.16, 0.28], amb: [0.11, 0.12, 0.19], sun: [0.70, 0.55, 0.65], sunI: 0.12, exp: 0.76 },
-  { h: 24, elev: -18, azim: 360, sky: [0.02, 0.03, 0.07], fog: [0.03, 0.04, 0.08], amb: [0.05, 0.06, 0.10], sun: [0.35, 0.45, 0.70], sunI: 0.06, exp: 0.72 },
+  { h: 19, elev: -4,  azim: 278, sky: [0.14, 0.16, 0.30], fog: [0.14, 0.16, 0.28], amb: [0.14, 0.16, 0.23], sun: [0.70, 0.55, 0.65], sunI: 0.16, exp: 0.78 },
+  { h: 24, elev: -18, azim: 360, sky: [0.03, 0.05, 0.10], fog: [0.04, 0.06, 0.11], amb: [0.11, 0.13, 0.19], sun: [0.35, 0.45, 0.70], sunI: 0.15, exp: 0.78 },
 ];
 
 export function hourForPreset(preset, date = new Date()) {
@@ -99,7 +99,7 @@ export function lightingFor({ preset = 'auto', weather = 'clear', date = new Dat
     headlight: night,          // 0..1 バイク前照灯・街灯の点灯係数
     streetlight: night,
     // 空の環境反射の強さ。夜に昼の空が映り込んで白くならないよう落とす
-    envIntensity: 0.55 * clamp(base.sunIntensity, 0.08, 1) * (weather === 'clear' ? 1 : 0.7),
+    envIntensity: 0.55 * clamp(base.sunIntensity, 0.2, 1) * (weather === 'clear' ? 1 : 0.7),
     particleCount: Math.round(w.particles * particleScale),
     gripMul: w.gripMul,        // 物理へ入れる場合は要実機確認（既定では未使用）
     isNight: base.sunElevationDeg < 0,

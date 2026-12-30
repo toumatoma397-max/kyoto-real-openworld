@@ -1,4 +1,14 @@
 // 表現: 手続きテクスチャ / 空の環境光 / 影 / 速度感。排気は exhaust.js（前作移植）。重いものは「標準」のみ
+// 窓明かりの点灯パターン（4x4セル、決定的シード。点灯率約4割・明るさ/色温度にばらつき）
+export function litWindowPattern(style) {
+  let seed = 5000 + style * 271; // 点灯率が全スタイルで3〜5割に収まるシード
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: 16 }, () => ({
+    lit: rnd() < 0.42,
+    brightness: 0.45 + rnd() * 0.55,
+    warm: rnd() > 0.35,
+  }));
+}
 export function createFx(pc, app, camera, sun, bikeRoot) {
   const dev = app.graphicsDevice;
   const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c; };
@@ -48,16 +58,21 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     else if (style === 3) { win(22, 70, 212, 104, false); }   // 帯窓（オフィス風）
     else { win(58, 78, 140, 104, true); }                     // 小窓＋カーテン
   }), true);
-  const litWin = (style) => tex(canvas(256, 256, (g) => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
-    let seed = 5000 + style * 331;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // 4x4アトラス（1セル=1スパン×1階）。emissiveMapTiling 0.25で使い、
+  // 建物ごとのUV整数オフセットでセルの並びがずれる（全窓均一点灯の格子対策）
+  const litWin = (style) => tex(canvas(1024, 1024, (g) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
     const rects = [[48, 62, 160, 128], [34, 54, 82, 142], [78, 48, 100, 152], [22, 70, 212, 104], [58, 78, 140, 104]];
     const [x, y, w, h] = rects[style];
-    const warm = rnd() > 0.35;
-    g.fillStyle = warm ? '#ffb45e' : '#cfe4ff';
-    g.fillRect(x + 5, y + 5, w - 10, h - 10);
-    if (style === 1) { g.fillStyle = '#000'; g.fillRect(120, 40, 16, 170); }
+    litWindowPattern(style).forEach((cell, i) => {
+      if (!cell.lit) return;
+      const ox = (i % 4) * 256, oy = Math.floor(i / 4) * 256;
+      const base = cell.warm ? [255, 180, 94] : [207, 228, 255];
+      const c = base.map((v) => Math.round(v * cell.brightness));
+      g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      g.fillRect(ox + x + 5, oy + y + 5, w - 10, h - 10);
+      if (style === 1) { g.fillStyle = '#000'; g.fillRect(ox + 120, oy + 40, 16, 170); }
+    });
   }), true);
   const gloss = tex(canvas(256, 256, (g) => { // ガラス部分だけ光沢（窓位置は概略）
     g.fillStyle = '#2e2e2e'; g.fillRect(0, 0, 256, 256);
@@ -91,7 +106,11 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
     g.putImageData(img, 0, 0);
   }), false);
   const mat = (diffuse, extra) => Object.assign(new pc.StandardMaterial(), { useMetalness: true, metalness: 0, diffuseMap: diffuse, ...extra });
-  const walls = ['#c9c2b4', '#a9aaa8', '#b89f8a', '#e3e0d8', '#8a6f5c'].map((c, i) => mat(facade(c, i), { gloss: 0.42, glossMap: gloss, emissiveMap: litWin(i), emissive: new pc.Color(0, 0, 0) }));
+  const walls = ['#c9c2b4', '#a9aaa8', '#b89f8a', '#e3e0d8', '#8a6f5c'].map((c, i) => {
+    const m = mat(facade(c, i), { gloss: 0.42, glossMap: gloss, emissiveMap: litWin(i), emissive: new pc.Color(0, 0, 0) });
+    m.emissiveMapTiling.set(0.25, 0.25); // 4x4窓明かりアトラス
+    return m;
+  });
   const roof = mat(null, { diffuse: new pc.Color(0.24, 0.26, 0.29), gloss: 0.45 });
   // 屋根色のバリエーション（瓦の濃灰・茶・青灰。推定の外観）
   const roofs = [mat(roofTex('#3d4249'), { gloss: 0.45 }),
@@ -143,7 +162,7 @@ export function createFx(pc, app, camera, sun, bikeRoot) {
   return {
     walls, roof, roofs, detail, detailDark, setEnv, setEnvIntensity,
     setNight(v) { // 窓明かり（夜のみ）
-      for (const m of walls) { m.emissive.set(v * 0.85, v * 0.85, v * 0.85); m.update(); }
+      for (const m of walls) { m.emissive.set(v * 0.72, v * 0.72, v * 0.72); m.update(); }
     },
     setQuality(v, roadMat) {
       high = v;

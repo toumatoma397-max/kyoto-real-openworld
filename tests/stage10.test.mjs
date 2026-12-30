@@ -7,7 +7,8 @@ import { buildWorld } from '../src/world.js';
 import { buildRoadside, createRoadsideLoader } from '../src/roadside.js';
 import { createCityLoader } from '../src/city.js';
 import { buildHorizon, decodeHorizon } from '../src/landuse.js';
-import { lightingFor } from '../src/timeweather.js';
+import { lightingFor, HEADLIGHT_BEAM } from '../src/timeweather.js';
+import { litWindowPattern } from '../src/fx.js';
 
 const fetchJson = async (url) =>
   JSON.parse(fs.readFileSync(path.resolve(url.replace('./', '').split('?')[0]), 'utf8'));
@@ -47,4 +48,27 @@ assert.ok(main.includes("g.fillStyle = '#b4b4aa'; // 白に近いと頂点色ま
   'ground texture fillRect active');
 for (const m of ['station','world','roadside','landuse','timeweather'])
   assert.ok(main.includes(`${m}.js?v=stage10`), `stage10 cache bust ${m}`);
+// 夜景: 窓明かり点灯率・決定的、ヘッドライトのペナンブラ、夜の環境光
+for (let style = 0; style < 5; style++) {
+  const pat = litWindowPattern(style);
+  const rate = pat.filter((c) => c.lit).length / 16;
+  assert.ok(rate >= 0.2 && rate <= 0.65, `style${style} lit rate ${rate}`);
+  assert.deepEqual(pat, litWindowPattern(style), 'deterministic pattern');
+}
+assert.ok(HEADLIGHT_BEAM.outerConeDeg - HEADLIGHT_BEAM.innerConeDeg >= 30,
+  'headlight penumbra wide enough for gradual falloff');
+const night = lightingFor({ preset: 'night', weather: 'clear' });
+assert.ok(night.ambient[2] >= 0.15, `night ambient ${night.ambient} not silhouette-dark`);
+assert.ok(night.sunIntensity >= 0.1, 'moonlight floor');
+// 光だまり頂点アルファが中心1→縁0のグラデーションになっていること
+{
+  const world = buildWorld(await city.getWindow(0, 0), { cx: 0, cz: 0 });
+  const rs = buildRoadside(world, await rsLoader.getWindow(0, 0));
+  let alphas = [];
+  for (const c of rs.chunks.values())
+    for (let i = 3; i < (c.glow.colors || []).length; i += 4) alphas.push(c.glow.colors[i]);
+  assert.ok(alphas.length > 0 && Math.max(...alphas) === 1 && Math.min(...alphas) === 0,
+    'glow alpha gradient center->edge');
+  assert.ok(alphas.some((a) => a > 0.2 && a < 0.8), 'glow has mid alpha ring');
+}
 console.log('stage10.test PASS horizonMax', maxC.toFixed(3), 'fog', noon.fogColor);
