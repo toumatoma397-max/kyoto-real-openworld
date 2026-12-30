@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { seasonForDate, resolveSeason, canopyColor, canopyScale, isEvergreen,
-  seasonalGroundColor, particleKindFor, particleCapFor, forestCapFor,
+  seasonalGroundColor, particleKindFor, particleCapFor, particleSizeFor, forestCapFor,
   normalizeRiverRecord } from '../src/season.js';
 import { terrainColor } from '../src/landuse.js';
 import { buildWorld } from '../src/world.js';
@@ -40,6 +40,11 @@ assert.equal(particleKindFor('autumn'), 'leaf');
 assert.equal(particleKindFor('summer'), null);
 assert.ok(particleCapFor('lite') < particleCapFor('high'));
 assert.ok(forestCapFor('lite') < forestCapFor('high'));
+// petalfix1: 実物大（半幅）・密度控えめ
+assert.ok(particleSizeFor('petal', () => 1) <= 0.045, 'petal <=9cm wide');
+assert.ok(particleSizeFor('leaf', () => 1) <= 0.07, 'leaf <=14cm wide');
+assert.ok(particleSizeFor('deadleaf', () => 1) <= 0.061, 'deadleaf <=12cm wide');
+assert.ok(particleCapFor('high') <= 140, 'particle density capped');
 
 // riverbank-structures known bug: record.type explicit
 assert.equal(normalizeRiverRecord({ type: 'stairs', estimated: true }).type, 'stairs');
@@ -66,7 +71,7 @@ for (const c of autumnRs.chunks.values()) {
   assert.equal(c.canopy.colors.length, c.canopy.positions.length / 3 * 4);
 }
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(index.includes('main.js?v=settingscroll1'), 'settingscroll1 cache bust');
+assert.ok(index.includes('main.js?v=petalfix1'), 'petalfix1 cache bust');
 console.log('PASS seasonriver', { banks: autumnRs.stats.banks, riverGrass: autumnRs.stats.riverGrass,
   riverStairs: autumnRs.stats.riverStairs, forest: forestRs.stats.forestTrees });
 // 設定パネルが横画面で全項目へ届く（スクロール可能）

@@ -84,8 +84,14 @@ export function particleKindFor(season) {
   return season === 'spring' ? 'petal' : season === 'autumn' ? 'leaf'
     : season === 'winter' ? 'deadleaf' : null;
 }
+// 密度は控えめに（三角の群れに見せない。petalfix1で80/140/220→50/90/140）
 export const particleCapFor = (quality) =>
-  quality === 'high' ? 220 : quality === 'standard' ? 140 : 80;
+  quality === 'high' ? 140 : quality === 'standard' ? 90 : 50;
+// 粒子の実寸（半幅m）。桜花びら5〜9cm、紅葉8〜14cm、枯れ葉7〜12cm級
+export const particleSizeFor = (kind, rnd = Math.random) =>
+  kind === 'petal' ? 0.025 + rnd() * 0.02
+    : kind === 'leaf' ? 0.04 + rnd() * 0.03
+      : 0.035 + rnd() * 0.025;
 // 推定森林の上限（3x3窓全体。京都中心部では土地利用が住宅地のためほぼ出ない）
 export const forestCapFor = (quality) =>
   quality === 'high' ? 2600 : quality === 'standard' ? 1600 : 900;
@@ -125,19 +131,76 @@ export function waterFlowTexture(pc, app) {
   return t;
 }
 
-// 桜花びら・紅葉・枯れ葉が舞う粒子（1メッシュ・ビルボード、品質連動上限）
+// 桜花びら・紅葉・枯れ葉が舞う粒子（1メッシュ、品質連動上限）
+// petalfix1: 実物大（数cm〜14cm）＋丸みのある形テクスチャ（アルファ）で
+// 板・三角に見せない。ひらひら回転（面内回転＋反転）と緩い落下。
+function particleAtlas(pc, app) {
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 128;
+  const g = c.getContext('2d');
+  // 0: 桜花びら（丸み＋先端の切れ込み、根元ほど濃い桃）
+  let grad = g.createLinearGradient(64, 118, 64, 12);
+  grad.addColorStop(0, 'rgba(255,214,228,1)');
+  grad.addColorStop(0.55, 'rgba(255,183,205,1)');
+  grad.addColorStop(1, 'rgba(255,158,188,1)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(64, 118);
+  g.bezierCurveTo(28, 96, 24, 48, 46, 24);
+  g.bezierCurveTo(54, 15, 60, 22, 64, 30); // 切れ込み
+  g.bezierCurveTo(68, 22, 74, 15, 82, 24);
+  g.bezierCurveTo(104, 48, 100, 96, 64, 118);
+  g.fill();
+  g.strokeStyle = 'rgba(240,140,170,0.5)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(64, 114); g.quadraticCurveTo(62, 70, 64, 34); g.stroke();
+  // 1: 紅葉（5裂の丸みのある葉形）
+  grad = g.createRadialGradient(192, 78, 8, 192, 70, 58);
+  grad.addColorStop(0, 'rgba(255,176,92,1)');
+  grad.addColorStop(0.6, 'rgba(238,110,52,1)');
+  grad.addColorStop(1, 'rgba(205,64,36,1)');
+  g.fillStyle = grad;
+  g.beginPath();
+  const lobes = [[192, 14], [228, 34], [240, 72], [216, 102], [192, 92], [168, 102], [144, 72], [156, 34]];
+  lobes.forEach(([x, y], k) => {
+    const [nx, ny] = lobes[(k + 1) % lobes.length];
+    if (k === 0) g.moveTo(x, y);
+    g.quadraticCurveTo(192 + (x - 192) * 0.45, 70 + (y - 70) * 0.45, nx, ny);
+  });
+  g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(150,50,30,0.55)'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(192, 118); g.lineTo(192, 84); g.stroke();
+  // 2: 枯れ葉（楕円＋葉脈）
+  grad = g.createLinearGradient(320, 116, 320, 14);
+  grad.addColorStop(0, 'rgba(196,150,84,1)');
+  grad.addColorStop(1, 'rgba(158,108,54,1)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(320, 118);
+  g.bezierCurveTo(282, 92, 284, 38, 320, 12);
+  g.bezierCurveTo(356, 38, 358, 92, 320, 118);
+  g.fill();
+  g.strokeStyle = 'rgba(110,72,34,0.6)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(320, 114); g.lineTo(320, 18); g.stroke();
+  const t = new pc.Texture(app.graphicsDevice,
+    { format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
+  t.setSource(c);
+  return t;
+}
 export function createSeasonParticles(pc, app) {
-  const MAX = 220;
+  const MAX = 140;
   const positions = new Float32Array(MAX * 4 * 3);
   const colors = new Float32Array(MAX * 4 * 4);
+  const uvs = new Float32Array(MAX * 4 * 2);
   const indices = new Uint32Array(MAX * 6);
   for (let i = 0; i < MAX; i++) indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
   const mesh = new pc.Mesh(app.graphicsDevice);
-  mesh.setPositions(positions); mesh.setColors(colors, 4); mesh.setIndices(indices);
+  mesh.setPositions(positions); mesh.setColors(colors, 4);
+  mesh.setUvs(0, uvs); mesh.setIndices(indices);
   const mat = new pc.StandardMaterial();
   mat.useLighting = false;
   mat.diffuse = new pc.Color(0, 0, 0);
   mat.emissive = new pc.Color(1, 1, 1);
+  mat.emissiveMap = particleAtlas(pc, app);
   mat.vertexColors = true;
   mat.blendType = pc.BLEND_NORMAL;
   mat.depthWrite = false;
@@ -147,12 +210,17 @@ export function createSeasonParticles(pc, app) {
   e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, mat)], castShadows: false });
   e.enabled = false;
   app.root.addChild(e);
-  const PALETTES = {
-    petal: [[0.98, 0.82, 0.88], [0.96, 0.74, 0.82], [1, 0.9, 0.93]],
-    leaf: [[0.85, 0.38, 0.14], [0.9, 0.55, 0.16], [0.75, 0.28, 0.12]],
-    deadleaf: [[0.62, 0.45, 0.24], [0.55, 0.4, 0.22], [0.68, 0.52, 0.3]],
+  // 色はテクスチャに焼き込み、頂点色は濃淡の個体差だけ
+  const TINTS = {
+    petal: [[1, 1, 1], [1, 0.88, 0.94], [0.96, 0.8, 0.88]],
+    leaf: [[1, 1, 1], [1, 0.85, 0.7], [0.92, 0.72, 0.6]],
+    deadleaf: [[1, 1, 1], [0.9, 0.84, 0.72], [1.05, 0.95, 0.8]],
   };
-  const parts = Array.from({ length: MAX }, () => ({ life: 0, x: 0, y: -10, z: 0, ph: Math.random() * 7, size: 0.09, col: [1, 1, 1] }));
+  const CELL = { petal: 0, leaf: 1, deadleaf: 2 };
+  const parts = Array.from({ length: MAX }, () => ({
+    life: 0, x: 0, y: -10, z: 0, ph: Math.random() * 7, size: 0.04,
+    col: [1, 1, 1], fall: 0.45, rot: Math.random() * 7, rotV: 0.6, cell: 0,
+  }));
   let head = 0, emitAcc = 0, time = 0;
   return {
     entity: e,
@@ -161,42 +229,51 @@ export function createSeasonParticles(pc, app) {
       e.enabled = active;
       if (!active) return;
       time += dt;
-      const rate = kind === 'deadleaf' ? 7 : 16;
+      const rate = kind === 'petal' ? 9 : kind === 'leaf' ? 7 : 3.5;
       emitAcc += dt * rate;
       while (emitAcc >= 1) {
         emitAcc -= 1;
         const p = parts[head]; head = (head + 1) % Math.max(1, Math.min(MAX, cap));
-        p.life = 5 + Math.random() * 4;
-        p.x = x + (Math.random() - 0.5) * 46;
-        p.z = z + (Math.random() - 0.5) * 46;
-        p.y = y + 2.5 + Math.random() * 6;
-        p.size = 0.07 + Math.random() * 0.07;
-        p.col = PALETTES[kind][Math.floor(Math.random() * 3)];
+        p.life = 6 + Math.random() * 5;
+        p.x = x + (Math.random() - 0.5) * 34;
+        p.z = z + (Math.random() - 0.5) * 34;
+        p.y = y + 2 + Math.random() * 5;
+        p.size = particleSizeFor(kind);
+        p.col = TINTS[kind][Math.floor(Math.random() * 3)];
+        p.cell = CELL[kind];
+        p.fall = kind === 'petal' ? 0.32 + Math.random() * 0.22 : 0.5 + Math.random() * 0.3;
+        p.rotV = (0.5 + Math.random() * 0.9) * (Math.random() < 0.5 ? -1 : 1);
       }
       const cam = camera.getPosition();
       parts.forEach((p, i) => {
         if (p.life > 0) {
           p.life -= dt;
-          p.y -= dt * (kind === 'petal' ? 0.55 : 0.8);
-          p.x += Math.sin(time * 1.7 + p.ph) * dt * 1.1 + dt * 0.7; // 風＋揺れ
-          p.z += Math.cos(time * 1.3 + p.ph) * dt * 0.9;
-          if (p.y < y + 0.1) p.life = Math.min(p.life, 0.4);
+          p.rot += dt * p.rotV;
+          p.y -= dt * p.fall * (0.75 + 0.25 * Math.sin(time * 2.1 + p.ph));
+          p.x += Math.sin(time * 1.4 + p.ph) * dt * 0.55 + dt * 0.45; // 風＋揺れ
+          p.z += Math.cos(time * 1.1 + p.ph) * dt * 0.45;
+          if (p.y < y + 0.08) p.life = Math.min(p.life, 0.5);
         }
-        const a = p.life > 0 ? Math.min(0.92, p.life) : 0;
+        const a = p.life > 0 ? Math.min(0.95, p.life) : 0;
         let ux = cam.x - p.x, uz = cam.z - p.z;
         const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
-        const rx = -uz, rz = ux, s = p.size;
-        const spin = Math.sin(time * 3 + p.ph) * s;
-        const corners = [
-          [p.x - rx * s, p.y - spin, p.z - rz * s], [p.x + rx * s, p.y + spin, p.z + rz * s],
-          [p.x + rx * s, p.y + s, p.z + rz * s], [p.x - rx * s, p.y + s, p.z - rz * s],
-        ];
-        corners.forEach(([px, py, pz], k) => {
-          positions.set([px, py, pz], (i * 4 + k) * 3);
+        const rx = -uz, rz = ux;
+        // ひらひら: 横幅が cos で反転し、面内回転で向きが変わる
+        const flip = Math.cos(time * 2.6 + p.ph * 2);
+        const hw = p.size * Math.max(0.18, Math.abs(flip));
+        const hh = p.size * 1.25;
+        const cr = Math.cos(p.rot), sr = Math.sin(p.rot);
+        const local = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+        local.forEach(([lx, ly], k) => {
+          const ox = lx * cr - ly * sr, oy = lx * sr + ly * cr;
+          positions.set([p.x + rx * ox, p.y + oy, p.z + rz * ox], (i * 4 + k) * 3);
           colors.set([p.col[0], p.col[1], p.col[2], a], (i * 4 + k) * 4);
+          const u = (p.cell + (k === 1 || k === 2 ? 1 : 0)) / 3;
+          uvs.set([u, k >= 2 ? 1 : 0], (i * 4 + k) * 2);
         });
       });
-      mesh.setPositions(positions); mesh.setColors(colors, 4); mesh.update();
+      mesh.setPositions(positions); mesh.setColors(colors, 4);
+      mesh.setUvs(0, uvs); mesh.update();
     },
   };
 }

@@ -35,7 +35,7 @@ import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
 import { createPrecip } from './precip.js?v=precip3d1';
 import { SEASON_PRESETS, SEASON_LABELS, resolveSeason, particleKindFor, particleCapFor,
-  createSeasonParticles, waterFlowTexture } from './season.js?v=seasonriver1';
+  createSeasonParticles, waterFlowTexture } from './season.js?v=petalfix1';
 
 
 const canvas = document.getElementById('app');
