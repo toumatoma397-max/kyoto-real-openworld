@@ -1,0 +1,195 @@
+// GT-R R35 Premium Edition (2011 DBA, 黒・純正仕様) M3: 駐車配置のみ。
+// 透摩のMeshy生成物 (CC BY 4.0) を補正したもの。生成過程は
+// tools/gtr_r35_correct.py、報告書は docs/GTR_R35_M3_REPORT_2026-12-30.md。
+// 走行・コライダー・カメラはM4以降。ここでは車両専用Entityとして置くだけで、
+// バイク・地形・道路・建物・座標変換には触れない。
+// 部品順 (KMB3): body, trim, steer_FL, steer_FR,
+//   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
+// 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
+import { parseMeshyBike } from './bike.js?v=bikefix1';
+
+// 亀岡駅南口ロータリー東側。バイク開始地点 (0,8) から北向きで右手に見える
+export const GTR_PARK = { x: 18, z: -6, headingDeg: 0 };
+// 車軸中心 (車両ローカル)。前輪操舵ピボットは車輪中心より少し内側 (キングピン寄り)
+export const GTR_AXLES = {
+  front: { x: 0.786, y: 0.344, z: -1.483 },
+  rear: { x: 0.786, y: 0.344, z: 1.368 },
+};
+export const GTR_PART_COUNT = 12;
+
+export function gtrVariant(params) {
+  const v = params?.get('gtr');
+  return ['mid', 'full', 'off'].includes(v) ? v : 'light';
+}
+// モデル差し替え用レジストリ。第二候補 Ciasny「Nissan GTR R35」(Sketchfab, CC BY,
+// 566,557面, 2017後期型) はダウンロードにアカウント必須で、透摩は年齢制限のため
+// アカウントを作れず現時点では未入手。回避策は使わない。入手できたら同じ補正
+// パイプライン (減面・車輪切り分け・黒化・12部品KMB3化) を通して
+// assets/gtr-ciasny-<variant>.bin.gz.b64 等を置くだけで ?gtr=ciasny で切り替わる。
+export const GTR_MODELS = {
+  meshy: { label: 'Meshy生成 2011 DBA', available: true, prefix: 'gtr-r35' },
+  ciasny: { label: 'Ciasny 2017後期型 (Sketchfab CC BY)', available: false, prefix: 'gtr-ciasny' },
+};
+export function gtrModel(params) {
+  const v = params?.get('gtrmodel') || params?.get('gtr');
+  return v === 'ciasny' ? 'ciasny' : 'meshy';
+}
+
+export function createGtr(pc, app, parent) {
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  const variant = gtrVariant(params);
+  const requestedModel = gtrModel(params);
+  const model = GTR_MODELS[requestedModel].available ? requestedModel : 'meshy';
+  if (requestedModel !== model) {
+    console.warn(`GT-R model "${requestedModel}" は未入手のため Meshy版で表示します`);
+    if (typeof document !== 'undefined') {
+      const note = document.createElement('div');
+      note.textContent = 'GT-R第二候補(Ciasny)は未入手のためMeshy版を表示中';
+      note.style.cssText = 'position:fixed;z-index:11;left:50%;transform:translateX(-50%);'
+        + 'bottom:calc(env(safe-area-inset-bottom) + 18px);color:#fffc;font-size:10px;'
+        + 'text-shadow:0 1px 2px #0009;pointer-events:none;white-space:nowrap';
+      document.body.appendChild(note);
+    }
+  }
+  const root = new pc.Entity('gtr-r35');
+  root.setPosition(GTR_PARK.x, 0, GTR_PARK.z);
+  root.setEulerAngles(0, GTR_PARK.headingDeg, 0);
+  parent.addChild(root);
+  if (variant === 'off' || typeof fetch === 'undefined') {
+    return { entity: root, place() {}, variant, model, requestedModel };
+  }
+
+  const steerDeg = Math.max(-35, Math.min(35, Number(params?.get('gtrsteer')) || 0));
+  const spinDeg = Number(params?.get('gtrspin')) || 0;
+
+  // 接地影 (実影が無い画質でも浮いて見えないように)
+  const shadowMat = new pc.StandardMaterial();
+  shadowMat.diffuse = new pc.Color(0, 0, 0);
+  shadowMat.opacity = 0.32;
+  shadowMat.blendType = pc.BLEND_NORMAL;
+  shadowMat.depthWrite = false;
+  shadowMat.update();
+  const shadow = new pc.Entity('gtr-contact-shadow');
+  shadow.addComponent('render', { type: 'plane', material: shadowMat, castShadows: false });
+  shadow.setLocalScale(2.15, 1, 4.95);
+  shadow.setLocalPosition(0, 0.02, 0);
+  root.addChild(shadow);
+
+  // 既定は軽量版(29,998面)。?gtr=mid は約10万面、?gtr=full は原寸142,446面。
+  // アセットはバイクと同じくbase64テキストで置き、ここで復号する。
+  const prefix = GTR_MODELS[model].prefix;
+  const binUrls = variant === 'full'
+    ? [0, 1].map((i) => new URL(`../assets/${prefix}-full.bin.gz.b64.part0${i}?v=gtr1`, import.meta.url))
+    : [new URL(`../assets/${prefix}-${variant}.bin.gz.b64?v=gtr1`, import.meta.url)];
+  const texUrl = new URL(`../assets/${prefix}-tex-${variant}.jpg.b64?v=gtr1`, import.meta.url);
+  const fetchB64 = (urls) => Promise.all([].concat(urls).map((url) => fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`asset ${r.status}`);
+    return r.text();
+  }))).then((parts) => parts.join('')).then((t) => {
+    const bin = atob(t.replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  });
+
+  Promise.all([
+    fetchB64(binUrls).then(async (b) => {
+      const stream = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Response(stream).arrayBuffer();
+    }),
+    fetchB64(texUrl).then((bytes) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    })),
+  ]).then(([buffer, img]) => {
+    const parts = parseMeshyBike(buffer);
+    if (parts.length !== GTR_PART_COUNT) throw new Error(`gtr parts ${parts.length}`);
+    const texture = new pc.Texture(app.graphicsDevice, {
+      format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
+    });
+    texture.setSource(img);
+    const mkMat = (opts) => {
+      const m = Object.assign(new pc.StandardMaterial(), {
+        useMetalness: true, diffuseMap: texture, cull: pc.CULLFACE_NONE, ...opts,
+      });
+      m.update();
+      return m;
+    };
+    // 黒メタリック塗装は反射を抑えて真っ黒に潰れないように。タイヤは艶なし黒ゴム (透けない)
+    const bodyMat = mkMat({ diffuse: new pc.Color(0.98, 0.98, 0.98), metalness: 0.08, gloss: 0.58 });
+    bodyMat.envMapIntensity = 0.4; bodyMat.update();
+    const trimMat = mkMat({ diffuse: new pc.Color(0.30, 0.30, 0.33), metalness: 0.3, gloss: 0.5 });
+    const rimMat = mkMat({ diffuse: new pc.Color(0.20, 0.21, 0.26), metalness: 0.65, gloss: 0.62 });
+    rimMat.envMapIntensity = 0.5; rimMat.update();
+    const tireMat = mkMat({ diffuse: new pc.Color(0.55, 0.55, 0.55), metalness: 0, gloss: 0.16 });
+    tireMat.envMapIntensity = 0.1; tireMat.update();
+    const makeEnt = (part, material) => {
+      const mesh = new pc.Mesh(app.graphicsDevice);
+      mesh.setPositions(part.positions);
+      mesh.setNormals(part.normals);
+      mesh.setUvs(0, part.uvs);
+      mesh.setIndices(part.indices);
+      mesh.update();
+      const e = new pc.Entity();
+      e.addComponent('render', {
+        meshInstances: [new pc.MeshInstance(mesh, material)],
+        castShadows: true, receiveShadows: true,
+      });
+      return e;
+    };
+    root.addChild(makeEnt(parts[0], bodyMat));   // body
+    root.addChild(makeEnt(parts[1], trimMat));   // trim (銀帯を暗く)
+    // 前輪: 操舵ピボット -> アーチ内塊 + スピン(タイヤ/リム)
+    const frontSides = [[-1, 2, 4, 5], [1, 3, 6, 7]]; // [左右符号, steer, tire, rim]
+    for (const [side, steerIdx, tireIdx, rimIdx] of frontSides) {
+      const pivot = new pc.Entity(side < 0 ? 'gtrSteerFL' : 'gtrSteerFR');
+      pivot.setLocalPosition(side * GTR_AXLES.front.x, GTR_AXLES.front.y, GTR_AXLES.front.z);
+      pivot.setLocalEulerAngles(0, steerDeg, 0);
+      root.addChild(pivot);
+      pivot.addChild(makeEnt(parts[steerIdx], rimMat));
+      const spin = new pc.Entity(side < 0 ? 'gtrSpinFL' : 'gtrSpinFR');
+      spin.setLocalEulerAngles(spinDeg, 0, 0);
+      pivot.addChild(spin);
+      spin.addChild(makeEnt(parts[tireIdx], tireMat));
+      spin.addChild(makeEnt(parts[rimIdx], rimMat));
+    }
+    // 後輪: スピンのみ
+    const rearSides = [[-1, 8, 9], [1, 10, 11]];
+    for (const [side, tireIdx, rimIdx] of rearSides) {
+      const spin = new pc.Entity(side < 0 ? 'gtrSpinRL' : 'gtrSpinRR');
+      spin.setLocalPosition(side * GTR_AXLES.rear.x, GTR_AXLES.rear.y, GTR_AXLES.rear.z);
+      spin.setLocalEulerAngles(spinDeg, 0, 0);
+      root.addChild(spin);
+      spin.addChild(makeEnt(parts[tireIdx], tireMat));
+      spin.addChild(makeEnt(parts[rimIdx], rimMat));
+    }
+  }).catch((err) => {
+    console.warn('GT-R load failed, parking spot left empty', err);
+  });
+
+  return {
+    entity: root,
+    variant,
+    model,
+    requestedModel,
+    // 地面の高さに合わせて接地させる (前後左右の傾きも地面に追従)
+    place(heightAt) {
+      if (!heightAt) return;
+      const { x, z, headingDeg } = GTR_PARK;
+      const rad = headingDeg * Math.PI / 180;
+      const fwd = [-Math.sin(rad), -Math.cos(rad)];
+      const right = [Math.cos(rad), -Math.sin(rad)];
+      const yC = heightAt(x, z);
+      const yF = heightAt(x + fwd[0] * 1.48, z + fwd[1] * 1.48);
+      const yB = heightAt(x - fwd[0] * 1.37, z - fwd[1] * 1.37);
+      const yR = heightAt(x + right[0] * 0.8, z + right[1] * 0.8);
+      const yL = heightAt(x - right[0] * 0.8, z - right[1] * 0.8);
+      const pitch = Math.atan2(yF - yB, 2.85) * 180 / Math.PI;
+      const roll = Math.atan2(yR - yL, 1.6) * 180 / Math.PI;
+      root.setPosition(x, yC, z);
+      root.setEulerAngles(-pitch, headingDeg, roll);
+    },
+  };
+}

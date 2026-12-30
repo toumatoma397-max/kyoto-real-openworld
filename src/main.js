@@ -10,6 +10,7 @@ import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { createBike } from './bike.js?v=bikefix1';
+import { createGtr } from './gtr.js?v=gtr1'; // GT-R M3 駐車配置 (src/gtr.js)
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -359,6 +360,7 @@ async function loadWorld() {
     for (const [kind, data] of Object.entries(buildStation(world))) addMesh(data, sm[kind], `station_${kind}`, kind !== 'brick');
     addStationName();
     pos.y = world.heightAt(pos.x, pos.z);
+    gtr.place((x, z) => world.heightAt(x, z));
     // 亀岡＋京都市マップの目録を裏で読む（失敗しても駅周辺はそのまま遊べる）
     city.init().catch((err) => window.__showError?.(`マップ読込失敗: ${err.message}`));
   } catch (err) {
@@ -396,6 +398,7 @@ bike.addChild(body);
 app.root.addChild(bike);
 
 const bikeModel = createBike(pc, app, body, bike);
+const gtr = createGtr(pc, app, app.root); // 駅ロータリーに駐車 (M3は配置のみ)
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
