@@ -58,7 +58,7 @@ def direction_at(geom, node_id, nodes_seq):
 
 def main():
     nodes, ways = {}, {}
-    for city, rel in [('kameoka', 357785), ('kyoto', 357794)]:
+    for city, rel in [('kameoka', 357785), ('kyoto', 357794), ('nantan', 357246), ('kyotanba', 357247)]:
         for e in load_raw(city, rel)['elements']:
             if e['type'] == 'node' and e.get('tags', {}).get('railway') == 'level_crossing':
                 nodes[e['id']] = e
@@ -66,6 +66,13 @@ def main():
                 ways[e['id']] = e
     # ノードごとの交差ウェイ
     recs = []
+    man = json.load(open(os.path.join(ROOT, 'data', 'city_manifest.json')))
+    tile_set = {tuple(map(int, t.split(','))) for t in man['tiles']}
+    for nid, n in list(nodes.items()):
+        x, z = to_xz(n['lat'], n['lon'])
+        if not any((math.floor((x+250)/500)+dx, math.floor((z+250)/500)+dz) in tile_set
+                   for dx in (-1,0,1) for dz in (-1,0,1)):
+            del nodes[nid]
     for nid, n in nodes.items():
         x, z = to_xz(n['lat'], n['lon'])
         roads, rails = [], []

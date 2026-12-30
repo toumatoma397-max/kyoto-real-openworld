@@ -17,9 +17,9 @@ assert.ok(manifest.stats.points[4] > 2000, 'real traffic signals present');
 assert.ok(manifest.plateau_frn?.added?.['電柱'] >= 10, 'PLATEAU frn poles merged');
 assert.ok(manifest.stats.points[5] > 0, 'PLATEAU signs present');
 assert.equal(manifest.stats.points[6], 330, 'OSM curve mirrors (Kameoka 44 + Kyoto 286)');
-assert.equal(manifest.stats.candidates.bus_stop, 3005, 'bus stop survey count');
-assert.equal(manifest.stats.candidates.vending_machine, 2996, 'vending survey count');
-assert.equal(manifest.stats.candidates.level_crossing, 467, 'level crossing survey count');
+assert.equal(manifest.stats.candidates.bus_stop, 3129, 'bus stop survey count');
+assert.equal(manifest.stats.candidates.vending_machine, 3064, 'vending survey count');
+assert.equal(manifest.stats.candidates.level_crossing, 504, 'level crossing survey count');
 
 // 亀岡駅（coreタイル）: 実位置オブジェクト＋標示が入り、開始地点は塞がない。
 // 推定電柱・電線は無い（実位置のみ）

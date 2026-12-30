@@ -469,7 +469,7 @@ def dem_grid(imgs, x0, z0, gsi_imgs=None):
 def super_name(sx, sz):
     return f"super_{sx:+d}_{sz:+d}.json".replace("+", "p").replace("-", "m")
 
-def add_city(name, cache, prefix, relation):
+def add_city(name, cache, prefix, relation, cz_min=None):
     """既存manifest/supertileを保ったまま、隣接市をマージ追加する。
     既存区画は再生成しない。新規区画だけOSM/DEMを取得し、
     既存supertileと重なる場合はそのtilesへ追記する（DEMは既存を流用）。"""
@@ -480,6 +480,9 @@ def add_city(name, cache, prefix, relation):
     existing_core = {tuple(map(int, t.split(","))) for t in manifest["core_tiles"]}
     rings = boundary_rings(name, cache)
     core, dilated = city_tiles(rings)
+    if cz_min is not None:  # 北部拡張の段階切り（タイル中心 z >= cz_min*500）
+        core = {t for t in core if t[1] >= cz_min}
+        dilated = {t for t in dilated if t[1] >= cz_min}
     new_tiles = dilated - existing
     print(name, "core", len(core), "new tiles", len(new_tiles), flush=True)
     if not new_tiles:
@@ -529,7 +532,7 @@ def add_city(name, cache, prefix, relation):
     all_tiles = existing | dilated
     all_core = existing_core | core
     manifest["generated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    manifest["spec"] = ("Kameoka + Kyoto city 500m tiles (+1 dilation), packed 5x5 supertiles, "
+    manifest["spec"] = ("Kameoka + Kyoto city + Nantan/Kyotanba (north phase1, cz>=-24) 500m tiles (+1 dilation), packed 5x5 supertiles, "
                         "EPSG:6674, X east+, Z south+, Y = height - H0, DEM 10m grid")
     manifest["boundary_relations"] = sorted(set(
         manifest.get("boundary_relations", [manifest.get("boundary_relation", "relation/357785")]) + [relation]))
@@ -614,8 +617,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--add-kyoto", action="store_true",
                     help="既存マップへ京都市（relation/357794）をマージ追加")
+    ap.add_argument("--add-north-phase1", action="store_true",
+                    help="北部拡張Phase1: 南丹市+京丹波町 cz>=-24（園部まで）")
     args = ap.parse_args()
-    if args.add_kyoto:
+    if args.add_north_phase1:
+        add_city("南丹市", "boundary_nantan.json", "nantan", "relation/357246", cz_min=-24)
+        add_city("京丹波町", "boundary_kyotanba.json", "kyotanba", "relation/357247", cz_min=-24)
+    elif args.add_kyoto:
         add_city("京都市", "boundary_kyoto.json", "kyoto", "relation/357794")
     else:
         main()

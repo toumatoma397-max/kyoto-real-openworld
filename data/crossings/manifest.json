@@ -2,12 +2,12 @@
  "source": "OpenStreetMap (Overpass API), ODbL, (c) OpenStreetMap contributors",
  "spec": "level crossing sites per 2.5km supertile; equipment placement is estimated",
  "stats": {
-  "nodes": 467,
-  "sites": 229,
-  "equipmentSites": 149,
-  "equipmentUnits": 548,
+  "nodes": 485,
+  "sites": 241,
+  "equipmentSites": 159,
+  "equipmentUnits": 582,
   "skipped": {
-   "pedestrian_only": 4,
+   "pedestrian_only": 6,
    "no_track_in_map": 64,
    "grade_separated": 8,
    "acute_angle": 4
@@ -15,10 +15,34 @@
  },
  "supers": [
   {
+   "file": "super_m4_m5.json",
+   "sx": -4,
+   "sz": -5,
+   "count": 2
+  },
+  {
+   "file": "super_m4_m4.json",
+   "sx": -4,
+   "sz": -4,
+   "count": 3
+  },
+  {
+   "file": "super_m3_m4.json",
+   "sx": -3,
+   "sz": -4,
+   "count": 2
+  },
+  {
+   "file": "super_m3_m3.json",
+   "sx": -3,
+   "sz": -3,
+   "count": 2
+  },
+  {
    "file": "super_m2_m3.json",
    "sx": -2,
    "sz": -3,
-   "count": 1
+   "count": 4
   },
   {
    "file": "super_m2_m2.json",

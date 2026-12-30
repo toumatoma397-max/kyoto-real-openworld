@@ -66,10 +66,14 @@ class Dem:
         return vals[j * n + i] / 10
 
 
+TILE_SET = set()
 def main():
+    global TILE_SET
+    man = json.load(open(os.path.join(ROOT, 'data', 'city_manifest.json')))
+    TILE_SET = {tuple(map(int, t.split(','))) for t in man['tiles']}
     dem = Dem()
     ways, stats = {}, {'total': 0, 'car': 0, 'skipped': {}}
-    for city, rel in [('kameoka', 357785), ('kyoto', 357794)]:
+    for city, rel in [('kameoka', 357785), ('kyoto', 357794), ('nantan', 357246), ('kyotanba', 357247)]:
         for e in load_raw(city, rel)['elements']:
             t = e.get('tags', {})
             if e['type'] != 'way' or 'highway' not in t or t.get('tunnel') in (None, 'no'):
@@ -89,6 +93,11 @@ def main():
                 stats['skipped'][reason] = stats['skipped'].get(reason, 0) + 1
                 continue
             pts = [to_xz(g['lat'], g['lon']) for g in e['geometry']]
+            # 北部拡張段階切り: マップタイル近傍に無いトンネルは入れない
+            if not any((math.floor((x+250)/500)+dx, math.floor((z+250)/500)+dz) in TILE_SET
+                       for x, z in pts for dx in (-1,0,1) for dz in (-1,0,1)):
+                stats['skipped']['outside_map'] = stats['skipped'].get('outside_map', 0) + 1
+                continue
             length = sum(math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1])
                          for i in range(1, len(pts)))
             # 土被り目安: 10m間隔サンプル、路面は坑口両端DEMの直線補間
