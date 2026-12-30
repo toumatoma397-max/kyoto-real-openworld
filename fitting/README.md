@@ -39,3 +39,28 @@ Mint人物を最初から表示: 同URLに `&mode=mint`（`&anim=walk`、`&pose=
 - 走るモーション数値確認: 肩ヨー Walk±2° / Jog±3° / Run±3° / Sprint±2.9°、
   腰上下動 Walk3.8cm / Jog8.7cm / Run13.5cm / Sprint21.5cm、手|x|最大0.27m。
   Mint補正前のような異常（肩ヨー±41°・上下動28cm）はなく、補正なしで採用。
+
+## fit5: Rocketbox追加（2026-12-30）
+- 切替を「仮モデル／Mint人物／Street Runner／Rocketbox」の4択にし、比較用に
+  「全身／顔アップ」カメラ切替を追加（照明・カメラは全モデル共通）。
+- 公開URL: https://toumatoma397-max.github.io/kyoto-real-openworld/fitting/?v=fit5&mode=rocketbox
+  （`&anim=Walk` / `&anim=Jog`、`&pose=ride`、`&helmet=1`、`&view=face` も可）
+- モデル: Microsoft Rocketbox「Male_Adult_10」、MIT License
+  (Copyright (c) 2020 Microsoft、ライセンス文は `rocketbox-LICENSE-MIT.txt` を同梱)。
+  取得は Hugging Face codepawl/rocketbox-avatars-glb の engine 版
+  （25,881,480バイト、拡張なし）を登録不要で直接取得。web版は
+  EXT_meshopt_compression 必須で PlayCanvas 2.7.4 では読めないため使っていない。
+- 実測: 6,732三角形・骨80本（指・顔骨あり）・身長約1.83m・服装一体型
+  （赤トラックジャケット＋黒パンツ）。アニメは元ファイルに無し。
+- 配信用 `rocketbox-male-adult-10.glb`（1.15MB）: 顔モーフ175種を除去、
+  テクスチャ2048→1024 WebP化。アニメ4本を同梱:
+  - 待機（Idle）／歩く（Walk）: Rocketbox公式男性クリップ
+    （m_idle_neutral_01相当のidle_breathe／m_walk_neutral_01、rocketbox-threejs
+    変換版を骨名対応で移植、MIT。歩行はその場ループ化）
+  - 走る（Jog）／全力疾走（Sprint）: Street Runner（vinish.dev、CC BY 4.0）の
+    モーションを世界回転差分でBip01骨格へリターゲット
+- 公開用は gzip+base64 の `rocketbox-male-adult-10.glb.gz.b64`（約1.18MB）。
+- 比較観点: Mint（19,464三角形・17骨・CC0）と比べ面数は約1/3で最軽量、
+  顔は写真テクスチャで人間らしいが旧世代感あり。Street Runner
+  （57,290三角形・65骨・CC BY）より密度は劣るが、指あり・公式歩行モーションあり。
+  ライセンスはMITでクレジット文同梱が条件。
