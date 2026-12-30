@@ -71,7 +71,7 @@ for (const c of autumnRs.chunks.values()) {
   assert.equal(c.canopy.colors.length, c.canopy.positions.length / 3 * 4);
 }
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(index.includes('main.js?v=signalhang1'), 'treerealall1 cache bust');
+assert.ok(index.includes('main.js?v=particlefix1'), 'treerealall1 cache bust');
 console.log('PASS seasonriver', { banks: autumnRs.stats.banks, riverGrass: autumnRs.stats.riverGrass,
   riverStairs: autumnRs.stats.riverStairs, forest: forestRs.stats.forestTrees });
 // 設定パネルが横画面で全項目へ届く（スクロール可能）
@@ -98,3 +98,14 @@ for (const c of riverRs.chunks.values())
   assert.equal(c.canopy.colors.length, c.canopy.positions.length / 3 * 4, 'canopy colors aligned');
 assert.ok(mainSrc.includes("kr-riverside"), 'riverside setting persisted');
 console.log('PASS riverside', { riverside: riverRs.stats.riverside, skipped: riverRs.stats.riversideSkipped });
+
+// particlefix1: 舞う粒子はopacityMapで形を抜く（白い正方形板の再発防止）
+{
+  const seasonSrc = readFileSync(new URL('../src/season.js', import.meta.url), 'utf8');
+  assert.ok(seasonSrc.includes("mat.opacityMap = atlas"), 'particle opacityMap');
+  assert.ok(seasonSrc.includes("mat.opacityMapChannel = 'a'"), 'particle opacity channel');
+  assert.ok(seasonSrc.includes('mat.opacityVertexColor = true'), 'particle vertex alpha fade');
+  const precipSrc = readFileSync(new URL('../src/precip.js', import.meta.url), 'utf8');
+  assert.ok(precipSrc.includes('m.opacityMap = texture'), 'snow/rain opacityMap');
+}
+console.log('particlefix1 PASS');

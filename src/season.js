@@ -165,9 +165,9 @@ function particleAtlas(pc, app) {
   const g = c.getContext('2d');
   // 0: 桜花びら（丸み＋先端の切れ込み、根元ほど濃い桃）
   let grad = g.createLinearGradient(64, 118, 64, 12);
-  grad.addColorStop(0, 'rgba(255,214,228,1)');
-  grad.addColorStop(0.55, 'rgba(255,183,205,1)');
-  grad.addColorStop(1, 'rgba(255,158,188,1)');
+  grad.addColorStop(0, 'rgba(255,196,216,1)');
+  grad.addColorStop(0.55, 'rgba(255,160,192,1)');
+  grad.addColorStop(1, 'rgba(246,128,168,1)');
   g.fillStyle = grad;
   g.beginPath();
   g.moveTo(64, 118);
@@ -225,7 +225,15 @@ export function createSeasonParticles(pc, app) {
   mat.useLighting = false;
   mat.diffuse = new pc.Color(0, 0, 0);
   mat.emissive = new pc.Color(1, 1, 1);
-  mat.emissiveMap = particleAtlas(pc, app);
+  // particlefix1（透摩指摘「ただの正方形の白色」）: emissiveMapだけでは
+  // テクスチャのアルファが効かず四角い板になる。opacityMapで形を抜き、
+  // 頂点アルファでフェードする（precip.jsと同じ組み方）。
+  const atlas = particleAtlas(pc, app);
+  mat.emissiveMap = atlas;
+  mat.opacityMap = atlas;
+  mat.opacityMapChannel = 'a';
+  mat.opacityVertexColor = true;
+  mat.opacityVertexColorChannel = 'a';
   mat.vertexColors = true;
   mat.blendType = pc.BLEND_NORMAL;
   mat.depthWrite = false;
@@ -293,8 +301,8 @@ export function createSeasonParticles(pc, app) {
           const ox = lx * cr - ly * sr, oy = lx * sr + ly * cr;
           positions.set([p.x + rx * ox, p.y + oy, p.z + rz * ox], (i * 4 + k) * 3);
           colors.set([p.col[0], p.col[1], p.col[2], a], (i * 4 + k) * 4);
-          const u = (p.cell + (k === 1 || k === 2 ? 1 : 0)) / 3;
-          uvs.set([u, k >= 2 ? 1 : 0], (i * 4 + k) * 2);
+          const u = (p.cell + (k === 1 || k === 2 ? 0.97 : 0.03)) / 3;
+          uvs.set([u, k >= 2 ? 0.97 : 0.03], (i * 4 + k) * 2);
         });
       });
       mesh.setPositions(positions); mesh.setColors(colors, 4);
