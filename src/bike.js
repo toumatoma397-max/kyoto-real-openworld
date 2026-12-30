@@ -1,3 +1,4 @@
+import { fixParts, BIKE_LAYOUT } from './meshfix.js?v=gapfix1';
 // 黒の200ccクラス・フルカウル（独自デザイン。ロゴ・文字なし）。前方は -Z
 // 人・服・動きは一旦削除済み（2026-12-29透摩指示。Claudeで作り直す）。バイク単体。
 // 形状は素材ごとに1メッシュへ結合し、描画回数を抑える。
@@ -339,7 +340,7 @@ export function createBike(pc, app, leanParent, root) {
       img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     })),
   ]).then(([buffer, img]) => {
-    const parts = parseMeshyBike(buffer);
+    const { parts } = fixParts(parseMeshyBike(buffer), BIKE_LAYOUT);
     const texture = new pc.Texture(app.graphicsDevice, {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
     });
@@ -355,7 +356,8 @@ export function createBike(pc, app, leanParent, root) {
     };
     const bodyMat = mkMat({ diffuse: new pc.Color(0.96, 0.96, 0.96), metalness: 0.05, gloss: 0.52 });
     bodyMat.envMapIntensity = 0.32; bodyMat.update();
-    const tireMat = mkMat({ diffuse: new pc.Color(0.42, 0.42, 0.44), metalness: 0, gloss: 0.16 });
+    // タイヤはテクスチャを使わない（リム側の緑・銀が混ざるため）。丸みは法線の陰影で出す
+    const tireMat = mkMat({ diffuseMap: null, diffuse: new pc.Color(0.09, 0.09, 0.095), metalness: 0, gloss: 0.22 });
     tireMat.envMapIntensity = 0.10; tireMat.update();
     const screenMat = mkMat({ diffuse: new pc.Color(0.55, 0.62, 0.70), metalness: 0, gloss: 0.85,
       opacity: 0.38, blendType: pc.BLEND_NORMAL, depthWrite: false });

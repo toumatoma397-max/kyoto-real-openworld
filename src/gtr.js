@@ -6,7 +6,8 @@
 // 部品順 (KMB3): body, trim, steer_FL, steer_FR,
 //   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
 // 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
-import { parseMeshyBike } from './bike.js?v=bikefix1';
+import { parseMeshyBike } from './bike.js?v=gapfix1';
+import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix1';
 
 // 亀岡駅南口ロータリー東側。バイク開始地点 (0,8) から北向きで右手に見える
 export const GTR_PARK = { x: 18, z: -6, headingDeg: 0 };
@@ -104,7 +105,7 @@ export function createGtr(pc, app, parent) {
       img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     })),
   ]).then(([buffer, img]) => {
-    const parts = parseMeshyBike(buffer);
+    const { parts } = fixParts(parseMeshyBike(buffer), GTR_LAYOUT);
     if (parts.length !== GTR_PART_COUNT) throw new Error(`gtr parts ${parts.length}`);
     const texture = new pc.Texture(app.graphicsDevice, {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
@@ -123,7 +124,7 @@ export function createGtr(pc, app, parent) {
     const trimMat = mkMat({ diffuse: new pc.Color(0.30, 0.30, 0.33), metalness: 0.3, gloss: 0.5 });
     const rimMat = mkMat({ diffuse: new pc.Color(0.20, 0.21, 0.26), metalness: 0.65, gloss: 0.62 });
     rimMat.envMapIntensity = 0.5; rimMat.update();
-    const tireMat = mkMat({ diffuse: new pc.Color(0.55, 0.55, 0.55), metalness: 0, gloss: 0.16 });
+    const tireMat = mkMat({ diffuseMap: null, diffuse: new pc.Color(0.09, 0.09, 0.095), metalness: 0, gloss: 0.22 });
     tireMat.envMapIntensity = 0.1; tireMat.update();
     const makeEnt = (part, material) => {
       const mesh = new pc.Mesh(app.graphicsDevice);
