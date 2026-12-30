@@ -3,14 +3,14 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=leftlane1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=leftlane1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=citymod1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
-import { createBike } from './bike.js?v=gapfix1';
-import { createGtr, GTR_PARK } from './gtr.js?v=rideswitch1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
+import { createBike } from './bike.js?v=gapfix2';
+import { createGtr, GTR_PARK } from './gtr.js?v=gapfix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
@@ -184,13 +184,20 @@ const ROADSIDE_MATS = {
   glow: Object.assign(mat(1, 0.8, 0.52, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false, vertexColors: true, useLighting: false }),
   signalLamp: Object.assign(mat(1, 1, 1), { vertexColors: true }),
   bank: cullNone(mat(0.42, 0.46, 0.38)), // 河岸の護岸・草地
+  detail: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }), // 擁壁・車止め・自販機等（実位置）
 };
 const roadsideLoader = createRoadsideLoader();
 let roadsideEntities = [], currentRoadside = null, roadsideToken = 0;
+let lastRoadsideObjects = { points: [], lines: [] };
+// 推定配置（電柱・縁石・側溝・ガードレール・路面パッチ）: 実位置データが
+// 無いため既定OFF。透摩の許可未確認のため勝手にONにしない。
+let showEstimated = false;
+try { showEstimated = localStorage.getItem('kr-estimated') === 'on'; } catch { /* 既定OFF */ }
 function addRoadside(objects) {
   for (const e of roadsideEntities) e.destroy();
   roadsideEntities = [];
-  currentRoadside = buildRoadside(world, objects);
+  lastRoadsideObjects = objects;
+  currentRoadside = buildRoadside(world, objects, { showEstimated });
   for (const [key, c] of currentRoadside.chunks)
     for (const [kind, material] of Object.entries(ROADSIDE_MATS)) {
       const e = addMesh(c[kind], material, `roadside_${kind}_${key}`,
@@ -697,6 +704,12 @@ actionButton(`環境音：${engineAudio.ambientEnabled ? '入' : '切'}`, 0, (el
   try { localStorage.setItem('kr-ambient', on ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
 });
 toggleButton('ブラー', 148, () => motionBlur.toggle());
+actionButton(`推定配置：${showEstimated ? '入' : '切'}`, 0, (el) => {
+  showEstimated = !showEstimated;
+  el.textContent = `推定配置：${showEstimated ? '入' : '切'}`;
+  try { localStorage.setItem('kr-estimated', showEstimated ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
+  if (world) addRoadside(lastRoadsideObjects);
+});
 // 時間帯・天候ボタン（右上スタックの続き。選択は端末に保存する）
 const timeBtn = actionButton(`時間：${TIME_LABELS[timePreset]}`, 286, () => {
   timePreset = nextPreset(TIME_PRESETS, timePreset);

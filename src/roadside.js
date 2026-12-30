@@ -6,10 +6,12 @@
 //  PLATEAU都市設備も先斗町周辺約1kmだけのため、電柱は実物よりかなり少ない。
 //  道路標示だけは実道路中心線に沿う生成（路面上の表示のため）。
 import { clamp } from './util.js?v=util1';
+import { pointParts, ROADSIDE_DETAIL_DEFAULTS } from './roadside-details.js?v=citymod1';
+import { buildEstimatedRecords } from './estimated-detail.js?v=citymod1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
-const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank'];
-const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign', 'glow']); // 頂点色で色違いを1描画に統合
+const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];
+const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign', 'glow', 'detail']); // 頂点色で色違いを1描画に統合
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -106,7 +108,7 @@ function disc(m, cx, cy, cz, r, nx, nz, sides = 10) {
   for (let i = 0; i < sides; i++) m.indices.push(c, ring[i], ring[(i + 1) % sides]);
 }
 
-export function buildRoadside(world, objects = { points: [], lines: [] }) {
+export function buildRoadside(world, objects = { points: [], lines: [] }, options = {}) {
   const buildT0 = Date.now();
   const { cx: ccx, cz: ccz } = world.center;
   const MIN_X = ccx * 500 - 750, MAX_X = MIN_X + 1500;
@@ -120,7 +122,10 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
   };
   const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
     towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
-    barriers: 0, skipped: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0 };
+    barriers: 0, skipped: 0, vending: 0, busStops: 0, benches: 0, bollards: 0,
+    cycleBarriers: 0, gates: 0, retainingWalls: 0, retainingSkipped: 0,
+    estimatedPoles: 0, estimatedWires: 0, estimatedCurbs: 0, estimatedDrainage: 0,
+    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -402,6 +407,138 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
     }
   }
 
+
+  // ---- 実位置の詳細物（ChatGPT roadside-details 土台、結合メッシュ化） ----
+  // 位置はOSM実データ（data/details）。向き・寸法・擁壁高さはタグがほぼ無い
+  // ため推定として分離明記（向きは最寄り道路方向、寸法はモジュール既定値、
+  // 擁壁高さ1.2m）。部品は pointParts（x/zオフセット修正済み）で生成し、
+  // chunk×detail の頂点色結合メッシュ1描画にまとめる。
+  const DETAIL_TYPE = { 7: 'vending_machine', 8: 'bus_stop', 9: 'bench',
+    10: 'bollard', 11: 'barrier', 12: 'gate' };
+  const DETAIL_COLOR = { concrete: [0.52, 0.51, 0.48, 1], metal: [0.25, 0.27, 0.28, 1],
+    machine: [0.72, 0.73, 0.70, 1], glass: [0.15, 0.35, 0.45, 1],
+    dark: [0.10, 0.10, 0.10, 1], sign: [0.85, 0.85, 0.82, 1], wood: [0.40, 0.27, 0.16, 1] };
+  const VENDING_COLOR = { 1: [0.72, 0.18, 0.16, 1], 2: [0.45, 0.46, 0.48, 1],
+    3: [0.55, 0.75, 0.85, 1], 4: [0.16, 0.32, 0.22, 1] };
+  for (const p of objects.points || []) {
+    const type = DETAIL_TYPE[p.code];
+    if (!type || !inWin(p.x, p.z)) continue;
+    const gy = world.tri(p.x, p.z);
+    // バス停ノードは代表点（柱の実位置でない）: 車道上のものは置かない
+    if (p.code === 8 && world.roadAt(p.x, p.z, gy)) { stats.skipped++; continue; }
+    if ((p.code === 7 || p.code === 8 || p.code === 9) &&
+        world.collisionAt(p.x, p.z, gy, 0.3)?.kind === 'building') { stats.skipped++; continue; }
+    let nx = 0, nz = 1;
+    if (p.dir >= 0) { const a = p.dir * Math.PI / 180; nx = Math.sin(a); nz = -Math.cos(a); }
+    else {
+      const near = nearestRoadSeg(p.x, p.z);
+      if (near && near.d > 0.3) { nx = (near.px - p.x) / near.d; nz = (near.pz - p.z) / near.d; }
+      else if (near) { nx = -near.dz; nz = near.dx; }
+    }
+    const yawDeg = Math.atan2(nx, nz) * 180 / Math.PI;
+    const record = { id: `osm-${p.code}-${p.x},${p.z}`, type, geometry: 'point',
+      x: p.x, z: p.z, directionDeg: yawDeg, verified: true,
+      estimatedDimensions: true, evidenceRef: 'OSM real position (data/details)' };
+    const c = get(p.x, p.z);
+    for (const part of pointParts(record, gy, ROADSIDE_DETAIL_DEFAULTS)) {
+      c.detail.curColor = (type === 'vending_machine' && part.name === 'vending-cabinet' &&
+        VENDING_COLOR[p.attr]) || DETAIL_COLOR[part.material] || DETAIL_COLOR.concrete;
+      box(c.detail, part.x, part.y, part.z, part.sx, part.sy, part.sz, yawDeg * Math.PI / 180);
+    }
+    if (p.code === 8 && (p.attr & 1)) { // 上屋あり明示（shelter=yes）のみ屋根
+      c.detail.curColor = DETAIL_COLOR.metal;
+      box(c.detail, p.x, gy + 2.35, p.z, 2.4, 0.08, 1.2, yawDeg * Math.PI / 180);
+    }
+    const collideR = { 7: 0.55, 8: 0.12, 9: 0.45, 10: 0.16, 11: 0.55, 12: 0.55 }[p.code];
+    addCircle(p.x, p.z, collideR, 'detail');
+    if (p.code === 7) stats.vending++;
+    else if (p.code === 8) stats.busStops++;
+    else if (p.code === 9) stats.benches++;
+    else if (p.code === 10) stats.bollards++;
+    else if (p.code === 11) stats.cycleBarriers++;
+    else stats.gates++;
+  }
+  // 擁壁（実ライン。高さ1.2mは推定、厚みは面で表現）
+  for (const l of objects.lines || []) {
+    if (l.code !== 4) continue;
+    for (let k = 1; k < l.pts.length; k++) {
+      const [ax, az] = l.pts[k - 1], [bx, bz] = l.pts[k];
+      if (!inWin((ax + bx) / 2, (az + bz) / 2)) continue;
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.3) continue;
+      const n = Math.max(1, Math.ceil(len / 10));
+      const H = 1.2; // 推定高さ（heightタグはほぼ無い）
+      for (let i = 1; i <= n; i++) {
+        const x0 = ax + (bx - ax) * (i - 1) / n, z0 = az + (bz - az) * (i - 1) / n;
+        const x1 = ax + (bx - ax) * i / n, z1 = az + (bz - az) * i / n;
+        const y0 = world.tri(x0, z0), y1 = world.tri(x1, z1);
+        const dx = x1 - x0, dz = z1 - z0, dl = Math.hypot(dx, dz) || 1;
+        const nrm = [-dz / dl, 0, dx / dl];
+        const c = get((x0 + x1) / 2, (z0 + z1) / 2);
+        c.detail.curColor = [0.50, 0.49, 0.45, 1];
+        quad(c.detail, [x0, y0 - 0.3, z0], [x1, y1 - 0.3, z1], [x1, y1 + H, z1], [x0, y0 + H, z0], nrm);
+        quad(c.detail, [x1, y1 - 0.3, z1], [x0, y0 - 0.3, z0], [x0, y0 + H, z0], [x1, y1 + H, z1],
+          [-nrm[0], 0, -nrm[2]]);
+        const tx = -dz / dl * 0.14, tz = dx / dl * 0.14;
+        quad(c.detail, [x0 - tx, y0 + H, z0 - tz], [x1 - tx, y1 + H, z1 - tz],
+          [x1 + tx, y1 + H, z1 + tz], [x0 + tx, y0 + H, z0 + tz]);
+        stats.retainingWalls++;
+      }
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      if (!world.roadAt(mx, mz, world.tri(mx, mz))) addSegCollider(ax, az, bx, bz);
+      else stats.retainingSkipped++;
+    }
+  }
+
+  // ---- 推定配置（既定OFF。設定でONのときだけ実道路中心線から生成） ----
+  if (options.showEstimated) {
+    const est = buildEstimatedRecords(world, inWin, (x, z) => world.tri(x, z));
+    const poleById = new Map();
+    for (const pole of est.poles) {
+      const c = get(pole.x, pole.z);
+      const yaw = (pole.directionDeg || 0) * Math.PI / 180;
+      prism(c.pole, pole.x, pole.z, pole.y - 0.2, pole.y + pole.height, 0.15, 0.11, 5, yaw);
+      box(c.pole, pole.x, pole.y + 8.9, pole.z, 1.8, 0.1, 0.09, yaw + Math.PI / 2);
+      addCircle(pole.x, pole.z, 0.2, 'pole');
+      poleById.set(pole.id, pole);
+      stats.estimatedPoles++;
+    }
+    for (const wire of est.wires) {
+      const a = poleById.get(wire.fromPoleId), b = poleById.get(wire.toPoleId);
+      if (!a || !b) continue;
+      beam(get((a.x + b.x) / 2, (a.z + b.z) / 2).pole,
+        [a.x, a.y + 8.9, a.z], [b.x, b.y + 8.9, b.z], 0.035);
+      stats.estimatedWires++;
+    }
+    const lineQuads = (records, kind, h, yOff, counter) => {
+      for (const rec of records) {
+        for (let k = 1; k < rec.points.length; k++) {
+          const [ax, ay, az] = rec.points[k - 1], [bx, by, bz] = rec.points[k];
+          if (!inWin((ax + bx) / 2, (az + bz) / 2, 0)) continue;
+          const len = Math.hypot(bx - ax, bz - az);
+          if (len < 0.5 || len > 60) continue;
+          const nrm = [-(bz - az) / len, 0, (bx - ax) / len];
+          quad(get((ax + bx) / 2, (az + bz) / 2)[kind],
+            [ax, ay + yOff, az], [bx, by + yOff, bz],
+            [bx, by + yOff + h, bz], [ax, ay + yOff + h, az], nrm);
+          stats[counter]++;
+        }
+      }
+    };
+    lineQuads(est.curbs, 'sidewalk', 0.14, 0, 'estimatedCurbs');
+    lineQuads(est.drainage, 'barrier', 0.03, 0.01, 'estimatedDrainage');
+    lineQuads(est.guardrails, 'guard', 0.3, 0.35, 'estimatedGuardrails');
+    for (const patch of est.patches) {
+      const [a, b, cc, d] = patch.polygon;
+      const c = get(a[0], a[2]);
+      c.marking.curColor = [0.16, 0.16, 0.17, 1];
+      quad(c.marking, a, b, cc, d);
+      stats.estimatedPatches++;
+    }
+    stats.estimatedMarkingsValidated = est.counts.markings;
+    stats.estimatedFacadeValidated = est.facadeAccepted;
+  }
+
   // ---- 道路標示（中心線・車線境界・路側帯線） ----
   const dashQuad = (m, cx, cz, dx, dz, len, wid, y0, y1) => {
     const px = -dz * wid / 2, pz = dx * wid / 2;
@@ -653,10 +790,16 @@ export function createRoadsideLoader(fetchJson) {
   });
   let manifest = null;
   const superFile = new Map(), superCache = new Map();
+  const detailFile = new Map(), detailCache = new Map();
   async function init() {
     if (!manifest) {
       manifest = await doFetch('./data/roadside/manifest.json?v=roadside2');
       for (const s of manifest.supers) superFile.set(`${s.sx},${s.sz}`, s.file);
+      try {
+        const dm = await doFetch('./data/details/manifest.json?v=citymod1');
+        manifest.details = dm;
+        for (const s of dm.supers) detailFile.set(`${s.sx},${s.sz}`, s.file);
+      } catch { manifest.details = null; } // 詳細データ無しでも従来表示は維持
     }
     return manifest;
   }
@@ -677,18 +820,42 @@ export function createRoadsideLoader(fetchJson) {
     const sx0 = Math.floor((minX + 250) / 2500), sx1 = Math.floor((minX + 1500 + 250) / 2500);
     const sz0 = Math.floor((minZ + 250) / 2500), sz1 = Math.floor((minZ + 1500 + 250) / 2500);
     const points = [], lines = [], seenLine = new Set();
+    const loadDetail = (sx, sz) => {
+      const key = `${sx},${sz}`;
+      if (!detailCache.has(key)) {
+        const file = detailFile.get(key);
+        if (!file) return Promise.resolve(null);
+        detailCache.set(key, doFetch(`./data/details/${file}?v=citymod1`)
+          .catch((err) => { detailCache.delete(key); throw err; }));
+      }
+      return detailCache.get(key);
+    };
     for (let sz = sz0; sz <= sz1; sz++) for (let sx = sx0; sx <= sx1; sx++) {
       const sup = await loadSuper(sx, sz);
-      if (!sup) continue;
-      for (const [code, dx, dz, h, crown] of sup.p) {
-        points.push({ code, x: sup.x0 + dx / 10, z: sup.z0 + dz / 10, h: h / 10, crown: crown / 10, flag: crown });
+      if (sup) {
+        for (const [code, dx, dz, h, crown] of sup.p) {
+          points.push({ code, x: sup.x0 + dx / 10, z: sup.z0 + dz / 10, h: h / 10, crown: crown / 10, flag: crown, dir: code === 6 ? crown : -1, attr: 0 });
+        }
+        for (const [code, id, enc] of sup.l) {
+          if (seenLine.has(id)) continue;
+          seenLine.add(id);
+          const pts = [];
+          for (let i = 0; i < enc.length; i += 2) pts.push([sup.x0 + enc[i] / 10, sup.z0 + enc[i + 1] / 10]);
+          lines.push({ code, id, pts });
+        }
       }
-      for (const [code, id, enc] of sup.l) {
-        if (seenLine.has(id)) continue;
-        seenLine.add(id);
-        const pts = [];
-        for (let i = 0; i < enc.length; i += 2) pts.push([sup.x0 + enc[i] / 10, sup.z0 + enc[i + 1] / 10]);
-        lines.push({ code, id, pts });
+      const det = await loadDetail(sx, sz).catch(() => null);
+      if (det) {
+        for (const [code, dx, dz, h, attr, dir] of det.p) {
+          points.push({ code, x: det.x0 + dx / 10, z: det.z0 + dz / 10, h: h / 10, crown: 0, flag: attr, attr, dir });
+        }
+        for (const [code, id, enc] of det.l) {
+          if (seenLine.has(id)) continue;
+          seenLine.add(id);
+          const pts = [];
+          for (let i = 0; i < enc.length; i += 2) pts.push([det.x0 + enc[i] / 10, det.z0 + enc[i + 1] / 10]);
+          lines.push({ code, id, pts });
+        }
       }
     }
     return { points, lines };
