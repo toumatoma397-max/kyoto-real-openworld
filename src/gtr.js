@@ -7,8 +7,8 @@
 // 部品順 (KMB3): body, trim, steer_FL, steer_FR,
 //   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
 // 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
-import { parseMeshyBike } from './bike.js?v=gapfix1';
-import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix1';
+import { parseMeshyBike } from './bike.js?v=gapfix2';
+import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix2';
 
 // 亀岡駅南口ロータリー東側。バイク開始地点 (0,8) から北向きで右手に見える
 export const GTR_PARK = { x: 18, z: -6, headingDeg: 0 };
@@ -149,7 +149,7 @@ export function createGtr(pc, app, parent) {
     texture.setSource(img);
     const mkMat = (opts) => {
       const m = Object.assign(new pc.StandardMaterial(), {
-        useMetalness: true, diffuseMap: texture, cull: pc.CULLFACE_NONE, ...opts,
+        useMetalness: true, diffuseMap: texture, cull: pc.CULLFACE_NONE, twoSidedLighting: true, ...opts, // 裏面も描く（車体に隠れた面の透け防止）
       });
       m.update();
       return m;

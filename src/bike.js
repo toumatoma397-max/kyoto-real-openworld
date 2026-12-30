@@ -1,4 +1,4 @@
-import { fixParts, BIKE_LAYOUT } from './meshfix.js?v=gapfix1';
+import { fixParts, BIKE_LAYOUT } from './meshfix.js?v=gapfix2';
 // 黒の200ccクラス・フルカウル（独自デザイン。ロゴ・文字なし）。前方は -Z
 // 人・服・動きは一旦削除済み（2026-12-29透摩指示。Claudeで作り直す）。バイク単体。
 // 形状は素材ごとに1メッシュへ結合し、描画回数を抑える。
@@ -153,7 +153,7 @@ export function bikeGeometry() {
 // leanParent: リーン・坂ピッチを受けるエンティティ / root: 位置・向きのみ（接地影用）
 function createLegacyBike(pc, app, leanParent, root) {
   const std = (r, g, b, metalness, gloss, glow) => {
-    const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss });
+    const m = Object.assign(new pc.StandardMaterial(), { useMetalness: true, diffuse: new pc.Color(r, g, b), metalness, gloss, cull: pc.CULLFACE_NONE, twoSidedLighting: true }); // 単面の裏側が透けないよう両面描画
     if (glow) m.emissive = new pc.Color(...glow);
     m.update(); return m;
   };
@@ -349,7 +349,7 @@ export function createBike(pc, app, leanParent, root) {
     // スクリーンだけ半透明(向こうが見える)。タイヤは透けない。
     const mkMat = (opts) => {
       const m = Object.assign(new pc.StandardMaterial(), {
-        useMetalness: true, diffuseMap: texture, cull: pc.CULLFACE_NONE, ...opts,
+        useMetalness: true, diffuseMap: texture, cull: pc.CULLFACE_NONE, twoSidedLighting: true, ...opts, // 裏面も描く（車体に隠れた面の透け防止）
       });
       m.update();
       return m;
