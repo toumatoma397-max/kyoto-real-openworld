@@ -2,9 +2,9 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=slopefix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=sign1';
-import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage10';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=stage10';
+import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=city1';
@@ -12,7 +12,7 @@ import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { createBike } from './bike.js?v=meshybike1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=night1';
-import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=precip3d1';
+import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
 import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
