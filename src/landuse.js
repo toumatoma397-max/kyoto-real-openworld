@@ -3,6 +3,7 @@
 //  1森林 2農地 3草地 4公園 5スポーツ 6水面 7住宅地 8商業・工業
 //  9墓地 10低木 11砂・岩 12鉄道用地 0なし
 import { clamp } from './util.js?v=util1';
+import { seasonalGroundColor } from './season.js?v=seasonriver1';
 
 const hash2 = (x, z) => {
   let n = Math.imul(Math.round(x * 10) | 0, 374761393) + Math.imul(Math.round(z * 10) | 0, 668265263);
@@ -28,7 +29,7 @@ const PALETTE = {
 };
 const FARM_ALT = [[0.58, 0.52, 0.28], [0.42, 0.56, 0.26], [0.62, 0.58, 0.36], [0.48, 0.50, 0.24]];
 
-export function terrainColor(code, x, z, y, slope) {
+export function terrainColor(code, x, z, y, slope, season = 'summer') {
   let c;
   if (PALETTE[code]) c = PALETTE[code].slice();
   else if (slope > 0.35) c = [0.20, 0.34, 0.18];       // データ無しの斜面は山林
@@ -46,6 +47,7 @@ export function terrainColor(code, x, z, y, slope) {
     c = [c[0] * (1 - high * 0.4), c[1] * (1 - high * 0.25), c[2] * (1 + high * 0.2)];
     if ((code === 7 || code === 8) && slope > 0.3) c = [0.30, 0.42, 0.22]; // 住宅地内の斜面は緑
   }
+  c = seasonalGroundColor(code, c, season, hash2(Math.floor(x / 30), Math.floor(z / 30)));
   const mottle = 0.92 + hash2(x, z) * 0.16;             // 5m格子のムラ
   const patch = 0.95 + hash2(Math.floor(x / 30), Math.floor(z / 30)) * 0.1;
   // パレットは見た目(sRGB)で決めた値。頂点色はリニアとして扱われるため
@@ -140,7 +142,7 @@ export function createHorizonLoader(fetchJson) {
   };
 }
 
-export function buildHorizon(data, centerX, centerZ, { holeHalf = 700, radius = 7500 } = {}) {
+export function buildHorizon(data, centerX, centerZ, { holeHalf = 700, radius = 7500, season = 'summer' } = {}) {
   const step = data.step;
   const heightAt = (x, z) => {
     const i = clamp(Math.round((x - data.x0) / step), 0, data.nx - 1);
@@ -167,6 +169,7 @@ export function buildHorizon(data, centerX, centerZ, { holeHalf = 700, radius = 
     let c = slope > 0.22 ? [0.12, 0.25, 0.13] : y > 120 ? [0.20, 0.33, 0.17] : [0.34, 0.38, 0.29];
     const rock = clamp((slope - 0.75) / 0.8, 0, 0.55) + clamp((y - 800) / 600, 0, 0.25);
     if (rock > 0) c = c.map((v, k) => v + ([0.36, 0.34, 0.31][k] - v) * clamp(rock, 0, 0.7));
+    c = seasonalGroundColor(slope > 0.22 ? 1 : 3, c, season, hash2(x / 150, z / 150));
     idx = positions.length / 3;
     positions.push(x, y - 1.5, z); // 窓地形との重なり部で下に潜らせる
     normals.push(-dx / len, 1 / len, -dz / len);

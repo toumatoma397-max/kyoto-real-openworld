@@ -484,7 +484,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
       const vx = MIN_X + i * CELL, vz = MIN_Z + j * CELL, vy = grid[j * N + i];
       const slope = Math.hypot(b - a, d - c) / (2 * CELL);
       const code = landSample ? landSample(vx, vz) : 0;
-      vert(m, vx, vy, vz, nx / len, ny / len, nz / len, terrainColor(code, vx, vz, vy, slope));
+      vert(m, vx, vy, vz, nx / len, ny / len, nz / len, terrainColor(code, vx, vz, vy, slope, opts.season || 'summer'));
     }
     for (let j = 0; j < 100; j++) for (let i = 0; i < 100; i++) {
       const a = j * 101 + i, b = a + 1, c = a + 101, d = c + 1;

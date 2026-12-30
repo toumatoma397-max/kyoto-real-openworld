@@ -8,10 +8,11 @@
 import { clamp } from './util.js?v=util1';
 import { pointParts, ROADSIDE_DETAIL_DEFAULTS } from './roadside-details.js?v=citymod1';
 import { buildEstimatedRecords } from './estimated-detail.js?v=citymod1';
+import { canopyColor, canopyScale, isEvergreen, leafLitterColor, forestCapFor, normalizeRiverRecord } from './season.js?v=seasonriver1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];
-const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign', 'glow', 'detail']); // 頂点色で色違いを1描画に統合
+const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign', 'glow', 'detail', 'bank']); // 頂点色で色違いを1描画に統合
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -120,12 +121,14 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
     if (!chunks.has(key)) chunks.set(key, Object.fromEntries(KINDS.map((k) => [k, COLORED.has(k) ? { ...mesh(), colors: [], curColor: [1, 1, 1, 1] } : mesh()])));
     return chunks.get(key);
   };
+  const season = options.season || 'summer';
+  const snowAmt = Math.min(1, Math.max(0, options.snowAmount || 0));
   const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
     towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
     barriers: 0, skipped: 0, vending: 0, busStops: 0, benches: 0, bollards: 0,
     cycleBarriers: 0, gates: 0, retainingWalls: 0, retainingSkipped: 0,
     estimatedPoles: 0, estimatedWires: 0, estimatedCurbs: 0, estimatedDrainage: 0,
-    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0 };
+    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -228,16 +231,38 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
       const h = clamp(p.h || 6.5, 3, 18);
       const crownR = clamp(p.crown ? p.crown / 2 : h * 0.28, 1.1, 4.5);
       prism(c.trunk, p.x, p.z, gy - 0.2, gy + h * 0.48, 0.16, 0.1, 5);
-      const greens = [[0.24, 0.42, 0.22, 1], [0.18, 0.36, 0.18, 1], [0.34, 0.50, 0.22, 1]];
       const gh = hashStr(`${p.x},${p.z}`);
-      c.canopy.curColor = greens[gh % 3];
-      octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR, h * 0.34, crownR);
+      const th = (gh % 1000) / 1000;
+      const evergreen = isEvergreen(th);
+      const cs = canopyScale(season, evergreen);
+      if (season === 'winter' && !evergreen) {
+        // 落葉樹は枝だけ（幹から斜めの枝3本）
+        for (let i = 0; i < 3; i++) {
+          const a = gh % 628 / 100 + i * 2.1;
+          beam(c.trunk, [p.x, gy + h * 0.45, p.z],
+            [p.x + Math.cos(a) * crownR * 0.9, gy + h * (0.78 + i * 0.07), p.z + Math.sin(a) * crownR * 0.9], 0.09);
+        }
+      }
+      c.canopy.curColor = canopyColor(season, th, { evergreen, snow: snowAmt * 0.55 });
+      octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR * cs, h * 0.34 * cs, crownR * cs);
       // 樹冠を3つの塊にして丸みを出す（位置は決定的ハッシュ、実位置は幹）
       for (let i = 0; i < 2; i++) {
         const a = (gh >> (i * 5)) % 628 / 100;
-        c.canopy.curColor = greens[(gh + i + 1) % 3];
+        c.canopy.curColor = canopyColor(season, (th + 0.37 * (i + 1)) % 1, { evergreen, snow: snowAmt * 0.55 });
         octa(c.canopy, p.x + Math.cos(a) * crownR * 0.55, gy + h * (0.62 + i * 0.16),
-          p.z + Math.sin(a) * crownR * 0.55, crownR * 0.62, h * 0.24, crownR * 0.62);
+          p.z + Math.sin(a) * crownR * 0.55, crownR * 0.62 * cs, h * 0.24 * cs, crownR * 0.62 * cs);
+      }
+      if (snowAmt > 0.15) { // 樹冠上面の積雪
+        c.canopy.curColor = [0.94, 0.96, 1, 1];
+        octa(c.canopy, p.x, gy + h * 0.74 + h * 0.30 * cs, p.z,
+          crownR * 0.72 * cs, h * 0.10 * cs * snowAmt + 0.05, crownR * 0.72 * cs);
+      }
+      if (season === 'autumn' || season === 'winter') { // 落ち葉絨毯（実在木の下）
+        c.detail.curColor = leafLitterColor(th);
+        const lr = crownR * 1.25;
+        quad(c.detail, [p.x - lr, gy + 0.06, p.z - lr], [p.x + lr, gy + 0.06, p.z - lr],
+          [p.x + lr, gy + 0.06, p.z + lr], [p.x - lr, gy + 0.06, p.z + lr]);
+        stats.leafLitter++;
       }
       addCircle(p.x, p.z, 0.28, 'tree');
       stats.trees++;
@@ -703,33 +728,119 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
   }
 
 
-  // ---- 河岸（実水路中心線・幅員から生成。護岸の斜面） ----
+  // ---- 河川敷・川辺（実水路中心線・幅員が土台。護岸斜面は従来どおり、
+  //      草地帯・護岸ブロック目地・階段は寸法推定として stats で数える。
+  //      遊歩道/サイクリングロードは実在の footway/cycleway 線が道路として
+  //      既に描かれるため重複生成しない） ----
   for (const l of world.lines) {
     if (l.kind !== 'water' || l.w < 6) continue;
-    let lastI = 0;
+    const rec = normalizeRiverRecord({ type: 'revetment', verified: true, estimated: true,
+      evidenceRef: 'OSM waterway centreline/width class; bank dimensions estimated' });
+    if (!rec) continue;
+    let lastI = 0, acc = 0;
     for (let k = 1; k < l.p.length; k++) {
       const [ax, az] = l.p[lastI], [bx, bz] = l.p[k];
       const segLen = Math.hypot(bx - ax, bz - az);
-      if (segLen < 6 && k < l.p.length - 1) continue; // 細かい分割をまとめる
+      if (segLen < 6 && k < l.p.length - 1) continue;
       lastI = k;
       if (segLen < 1 || !inWin((ax + bx) / 2, (az + bz) / 2, 0)) continue;
+      acc += segLen;
       const dx = (bx - ax) / segLen, dz = (bz - az) / segLen;
       const px = -dz, pz = dx;
       const c = get((ax + bx) / 2, (az + bz) / 2);
+      const grassCol = season === 'autumn' ? [0.58, 0.50, 0.26, 1]
+        : season === 'winter' ? [0.55, 0.52, 0.38, 1]
+        : season === 'spring' ? [0.42, 0.60, 0.30, 1] : [0.36, 0.52, 0.27, 1];
       for (const side of [1, -1]) {
-        const o0 = side * (l.w / 2), o1 = side * (l.w / 2 + 1.7);
+        const o0 = side * (l.w / 2), o1 = side * (l.w / 2 + 1.7), o2 = side * (l.w / 2 + 6.2);
         const yA0 = l.y[k - 1] + 0.02, yB0 = l.y[k] + 0.02;
         const yA1 = Math.max(yA0 + 0.25, world.tri(ax + px * o1, az + pz * o1) + 0.08);
         const yB1 = Math.max(yB0 + 0.25, world.tri(bx + px * o1, bz + pz * o1) + 0.08);
+        // 護岸斜面（コンクリート寄りの色。頂点色で草地と分ける）
+        c.bank.curColor = [0.52, 0.53, 0.48, 1];
         quad(c.bank,
           [ax + px * o0, yA0, az + pz * o0], [bx + px * o0, yB0, bz + pz * o0],
           [bx + px * o1, yB1, bz + pz * o1], [ax + px * o1, yA1, az + pz * o1],
           [-px * side * 0.6, 0.8, -pz * side * 0.6]);
         stats.banks++;
+        // 河川敷草地帯（地形に沿わせる。道路・建物の上には引かない）
+        const mx = (ax + bx) / 2 + px * (o1 + o2) / 2, mz = (az + bz) / 2 + pz * (o1 + o2) / 2;
+        if (!world.roadAt(mx, mz, Math.max(yA1, yB1) + 1.2)) {
+          const yA2 = Math.max(yA1, world.tri(ax + px * o2, az + pz * o2) + 0.06);
+          const yB2 = Math.max(yB1, world.tri(bx + px * o2, bz + pz * o2) + 0.06);
+          c.bank.curColor = snowAmt > 0.3 ? [0.90, 0.92, 0.97, 1] : grassCol;
+          quad(c.bank,
+            [ax + px * o1, yA1, az + pz * o1], [bx + px * o1, yB1, bz + pz * o1],
+            [bx + px * o2, yB2, bz + pz * o2], [ax + px * o2, yA2, az + pz * o2]);
+          stats.riverGrass++;
+        }
+        // 護岸ブロック目地（斜面を横切る暗い帯。推定寸法）
+        if (acc % 12 < segLen) {
+          c.detail.curColor = [0.38, 0.39, 0.36, 1];
+          const t = 0.5, cxp = ax + (bx - ax) * t, czp = az + (bz - az) * t;
+          const cy0 = yA0 + (yB0 - yA0) * t, cy1 = yA1 + (yB1 - yA1) * t;
+          quad(c.detail,
+            [cxp + px * o0 - dx * 0.14, cy0 + 0.03, czp + pz * o0 - dz * 0.14],
+            [cxp + px * o0 + dx * 0.14, cy0 + 0.03, czp + pz * o0 + dz * 0.14],
+            [cxp + px * o1 + dx * 0.14, cy1 + 0.03, czp + pz * o1 + dz * 0.14],
+            [cxp + px * o1 - dx * 0.14, cy1 + 0.03, czp + pz * o1 - dz * 0.14],
+            [-px * side * 0.6, 0.8, -pz * side * 0.6]);
+        }
+        // 水辺へ降りる階段（約90mごと・片側のみ。位置・寸法は推定）
+        if (side === 1 && acc % 90 < segLen && l.w >= 10) {
+          c.detail.curColor = [0.60, 0.59, 0.55, 1];
+          const cxp = (ax + bx) / 2, czp = (az + bz) / 2;
+          for (let st = 0; st < 4; st++) {
+            const oo = side * (l.w / 2 + 0.4 + st * 0.42);
+            const yy = yA0 + (yA1 - yA0) * (st / 4) + 0.10;
+            box(c.detail, cxp + px * oo, yy, czp + pz * oo, 2.2, 0.16, 0.45, Math.atan2(-dz, dx));
+          }
+          stats.riverStairs++;
+        }
       }
     }
   }
 
+  // ---- 山の木（推定森林。既定OFF、設定「推定森林」でON。
+  //      実在の木は上の code=3 が通常表示。こちらは土地利用=森林 or
+  //      急斜面に決定的ハッシュで配置する推定で、実位置ではない） ----
+  if (options.showForest) {
+    const cap = forestCapFor(options.quality || 'standard');
+    const step = options.quality === 'high' ? 13 : options.quality === 'standard' ? 16 : 20;
+    const land = options.landSample || null;
+    outer:
+    for (let gz = MIN_Z + step / 2; gz < MIN_Z + 1500; gz += step) {
+      for (let gx = MIN_X + step / 2; gx < MIN_X + 1500; gx += step) {
+        if (stats.forestTrees >= cap) break outer;
+        const hsh = hashStr(`${Math.round(gx)},${Math.round(gz)}`);
+        const th = (hsh % 1000) / 1000;
+        const x = gx + ((hsh >> 3) % 100) / 100 * step * 0.7 - step * 0.35;
+        const z = gz + ((hsh >> 7) % 100) / 100 * step * 0.7 - step * 0.35;
+        const code = land ? land(x, z) : 0;
+        const gy = world.tri(x, z);
+        const slope = Math.hypot(world.tri(x + 6, z) - world.tri(x - 6, z),
+          world.tri(x, z + 6) - world.tri(x, z - 6)) / 12;
+        const forest = code === 1 || (slope > 0.38 && ![6, 7, 8, 12].includes(code));
+        if (!forest || th > 0.82) continue;
+        if (world.roadAt(x, z, gy + 1.5)) continue;
+        if (world.collisionAt(x, z, gy, 0.4)?.kind === 'building') continue;
+        const c = get(x, z);
+        const h = 7 + th * 8, crownR = 1.8 + th * 1.9;
+        const evergreen = isEvergreen(th) || slope > 0.55;
+        const cs = canopyScale(season, evergreen);
+        prism(c.trunk, x, z, gy - 0.3, gy + h * 0.45, 0.20, 0.12, 5);
+        c.canopy.curColor = canopyColor(season, th, { evergreen, snow: snowAmt * 0.6 });
+        // 遠景LOD: 推定森林は樹冠1塊のみ（実在木は3塊）
+        octa(c.canopy, x, gy + h * 0.72, z, crownR * cs, h * 0.36 * cs, crownR * cs);
+        if (snowAmt > 0.15) {
+          c.canopy.curColor = [0.94, 0.96, 1, 1];
+          octa(c.canopy, x, gy + h * 0.72 + h * 0.32 * cs, z,
+            crownR * 0.7 * cs, h * 0.09 * cs * snowAmt + 0.05, crownR * 0.7 * cs);
+        }
+        stats.forestTrees++;
+      }
+    }
+  }
 
   // ---- 架線柱（推定配置: 実線路中心線沿い55m間隔。実位置データは無いため
   //      規則を明記し、?city=plain とは別に将来外せるよう stats.catenary で数える） ----

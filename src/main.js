@@ -34,6 +34,8 @@ import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
 import { createPrecip } from './precip.js?v=precip3d1';
+import { SEASON_PRESETS, SEASON_LABELS, resolveSeason, particleKindFor, particleCapFor,
+  createSeasonParticles, waterFlowTexture } from './season.js?v=seasonriver1';
 
 
 const canvas = document.getElementById('app');
@@ -164,6 +166,10 @@ const MATS = {
   tunnelRoad: mat(0.16, 0.16, 0.17, { gloss: 0.15 }), // トンネル内路面（暗い舗装）
 };
 
+// 水面（natural=water相当の水路リボン）: 流れテクスチャをUVスクロール
+MATS.water.diffuseMap = waterFlowTexture(pc, app);
+MATS.water.diffuseMapTiling = new pc.Vec2(1, 6);
+MATS.water.update();
 // 雪のでこぼこ（プロシージャルノイズbump）。積雪量で強さが変わる
 const snowBumpTex = snowNoiseTexture(pc, app);
 for (const m of [roadMat, terrainMat, MATS.roadLight, MATS.roadDirt]) {
@@ -209,7 +215,7 @@ const ROADSIDE_MATS = {
   sidewalk: Object.assign(cullNone(mat(0.66, 0.65, 0.62)), { depthBias: -1, slopeDepthBias: -1 }), // 歩道舗装＋縁石
   glow: Object.assign(mat(1, 0.8, 0.52, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false, vertexColors: true, useLighting: false }),
   signalLamp: Object.assign(mat(1, 1, 1), { vertexColors: true }),
-  bank: cullNone(mat(0.42, 0.46, 0.38)), // 河岸の護岸・草地
+  bank: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }), // 河川敷・護岸（頂点色）
   detail: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }), // 擁壁・車止め・自販機等（実位置）
 };
 const roadsideLoader = createRoadsideLoader();
@@ -219,11 +225,20 @@ let lastRoadsideObjects = { points: [], lines: [] };
 // 無いため既定OFF。透摩の許可未確認のため勝手にONにしない。
 let showEstimated = false;
 try { showEstimated = localStorage.getItem('kr-estimated') === 'on'; } catch { /* 既定OFF */ }
+// 季節（自動=端末日付 / 春夏秋冬手動）と推定森林（既定OFF）
+const seasonStore = () => { try { const v = localStorage.getItem('kr-season'); return SEASON_PRESETS.includes(v) ? v : 'auto'; } catch { return 'auto'; } };
+let seasonPreset = seasonStore();
+let seasonNow = resolveSeason(seasonPreset).season;
+let showForest = false;
+try { showForest = localStorage.getItem('kr-forest') === 'on'; } catch { /* 既定OFF */ }
+let lastLandSample = null, lastBuildArgs = null;
 function addRoadside(objects) {
   for (const e of roadsideEntities) destroyMeshEntity(e);
   roadsideEntities = [];
   lastRoadsideObjects = objects;
-  currentRoadside = buildRoadside(world, objects, { showEstimated });
+  currentRoadside = buildRoadside(world, objects, { showEstimated, season: seasonNow,
+    showForest, landSample: lastLandSample, quality: mode,
+    snowAmount: Math.max(snowCover, seasonNow === 'winter' && weatherPreset === 'snow' ? 0.7 : 0) });
   for (const [key, c] of currentRoadside.chunks)
     for (const [kind, material] of Object.entries(ROADSIDE_MATS)) {
       const e = addMesh(c[kind], material, `roadside_${kind}_${key}`,
@@ -279,12 +294,14 @@ let horizonData = null, horizonEntity = null;
 function refreshHorizon(center) {
   if (!horizonData) return;
   destroyMeshEntity(horizonEntity); horizonEntity = null;
-  horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK),
+  horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK, { season: seasonNow }),
     horizonMat, 'horizon');
 }
 function buildWindow(tiles, center, landSample = null, tunnels = [], crossings = []) {
   disposeWindow();
-  world = buildWorld(tiles, center, landSample, { tunnels, crossings });
+  lastLandSample = landSample;
+  lastBuildArgs = { tiles, center, landSample, tunnels, crossings };
+  world = buildWorld(tiles, center, landSample, { tunnels, crossings, season: seasonNow });
   currentCrossings = crossings;
   refreshHorizon(center);
   minimap?.markDirty();
@@ -684,6 +701,7 @@ function applyQuality(next) {
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');
   refreshTimeWeather(); // 環境反射の強さと雨雪粒子数を画質に合わせ直す
+  if (showForest && world) addRoadside(lastRoadsideObjects); // 推定森林の密度を画質に合わせる
   try { motionBlur.setSuspended(mode === 'high'); } catch { /* 初期化前は無視 */ }
   frame?.destroy();
   frame = null;
@@ -976,6 +994,24 @@ const weatherBtn = actionButton(`天候：${WEATHER_LABELS[weatherPreset]}`, 332
   refreshTimeWeather();
 });
 engineAudio.setRain(rainIntensityForWeather(weatherPreset));
+const seasonBtn = actionButton(`季節：${SEASON_LABELS[seasonPreset]}`, 0, () => {
+  seasonPreset = nextPreset(SEASON_PRESETS, seasonPreset);
+  seasonNow = resolveSeason(seasonPreset).season;
+  seasonBtn.textContent = `季節：${SEASON_LABELS[seasonPreset]}`;
+  try { localStorage.setItem('kr-season', seasonPreset); } catch { /* 保存できなくても切替は効く */ }
+  if (lastBuildArgs) { // 地形色・樹冠・河川敷を季節で作り直す
+    const a = lastBuildArgs;
+    buildWindow(a.tiles, a.center, a.landSample, a.tunnels, a.crossings);
+    pos.y = world.heightAt(pos.x, pos.z, pos.y);
+  }
+});
+actionButton(`推定森林：${showForest ? '入' : '切'}`, 0, (el) => {
+  showForest = !showForest;
+  el.textContent = `推定森林：${showForest ? '入' : '切'}`;
+  try { localStorage.setItem('kr-forest', showForest ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
+  if (world) addRoadside(lastRoadsideObjects);
+});
+const seasonParticles = createSeasonParticles(pc, app);
 
 // 雨・雪は実空間の3D粒子（src/precip.js）。近い粒は大きく速く、遠い粒は小さく、
 // 建物の後ろでは隠れる。雪は揺れ・回転・個体差、雨は落下方向の筋＋地面の水しぶき
@@ -1521,6 +1557,10 @@ app.on('update', (dt) => {
   const lookRad = heading * pc.math.DEG_TO_RAD;
   camera.lookAt(pos.x - Math.sin(lookRad) * lookAheadEff, lookY,
     pos.z - Math.cos(lookRad) * lookAheadEff, upX, Math.cos(rollRad), upZ);
+  // 季節の舞い（桜・紅葉・枯れ葉）と水面の流れ
+  seasonParticles.update(rawDt, { kind: particleKindFor(seasonNow), cap: particleCapFor(mode),
+    x: pos.x, y: pos.y, z: pos.z, camera, weather: weatherPreset });
+  MATS.water.diffuseMapOffset = new pc.Vec2(0, (performance.now() / 1000 * 0.035) % 1);
   // 雨雪3D粒子: 中心は少し前方。明るさは環境光と太陽から、夜は前照灯の範囲で濃くなる
   const ambAvg = (twCur.ambient[0] + twCur.ambient[1] + twCur.ambient[2]) / 3;
   const bikeRad = heading * pc.math.DEG_TO_RAD;
