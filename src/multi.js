@@ -32,7 +32,7 @@ export function validateState(d) {
   if (Math.abs(speed) > MULTI.maxSpeed) return null;
   return {
     x, y, z, heading: ((heading % 360) + 360) % 360, speed,
-    kind: d.kind === 'gtr' ? 'gtr' : 'bike',
+    kind: d.kind === 'gtr' ? 'gtr' : d.kind === 'walk' ? 'walk' : 'bike',
     light: Math.max(0, Math.min(1, num(d.light) ?? 0)),
     brake: d.brake === true,
     name: sanitizeName(d.name),

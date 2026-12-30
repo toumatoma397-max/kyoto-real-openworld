@@ -15,7 +15,8 @@ import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1'
 import { createBike } from './bike.js?v=lampface1';
 import { createGtr, GTR_PARK } from './gtr.js?v=lampface1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1';
-import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multi1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
+import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multi1';
+import { createPerson, stepWalkSpeed } from './person.js?v=person1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -491,6 +492,15 @@ bike.addChild(body);
 app.root.addChild(bike);
 
 const bikeModel = createBike(pc, app, body, bike);
+// 人物 Street Runner（vinish.dev、CC BY 4.0）。乗車姿勢・徒歩・ヘルメット。
+// GT-R運転中は非表示（ガラス不透明で車内が見えないため）。
+const person = createPerson(pc, app);
+person.anchor.setLocalEulerAngles(0, 180, 0); // 人物+Z向き→バイク-Z前へ
+body.addChild(person.anchor);
+person.load();
+let walkMode = false;
+let walkSpeed = 0;
+let parkedBike = null; // 徒歩中のバイク駐車位置
 const gtr = createGtr(pc, app, app.root); // 駅ロータリーに駐車。乗り換えで運転可能
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
@@ -777,6 +787,10 @@ actionButton(`環境音：${engineAudio.ambientEnabled ? '入' : '切'}`, 0, (el
   try { localStorage.setItem('kr-ambient', on ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
 });
 toggleButton('ブラー', 148, () => motionBlur.toggle());
+actionButton('ヘルメット：入', 0, (el) => {
+  person.setHelmet(!person.helmetOn);
+  el.textContent = `ヘルメット：${person.helmetOn ? '入' : '切'}`;
+});
 actionButton(`推定配置：${showEstimated ? '入' : '切'}`, 0, (el) => {
   showEstimated = !showEstimated;
   el.textContent = `推定配置：${showEstimated ? '入' : '切'}`;
@@ -841,6 +855,8 @@ function ensureRemote(id, state) {
     r = { kind: state.kind, root, name: state.name };
     if (state.kind === 'gtr') {
       r.gtr = createGtr(pc, app, root);
+    } else if (state.kind === 'walk') {
+      // 相手の徒歩は名前ラベルのみ（人物57,290三角形×4人は負荷が大きいため）
     } else {
       const bodyE = new pc.Entity('remote-bike-body');
       root.addChild(bodyE);
@@ -885,7 +901,7 @@ function updateMultiplayer(dt) {
     multiSendTimer = 0;
     multiplayer.send({
       x: pos.x, y: pos.y, z: pos.z, heading, speed,
-      kind: inCar() ? 'gtr' : 'bike', light: selfLightLevel,
+      kind: walkMode ? 'walk' : inCar() ? 'gtr' : 'bike', light: selfLightLevel,
       brake: input.brake, name: sanitizeName(multiNameEl.value),
     });
   }
@@ -906,8 +922,7 @@ function updateMultiplayer(dt) {
     } else {
       r.root.setPosition(state.x, state.y, state.z);
       r.root.setEulerAngles(0, state.heading, 0);
-      r.bike.spin(state.speed * dt, 0);
-      r.bike.setLights(state.light, state.brake);
+      if (r.bike) { r.bike.spin(state.speed * dt, 0); r.bike.setLights(state.light, state.brake); }
       r.label.setLocalPosition(0, 1.7, 0);
     }
     r.label.lookAt(camera.getPosition());
@@ -977,6 +992,7 @@ function boardCar() {
   gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading, steerDeg: 0 },
     (x, z, refY) => world.heightAt(x, z, refY));
   speed = 0;
+  walkMode = false; person.setMode('hidden');
   snapCameraBehind(9.8, 2.9);
   updateRideButton(true);
   return true;
@@ -995,6 +1011,7 @@ function alightCar() {
   bike.setEulerAngles(0, heading, 0);
   parkBikeVisual();
   speed = 0;
+  person.setMode('ride');
   snapCameraBehind(5.76, 1.935);
   updateRideButton(true);
   return true;
@@ -1010,9 +1027,13 @@ document.body.appendChild(rideBtn);
 let rideBtnShown = '';
 function updateRideButton(force = false) {
   let label = '';
-  if (gtr.variant !== 'off' && world) {
-    if (inCar()) label = Math.abs(carPhys.state.speed) <= CAR.alightMaxSpeed ? '降りる' : '降りる（停車して）';
-    else if (ride.nearCar(pos.x, pos.z)) label = 'GT-Rに乗る';
+  if (world) {
+    if (walkMode) {
+      if (parkedBike && Math.hypot(pos.x - parkedBike.x, pos.z - parkedBike.z) < 3.2) label = 'バイクに乗る';
+      else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = 'GT-Rに乗る';
+    } else if (inCar()) label = Math.abs(carPhys.state.speed) <= CAR.alightMaxSpeed ? '降りる' : '降りる（停車して）';
+    else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = 'GT-Rに乗る';
+    else if (Math.abs(speed) < 0.5) label = '降りる';
   }
   if (!force && label === rideBtnShown) return;
   rideBtnShown = label;
@@ -1020,14 +1041,45 @@ function updateRideButton(force = false) {
   rideBtn.style.display = label ? 'block' : 'none';
   rideBtn.style.opacity = label === '降りる（停車して）' ? '0.55' : '1';
 }
+function dismountBike() { // バイクから降りて徒歩へ（停車時のみ）
+  if (walkMode || inCar() || Math.abs(speed) >= 0.5) return false;
+  parkedBike = { x: pos.x, z: pos.z, y: pos.y, heading };
+  parkBikeVisual();
+  walkMode = true; walkSpeed = 0; speed = 0;
+  person.setMode('walk');
+  const rad = heading * pc.math.DEG_TO_RAD;
+  pos.x += Math.cos(rad) * 0.9; pos.z += -Math.sin(rad) * 0.9; // バイク左脇に立つ
+  pos.y = world.heightAt(pos.x, pos.z, pos.y);
+  person.updateWalk(pos.x, pos.y, pos.z, heading, 0);
+  updateRideButton(true);
+  return true;
+}
+function mountBike() { // 駐車中のバイクへ戻る
+  if (!walkMode || !parkedBike) return false;
+  if (Math.hypot(pos.x - parkedBike.x, pos.z - parkedBike.z) >= 3.2) return false;
+  walkMode = false; walkSpeed = 0; speed = 0;
+  heading = parkedBike.heading;
+  pos.set(parkedBike.x, parkedBike.y, parkedBike.z);
+  if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading);
+  bike.setPosition(pos); bike.setEulerAngles(0, heading, 0);
+  person.setMode('ride');
+  snapCameraBehind(5.76, 1.935);
+  updateRideButton(true);
+  return true;
+}
 rideBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  if (inCar()) alightCar(); else boardCar();
+  if (walkMode) { if (!mountBike()) boardCar(); }
+  else if (inCar()) alightCar();
+  else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) boardCar();
+  else dismountBike();
 });
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'KeyE' && e.code !== 'KeyF') return;
-  if (inCar()) alightCar();
+  if (walkMode) { if (!mountBike()) boardCar(); }
+  else if (inCar()) alightCar();
   else if (ride.nearCar(pos.x, pos.z)) boardCar();
+  else dismountBike();
 });
 window.__ride = { ride, carPhys, boardCar, alightCar, get mode() { return ride.state.mode; } };
 
@@ -1179,8 +1231,19 @@ app.on('update', (dt) => {
               - (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0);
 
   let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
-  gasNow = gas && !inCar(); // 排気演出はバイクのみ
-  if (inCar()) {
+  gasNow = gas && !inCar() && !walkMode; // 排気演出はバイクのみ
+  if (walkMode) {
+    // 徒歩: アクセル保持で歩く→走る→全力疾走、ブレーキで後退、左右で向き変更
+    walkSpeed = stepWalkSpeed(walkSpeed, dt, { gas, brake });
+    heading += steer * (walkSpeed < -0.1 ? -70 : 95) * dt;
+    const radW = heading * pc.math.DEG_TO_RAD;
+    const nx = pos.x - Math.sin(radW) * walkSpeed * dt;
+    const nz = pos.z - Math.cos(radW) * walkSpeed * dt;
+    const res = world.resolveMove(pos.x, pos.z, nx, nz, pos.y, 0.35);
+    pos.set(res.x, world.heightAt(res.x, res.z, pos.y), res.z);
+    speed = walkSpeed;
+    person.updateWalk(pos.x, pos.y, pos.z, heading, walkSpeed);
+  } else if (inCar()) {
     // GT-R運転: 車物理 -> 車体3円（前・中央・後、半径0.95m）で統一衝突を解決
     const prevX = pos.x, prevZ = pos.z, prevHeading = heading;
     pr = { ...pr, ...carPhys.update(dt, { gas, brake, steer }, {
@@ -1267,7 +1330,7 @@ app.on('update', (dt) => {
   const fwd = new pc.Vec3(-Math.sin(rad), 0, -Math.cos(rad));
   // 道路脇（電柱・樹木・柵等）との衝突: 法線方向へ押し出す。
   // GT-Rは車体長方向3円、バイクは従来どおり中心1円
-  const rsCircles = inCar()
+  const rsCircles = walkMode ? [] : inCar()
     ? CAR.circleOffsets.map((along) => [pos.x + fwd.x * along, pos.z + fwd.z * along, CAR.halfWidth])
     : [[pos.x, pos.z, BIKE_RADIUS]];
   for (const [ccx, ccz, cr] of rsCircles) {
@@ -1295,7 +1358,7 @@ app.on('update', (dt) => {
     carPhys.syncPosition(pos.x, pos.z, pos.y);
   }
 
-  if (!inCar()) {
+  if (!inCar() && !walkMode) {
     bikeModel.spin(speed * dt, pr.slip); // 後輪は発進時に少し空転する
     // カウンターステア: 倒し込みで前輪が逆へ切れる。ドリフト中は進行方向へ戻す
     const steerDeg = counterSteerDeg(phys.state.steer, speed, pr.leanRateDeg) - pr.driftDeg * 0.7;
@@ -1314,7 +1377,8 @@ app.on('update', (dt) => {
       ? Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG
       : pr.pitchDeg;
   pitchDeg += (pc.math.clamp(wantPitch, -25, 25) - pitchDeg) * (1 - Math.pow(0.001, dt));
-  if (!inCar()) body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg); // リーン+坂+ウィリー/ストッピー
+  if (!inCar() && !walkMode) body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg);
+  person.update(); // 乗車姿勢CCD（徒歩・非表示時は内部で何もしない） // リーン+坂+ウィリー/ストッピー
   updateRideButton();
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
@@ -1341,7 +1405,7 @@ app.on('update', (dt) => {
   if (Math.abs(sf.vignette - lastVignette) > 0.004) { lastVignette = sf.vignette; vignetteEl.style.opacity = sf.vignette.toFixed(3); }
   drawStreaks(dt, sf.streak); // 75km/h超で周辺の流れ（補助）
   motionBlur.update(sf.kmh, sf.blur); // 55km/h超で周辺ブラー有効化
-  engineAudio.update(speed, gas);
+  engineAudio.update(walkMode ? 0 : speed, gas && !walkMode);
   // 環境音の条件更新（0.5秒ごと。川までの距離は水路ラインから実測）
   ambTimer += rawDt;
   if (ambTimer > 0.5) {
@@ -1361,16 +1425,16 @@ app.on('update', (dt) => {
     const level = lightMode === 'on' ? 1 : lightMode === 'off' ? 0
       : inCar() ? autoLevel : 0;
     gtr.setLights(level, inCar() && input.brake);
-    selfLightLevel = inCar() ? level : autoLevel;
+    selfLightLevel = walkMode ? 0 : inCar() ? level : autoLevel;
     // バイクも元モデルのライト面が光る（夜・雨雪で点灯、ブレーキでテール増光。
     // GT-R乗車中は駐車中として消灯）
-    bikeModel.setLights(inCar() ? 0 : autoLevel,
+    bikeModel.setLights(inCar() || walkMode ? 0 : autoLevel,
       !inCar() && (input.brake || app.keyboard.isPressed(pc.KEY_S) || app.keyboard.isPressed(pc.KEY_DOWN)));
   }
   updateMultiplayer(rawDt);
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
-  if (!inCar()) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
+  if (!inCar() && !walkMode) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   orbit.update(rawDt, speed, performance.now() / 1000);
   const orb = orbit.state;
   const camRad = (sf.camHeading + orb.yaw) * pc.math.DEG_TO_RAD;

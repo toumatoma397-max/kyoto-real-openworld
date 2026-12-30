@@ -1,0 +1,36 @@
+KYOTO RIDE 人物 Street Runner 走りモーション修正依頼
+
+対象: fitting/street-runner.glb（vinish.dev "Street Runner"、CC BY 4.0、
+57,290三角形・骨65本・指あり）。アニメーション: Idle / Walk / Jog / Run / Sprint
+（in-placeループ）。本編統合済み: 徒歩速度で Idle<0.25 / Walk<2.1 / Jog<4.6 /
+Sprint それ以上（m/s）に切替、乗車姿勢はCCD。
+
+現在の数値（2026-12-30計測）:
+- 肩ヨー振幅: Walk ±2° / Jog ±3° / Run ±3° / Sprint ±2.9°
+- 腰の上下動: Walk 3.8cm / Jog 8.7cm / Run 13.5cm / Sprint 21.5cm
+- 手の横開き最大 0.27m
+数値上は破綻していないが、透摩の実機感想で「走りのモーションを直してほしい」。
+自然な走りに近づける修正をお願いしたい。
+
+見てほしい点:
+1. 腕振り: 肩ヨー±3°は小さく、腕が前後に振れていない可能性。肘の角度、
+   手が体の前で交差しないか、肩の上下動。
+2. 脚: 膝の上げ高さ、蹴り出し後の膝の畳み、足首の背屈・底屈、
+   接地が踵/前足部のどちらか、つま先が引っかかる動きになっていないか。
+3. 体幹: 前傾角（Jog/Run/Sprintで段階的に）、骨盤の回旋と左右傾き、
+   頭の上下動と視線の安定。
+4. 上下動: Sprint 21.5cmは大きめ。滞空感は残しつつ跳ねすぎを抑える。
+5. ループ継ぎ目と左右対称性、速度感（歩幅×ピッチが切替速度と合うか）。
+
+成果物のお願い:
+- 修正済みアニメーションを含むGLB、または既存GLBへ適用できる
+  アニメーションチャンネル差し替え用データ/コード（骨名は現行のまま:
+  Hips, Spine, Spine1, Spine2, Neck, Head, LeftArm, LeftForeArm, LeftHand,
+  RightArm, RightForeArm, RightHand, LeftUpLeg, LeftLeg, LeftFoot,
+  LeftToeBase, RightUpLeg, RightLeg, RightFoot, RightToeBase 等）。
+- in-place・ループ継ぎ目なし・Idle/Walkは変更しない。
+- 変更前後の数値（肩ヨー・腰上下動・前傾角・膝最大屈曲）を添えてほしい。
+- 形状・テクスチャ・骨格は変更しない。ライセンス表記（CC BY 4.0）は維持。
+
+制約: 無料のみ。既存のバイク物理・カメラ・乗車姿勢CCDを壊さない。
+実機確認は透摩が行う。
