@@ -46,8 +46,11 @@ assert.ok(Math.max(...noon.fogColor) <= 0.5, `day fog ${noon.fogColor}`);
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 assert.ok(main.includes("g.fillStyle = '#b4b4aa'; // 白に近いと頂点色まで洗われる\n  g.fillRect"),
   'ground texture fillRect active');
-for (const m of ['station','world','roadside','landuse','timeweather'])
+for (const m of ['station','landuse','timeweather'])
   assert.ok(main.includes(`${m}.js?v=stage10`), `stage10 cache bust ${m}`);
+// world/roadside は左車線修正（2026-12-30）で leftlane1 へ版上げ
+for (const m of ['world','roadside'])
+  assert.ok(main.includes(`${m}.js?v=leftlane1`), `leftlane1 cache bust ${m}`);
 // 夜景: 窓明かり点灯率・決定的、ヘッドライトのペナンブラ、夜の環境光
 for (let style = 0; style < 5; style++) {
   const pat = litWindowPattern(style);

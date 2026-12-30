@@ -811,15 +811,22 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
         if (Math.abs(cx - center.cx) > 1 || Math.abs(cz - center.cz) > 1) continue; // 描画中の窓の外は対象外
         const c = closestOnSeg(x, z, ax, az, bx, bz);
         const score = c.dist + (l.bridge ? 30 : 0) + (l.layer ? 15 : 0);
-        cands.push({ score, dist: c.dist, x: c.px, z: c.pz, ax, az, bx, bz, id: l.id, y: l.y[k - 1] + (l.y[k] - l.y[k - 1]) * c.t + LIFT });
+        cands.push({ score, dist: c.dist, x: c.px, z: c.pz, ax, az, bx, bz, id: l.id, w: l.w, y: l.y[k - 1] + (l.y[k] - l.y[k - 1]) * c.t + LIFT });
       }
     }
     cands.sort((a, b) => a.score - b.score);
     for (const c of cands.slice(0, 60)) {
-      if (collisionAt(c.x, c.z, c.y, BIKE_RADIUS)) continue; // 建物の中等には戻さない
       let dx = c.bx - c.ax, dz = c.bz - c.az;
+      const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
       if (dx * fx + dz * fz < 0) { dx = -dx; dz = -dz; } // 進行方向に近い向き
-      return { x: c.x, z: c.z, y: heightAt(c.x, c.z, c.y), dist: c.dist, id: c.id,
+      // 左側通行: 中心線ではなく進行方向の左車線へ着地する。
+      // 左ベクトルは (dz,-dx)。オフセットは車線中心の目安 w/4（上限1.9m）
+      const off = Math.min(c.w / 4, 1.9);
+      const lx = c.x + dz * off, lz = c.z - dx * off;
+      const useLeft = !collisionAt(lx, lz, c.y, BIKE_RADIUS);
+      const px2 = useLeft ? lx : c.x, pz2 = useLeft ? lz : c.z;
+      if (collisionAt(px2, pz2, c.y, BIKE_RADIUS)) continue; // 建物の中等には戻さない
+      return { x: px2, z: pz2, y: heightAt(px2, pz2, c.y), dist: c.dist, id: c.id,
         headingDeg: Math.atan2(-dx, -dz) * 180 / Math.PI };
     }
     return null;

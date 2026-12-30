@@ -505,7 +505,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         const sDist = dist + 2.6;
         const sxp = a.x + a.dx * sDist, szp = a.z + a.dz * sDist;
         const sy = a.y + a.slope * sDist + 0.14;
-        const left = -1; // 進行方向(-dx,-dz)の左 = 法線(px,pz)の負側
+        const left = 1; // 進行方向(-dx,-dz)の左ベクトルは (tz,-tx)=(-dz,dx)=(px,pz) そのもの
         dashQuad(c.marking, sxp + px * left * a.w / 4, szp + pz * left * a.w / 4,
           px, pz, a.w / 2 - 0.4, 0.42, sy, sy);
         // 車線矢印（直進、停止線の手前）

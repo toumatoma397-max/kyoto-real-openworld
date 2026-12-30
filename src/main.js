@@ -2,15 +2,15 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=stage10';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=stage10';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=leftlane1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=leftlane1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
-import { createBike } from './bike.js?v=bikefix1';
-import { createGtr } from './gtr.js?v=gtr1'; // GT-R M3 駐車配置 (src/gtr.js)
+import { createBike } from './bike.js?v=gapfix1';
+import { createGtr } from './gtr.js?v=gapfix1'; // GT-R M3 駐車配置 (src/gtr.js)
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -605,7 +605,7 @@ document.getElementById('perfbtn').addEventListener('click', () => {
 document.getElementById('perfreset').addEventListener('click', () => { perf.reset(); showPerf(); });
 
 // ---- 走行 ----
-let heading = 0;        // 度。0=北(-Z)
+let heading = -17.4;    // 度。0=北(-Z)。開始道路（駅南口T字路から南へ延びる道）の北向きに合わせる
 const LEGACY_PHYS = new URLSearchParams(location.search).get('phys') === 'legacy';
 const phys = LEGACY_PHYS ? createLegacyPhysics() : createPhysics(); // 剛体物理（?phys=legacyで旧物理へ退避）
 let speed = 0;          // m/s（phys.state.speed の写し）
@@ -697,13 +697,15 @@ engineAudio.setRain(rainIntensityForWeather(weatherPreset));
 // 建物の後ろでは隠れる。雪は揺れ・回転・個体差、雨は落下方向の筋＋地面の水しぶき
 const precip3d = createPrecip(pc, app, camera);
 let pitchDeg = 0;       // 坂に合わせた車体の前後傾き（度）
-const pos = new pc.Vec3(0, 0, 8);
+// 開始位置: 駅南口T字路の南の道（幅7m、中心線は(-2.28,7.29)付近）を北向きに走る左車線。
+// 旧(0,8)は中心線の東2.39m＝右車線だった（2026-12-30実機指摘「右車線になってない？」）
+const pos = new pc.Vec3(-3.95, 0, 6.76);
 let fpsAcc = 0, fpsN = 0, slowN = 0, hudTimer = 0;
 let lastHitKind = null, hitTimer = 0;
 const HIT_LABEL = { building: '建物', rail: '線路', water: '水路', bridge_edge: '橋欄干', pole: '電柱', tree: '樹木', tower: '鉄塔', barrier: '柵・壁' };
 const speedEl = document.getElementById('speed');
 const statEl = document.getElementById('stat');
-const camPos = new pc.Vec3(0, 3, 16);
+const camPos = new pc.Vec3(-5.7, 3, 12.3); // 開始位置の後方（南側）
 
 // 近くの道へ戻る（草地・建物の裏等で詰まった時の復帰。速度0・道の向きに合わせる）
 function returnToRoad() {

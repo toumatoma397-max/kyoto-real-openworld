@@ -9,6 +9,8 @@ let r = w.nearestRoad(0, 8, 0);
 assert(r && r.dist < 15, `near spawn ${JSON.stringify(r)}`);
 assert(w.roadAt(r.x, r.z, r.y), '着地点は路面の上');
 assert(!w.collisionAt(r.x, r.z, r.y, BIKE_RADIUS), '着地点で衝突しない');
+// 左側通行: 北向き着地は中心線(-2.28,7.29付近)より西（左車線）にある
+assert(r.x < -3.4, `左車線に着地する (${r.x},${r.z})`);
 
 // 道から離れた場所（建物の裏想定）でも路面へ戻れる
 for (const [x, z] of [[60, 60], [-120, -40], [200, 150], [-250, 200]]) {
