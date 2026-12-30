@@ -770,6 +770,14 @@ actionButton(`推定配置：${showEstimated ? '入' : '切'}`, 0, (el) => {
   try { localStorage.setItem('kr-estimated', showEstimated ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
   if (world) addRoadside(lastRoadsideObjects);
 });
+let lightMode = 'auto';
+try { const v = localStorage.getItem('kr-gtr-light'); if (['auto', 'on', 'off'].includes(v)) lightMode = v; } catch { /* 既定は自動 */ }
+const LIGHT_LABELS = { auto: '自動', on: '入', off: '切' };
+actionButton(`GT-Rライト：${LIGHT_LABELS[lightMode]}`, 0, (el) => {
+  lightMode = lightMode === 'auto' ? 'on' : lightMode === 'on' ? 'off' : 'auto';
+  el.textContent = `GT-Rライト：${LIGHT_LABELS[lightMode]}`;
+  try { localStorage.setItem('kr-gtr-light', lightMode); } catch { /* 保存できなくても切替は効く */ }
+});
 actionButton(`踏切設備（推定配置）：${showCrossing ? '入' : '切'}`, 0, (el) => {
   showCrossing = !showCrossing;
   el.textContent = `踏切設備（推定配置）：${showCrossing ? '入' : '切'}`;
@@ -1212,7 +1220,14 @@ app.on('update', (dt) => {
     });
   }
   applyTimeWeather(rawDt); // 時間帯・天候（自動は端末時計に追従）
-  if (inCar()) headlight.light.intensity = 0; // バイク前照灯は駐車中消灯（GT-RライトはM8）
+  if (inCar()) headlight.light.intensity = 0; // バイク前照灯は駐車中消灯
+  {
+    const autoLevel = Math.max(twCur.headlight,
+      (weatherPreset === 'rain' || weatherPreset === 'snow') ? 0.85 : 0);
+    const level = lightMode === 'on' ? 1 : lightMode === 'off' ? 0
+      : inCar() ? autoLevel : 0;
+    gtr.setLights(level, inCar() && input.brake);
+  }
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
   if (!inCar()) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）

@@ -1,6 +1,7 @@
 // GT-R R35 M3: 補正アセット (12部品KMB3) と配置定数、モデル差し替え設計の確認
 import { parseMeshyBike } from '../src/bike.js';
-import { GTR_PARK, GTR_AXLES, GTR_PART_COUNT, GTR_MODELS, gtrVariant, gtrModel } from '../src/gtr.js';
+import { GTR_PARK, GTR_AXLES, GTR_PART_COUNT, GTR_MODELS, GTR_LIGHTS, gtrVariant, gtrModel } from '../src/gtr.js';
+import { HEADLIGHT_BEAM } from '../src/timeweather.js';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -65,3 +66,13 @@ assert.equal(gtrModel(q('gtrmodel=ciasny&gtr=mid')), 'ciasny');
 assert.equal(GTR_MODELS.ciasny.available, false);
 assert.equal(GTR_MODELS.meshy.available, true);
 console.log('gtr.test.mjs OK');
+
+// ライト: 前照灯は車体前端付近・テールは後端付近、2灯合計はバイク前照灯以上
+assert(GTR_LIGHTS.head.z > body.lo[2] - 0.1 && GTR_LIGHTS.head.z < body.lo[2] + 0.5,
+  `headlight z ${GTR_LIGHTS.head.z} vs front ${body.lo[2]}`);
+assert(GTR_LIGHTS.tail.z < body.hi[2] + 0.1 && GTR_LIGHTS.tail.z > body.hi[2] - 0.5,
+  `taillight z ${GTR_LIGHTS.tail.z} vs rear ${body.hi[2]}`);
+assert(GTR_LIGHTS.head.x < 0.93 && GTR_LIGHTS.tail.xs.every((x) => x < 0.93), 'lamps within body width');
+assert(GTR_LIGHTS.head.intensity * 2 >= HEADLIGHT_BEAM.intensity, 'two spots >= bike headlight');
+assert(GTR_LIGHTS.head.rangeM >= HEADLIGHT_BEAM.rangeM, 'range >= bike');
+console.log('gtr lights ok');
