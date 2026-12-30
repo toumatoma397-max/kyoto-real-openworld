@@ -9,6 +9,7 @@
 // 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
 import { parseMeshyBike } from './bike.js?v=gapfix2';
 import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix2';
+import { extractLampFaces, imagePixels, makeLampFace, GTR_LAMP_CRITERIA } from './lamps.js?v=lampface1';
 
 // 亀岡駅南口ロータリー東側。バイク開始地点 (0,8) から北向きで右手に見える
 export const GTR_PARK = { x: 18, z: -6, headingDeg: 0 };
@@ -18,13 +19,14 @@ export const GTR_AXLES = {
   rear: { x: 0.786, y: 0.344, z: 1.368 },
 };
 export const GTR_PART_COUNT = 12;
-// 前照灯・テールランプ仕様（透摩指摘「ｇｔｒのライトがないです」対応）。
-// 位置は車体寸法（全長約4.7m・全幅約1.9m）からの推定。スポット2灯は
-// バイク前照灯（intensity2.3・range60m）と同等以上になるよう各1.7。
+// 前照灯・テールランプ仕様（gtrlight1→lampface1）。
+// 発光は追加レンズではなく元モデルのライト面そのもの（src/lamps.jsで
+// テクスチャ色から抽出。実測: ヘッド重心y0.61・z-1.88、テール重心y0.87・z2.16）。
+// スポット2灯の位置も実測したヘッドライト面に合わせ、各intensity1.7
+// （バイク前照灯2.3/60mと同等以上）。
 export const GTR_LIGHTS = {
-  head: { x: 0.68, y: 0.72, z: -2.28, rangeM: 65, innerConeDeg: 10, outerConeDeg: 38,
+  head: { x: 0.78, y: 0.62, z: -1.95, rangeM: 65, innerConeDeg: 10, outerConeDeg: 38,
     eulerXDeg: 87.5, intensity: 1.7 },
-  tail: { xs: [0.52, 0.76], y: 0.88, z: 2.34 }, // R35の丸型4灯
 };
 
 export function gtrVariant(params) {
@@ -98,11 +100,32 @@ export function createGtr(pc, app, parent) {
     applySteerSpin();
     return pose;
   }
-  // ライト（スポット2灯＋発光レンズ）。level 0..1、brakeでテール増光。
-  // 点灯条件（時間帯連動・手動）は main.js が決め、ここは写すだけ
+  // ライト（スポット2灯＋元モデルのライト面の発光）。level 0..1、brakeでテール増光。
+  // 点灯条件（時間帯連動・手動）は main.js が決め、ここは写すだけ。
+  // 発光面はモデル読み込み後に付くので、状態を保持して後から適用する
   const lampState = { level: 0, brake: false };
-  const spots = [], lampMats = {};
-  let setLights = (level, brake = false) => { lampState.level = level; lampState.brake = brake; };
+  const spots = [], lampFaces = { head: null, tail: null };
+  function applyLights() {
+    const { level, brake } = lampState;
+    for (const spot of spots)
+      spot.light.intensity = level > 0.02 ? level * GTR_LIGHTS.head.intensity : 0;
+    if (lampFaces.head) {
+      lampFaces.head.entity.enabled = level > 0.02;
+      lampFaces.head.mat.emissive.set(level * 2.2, level * 2.1, level * 1.9);
+      lampFaces.head.mat.update();
+    }
+    if (lampFaces.tail) {
+      const tail = level * (brake ? 3.2 : 1.5);
+      lampFaces.tail.entity.enabled = level > 0.02;
+      lampFaces.tail.mat.emissive.set(tail, tail, tail); // 赤はemissiveMap側の色
+      lampFaces.tail.mat.update();
+    }
+  }
+  let setLights = (level, brake = false) => {
+    lampState.level = Math.max(0, Math.min(1, level));
+    lampState.brake = !!brake;
+    applyLights();
+  };
   const api = {
     entity: root, variant, model, requestedModel, pose, setPose,
     place(heightAt) { if (heightAt) setPose({}, heightAt); },
@@ -110,51 +133,17 @@ export function createGtr(pc, app, parent) {
     get lightLevel() { return lampState.level; },
   };
   if (variant === 'off' || typeof fetch === 'undefined') return api;
-  {
-    const mkLampMat = (r, g, b) => {
-      const m = new pc.StandardMaterial();
-      m.diffuse = new pc.Color(0.05, 0.05, 0.05);
-      m.emissive = new pc.Color(0, 0, 0);
-      m.useLighting = false;
-      m.update();
-      lampMats[`${r},${g},${b}`] = { mat: m, rgb: [r, g, b] };
-      return m;
-    };
-    const headMat = mkLampMat(1, 0.95, 0.82);
-    const tailMat = mkLampMat(1, 0.10, 0.08);
-    const lens = (mat, x, y, z, sx, sy, sz) => {
-      const e = new pc.Entity('gtr-lamp');
-      e.addComponent('render', { type: 'sphere', material: mat, castShadows: false });
-      e.setLocalScale(sx, sy, sz);
-      e.setLocalPosition(x, y, z);
-      root.addChild(e);
-    };
-    for (const side of [-1, 1]) {
-      lens(headMat, side * GTR_LIGHTS.head.x, GTR_LIGHTS.head.y, GTR_LIGHTS.head.z, 0.36, 0.17, 0.10);
-      const spot = new pc.Entity('gtr-headlight');
-      spot.addComponent('light', {
-        type: 'spot', color: new pc.Color(1, 0.94, 0.80), intensity: 0,
-        range: GTR_LIGHTS.head.rangeM, innerConeAngle: GTR_LIGHTS.head.innerConeDeg,
-        outerConeAngle: GTR_LIGHTS.head.outerConeDeg, castShadows: false,
-      });
-      spot.setLocalPosition(side * GTR_LIGHTS.head.x, GTR_LIGHTS.head.y, GTR_LIGHTS.head.z - 0.05);
-      spot.setLocalEulerAngles(GTR_LIGHTS.head.eulerXDeg, 0, 0); // -Y光軸を前方・2.5°下向き
-      root.addChild(spot);
-      spots.push(spot);
-      for (const tx of GTR_LIGHTS.tail.xs)
-        lens(tailMat, side * tx, GTR_LIGHTS.tail.y, GTR_LIGHTS.tail.z, 0.15, 0.15, 0.07);
-    }
-    setLights = (level, brake = false) => {
-      lampState.level = Math.max(0, Math.min(1, level));
-      lampState.brake = !!brake;
-      for (const spot of spots)
-        spot.light.intensity = lampState.level > 0.02 ? lampState.level * GTR_LIGHTS.head.intensity : 0;
-      headMat.emissive.set(lampState.level * 1.6, lampState.level * 1.5, lampState.level * 1.25);
-      headMat.update();
-      const tail = lampState.level * (lampState.brake ? 2.4 : 1.1);
-      tailMat.emissive.set(tail, tail * 0.10, tail * 0.08);
-      tailMat.update();
-    };
+  for (const side of [-1, 1]) {
+    const spot = new pc.Entity('gtr-headlight');
+    spot.addComponent('light', {
+      type: 'spot', color: new pc.Color(1, 0.94, 0.80), intensity: 0,
+      range: GTR_LIGHTS.head.rangeM, innerConeAngle: GTR_LIGHTS.head.innerConeDeg,
+      outerConeAngle: GTR_LIGHTS.head.outerConeDeg, castShadows: false,
+    });
+    spot.setLocalPosition(side * GTR_LIGHTS.head.x, GTR_LIGHTS.head.y, GTR_LIGHTS.head.z);
+    spot.setLocalEulerAngles(GTR_LIGHTS.head.eulerXDeg, 0, 0); // -Y光軸を前方・2.5°下向き
+    root.addChild(spot);
+    spots.push(spot);
   }
 
   pose.steerDeg = Math.max(-35, Math.min(35, Number(params?.get('gtrsteer')) || 0));
@@ -238,6 +227,15 @@ export function createGtr(pc, app, parent) {
       return e;
     };
     root.addChild(makeEnt(parts[0], bodyMat));   // body
+    // 元モデルのライト面を抽出して発光面として重ねる（追加レンズは置かない）
+    try {
+      const faces = extractLampFaces(parts[0], imagePixels(img), GTR_LAMP_CRITERIA);
+      lampFaces.head = makeLampFace(pc, app, faces.head, texture);
+      lampFaces.tail = makeLampFace(pc, app, faces.tail, texture);
+      if (lampFaces.head) root.addChild(lampFaces.head.entity);
+      if (lampFaces.tail) root.addChild(lampFaces.tail.entity);
+      applyLights();
+    } catch (err) { console.warn('GT-R lamp face extraction failed', err); }
     root.addChild(makeEnt(parts[1], trimMat));   // trim (銀帯を暗く)
     // 前輪: 操舵ピボット -> アーチ内塊 + スピン(タイヤ/リム)
     const frontSides = [[-1, 2, 4, 5], [1, 3, 6, 7]]; // [左右符号, steer, tire, rim]

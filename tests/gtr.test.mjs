@@ -67,12 +67,11 @@ assert.equal(GTR_MODELS.ciasny.available, false);
 assert.equal(GTR_MODELS.meshy.available, true);
 console.log('gtr.test.mjs OK');
 
-// ライト: 前照灯は車体前端付近・テールは後端付近、2灯合計はバイク前照灯以上
-assert(GTR_LIGHTS.head.z > body.lo[2] - 0.1 && GTR_LIGHTS.head.z < body.lo[2] + 0.5,
-  `headlight z ${GTR_LIGHTS.head.z} vs front ${body.lo[2]}`);
-assert(GTR_LIGHTS.tail.z < body.hi[2] + 0.1 && GTR_LIGHTS.tail.z > body.hi[2] - 0.5,
-  `taillight z ${GTR_LIGHTS.tail.z} vs rear ${body.hi[2]}`);
-assert(GTR_LIGHTS.head.x < 0.93 && GTR_LIGHTS.tail.xs.every((x) => x < 0.93), 'lamps within body width');
+// ライト(lampface1): スポット位置は実測した元ヘッドライト面（重心z-1.88・y0.61）
+// に合わせ、発光は追加レンズでなく元ライト面の抽出（tests/lampface.test.mjs）
+assert(Math.abs(GTR_LIGHTS.head.z + 1.88) < 0.15, `headlight z ${GTR_LIGHTS.head.z} vs measured face`);
+assert(Math.abs(GTR_LIGHTS.head.y - 0.61) < 0.1, `headlight y ${GTR_LIGHTS.head.y} vs measured face`);
+assert(GTR_LIGHTS.head.x < 0.93, 'lamps within body width');
 assert(GTR_LIGHTS.head.intensity * 2 >= HEADLIGHT_BEAM.intensity, 'two spots >= bike headlight');
 assert(GTR_LIGHTS.head.rangeM >= HEADLIGHT_BEAM.rangeM, 'range >= bike');
 console.log('gtr lights ok');

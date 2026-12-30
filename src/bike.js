@@ -1,4 +1,5 @@
 import { fixParts, BIKE_LAYOUT } from './meshfix.js?v=gapfix2';
+import { extractLampFaces, imagePixels, makeLampFace, BIKE_LAMP_CRITERIA } from './lamps.js?v=lampface1';
 // 黒の200ccクラス・フルカウル（独自デザイン。ロゴ・文字なし）。前方は -Z
 // 人・服・動きは一旦削除済み（2026-12-29透摩指示。Claudeで作り直す）。バイク単体。
 // 形状は素材ごとに1メッシュへ結合し、描画回数を抑える。
@@ -235,6 +236,13 @@ function createLegacyBike(pc, app, leanParent, root) {
       for (const e of [bodyEnt, steerUpper, steerLower, swingEnt, ...wheels.map((w) => w.pivot)]) e.enabled = !!v;
     },
     setContactShadowVisible(v) { if (contactShadow) contactShadow.enabled = !!v; },
+    // ライト点灯（lampface1）。従来バイクは素材の発光で写す。昼は消灯
+    setLights(level, brake = false) {
+      const lv = Math.max(0, Math.min(1, level));
+      mats.lamp.emissive.set(lv * 1.3, lv * 1.4, lv * 1.5); mats.lamp.update();
+      const t = lv * (brake ? 2.2 : 1.0);
+      mats.tail.emissive.set(t, t * 0.04, t * 0.03); mats.tail.update();
+    },
     spin(dist, rearSlip = 0) {
       wheels[0].spinE.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
       wheels[1].spinE.rotateLocal(-dist * (1 + rearSlip) / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
@@ -304,6 +312,23 @@ export function createBike(pc, app, leanParent, root) {
   // 読み込み完了までは従来バイクを表示し、完了したら差し替える。
   // 失敗したら従来バイクのまま走れる（フォールバック）。
   let meshy = null; // { frontSpin, rearSpin, steerPivot }
+  // 元モデルのライト面の発光（lampface1）。読み込み前でも状態を保持する
+  const lampState = { level: 0, brake: false };
+  const lampFaces = { head: null, tail: null };
+  const applyLampFaces = () => {
+    const { level, brake } = lampState;
+    if (lampFaces.head) {
+      lampFaces.head.entity.enabled = level > 0.02;
+      lampFaces.head.mat.emissive.set(level * 2.4, level * 2.3, level * 2.1);
+      lampFaces.head.mat.update();
+    }
+    if (lampFaces.tail) {
+      const t = level * (brake ? 3.4 : 1.6);
+      lampFaces.tail.entity.enabled = level > 0.02;
+      lampFaces.tail.mat.emissive.set(t, t, t); // 赤はemissiveMap側の色
+      lampFaces.tail.mat.update();
+    }
+  };
   let distTotal = 0, rearDistTotal = 0, steerDeg = 0;
   const axis = new pc.Vec3(...STEER_AXIS);
   const applySteer = () => {
@@ -379,6 +404,15 @@ export function createBike(pc, app, leanParent, root) {
     };
     // 車体とスクリーンはサスペンションで沈む sprung の子（排気も同じ sprung に付く）
     legacy.sprung.addChild(makeEnt(parts[0], PART_MAT[0]));
+    // 元モデルのヘッドライト・テールランプ面を抽出して発光させる
+    try {
+      const faces = extractLampFaces(parts[0], imagePixels(img), BIKE_LAMP_CRITERIA);
+      lampFaces.head = makeLampFace(pc, app, faces.head, texture);
+      lampFaces.tail = makeLampFace(pc, app, faces.tail, texture);
+      if (lampFaces.head) legacy.sprung.addChild(lampFaces.head.entity);
+      if (lampFaces.tail) legacy.sprung.addChild(lampFaces.tail.entity);
+      applyLampFaces();
+    } catch (err) { console.warn('bike lamp face extraction failed', err); }
     legacy.sprung.addChild(makeEnt(parts[6], PART_MAT[6], false)); // 半透明は影を落とさない
     // 操舵: ピボット(STEER_PIVOT) -> 操舵部(フォーク/ハンドル/ミラー) + 前輪
     const steerPivot = new pc.Entity('meshySteer');
@@ -414,6 +448,12 @@ export function createBike(pc, app, leanParent, root) {
 
   return {
     sprung: legacy.sprung,
+    setLights(level, brake = false) {
+      lampState.level = Math.max(0, Math.min(1, level));
+      lampState.brake = !!brake;
+      legacy.setLights(lampState.level, lampState.brake);
+      applyLampFaces();
+    },
     setContactShadowVisible: legacy.setContactShadowVisible,
     setSuspension: legacy.setSuspension,
     spin(dist, rearSlip = 0) {

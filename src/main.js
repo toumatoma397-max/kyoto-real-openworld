@@ -12,8 +12,8 @@ import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
-import { createBike } from './bike.js?v=gapfix2';
-import { createGtr, GTR_PARK } from './gtr.js?v=gapfix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
+import { createBike } from './bike.js?v=lampface1';
+import { createGtr, GTR_PARK } from './gtr.js?v=lampface1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
@@ -1239,6 +1239,10 @@ app.on('update', (dt) => {
     const level = lightMode === 'on' ? 1 : lightMode === 'off' ? 0
       : inCar() ? autoLevel : 0;
     gtr.setLights(level, inCar() && input.brake);
+    // バイクも元モデルのライト面が光る（夜・雨雪で点灯、ブレーキでテール増光。
+    // GT-R乗車中は駐車中として消灯）
+    bikeModel.setLights(inCar() ? 0 : autoLevel,
+      !inCar() && (input.brake || app.keyboard.isPressed(pc.KEY_S) || app.keyboard.isPressed(pc.KEY_DOWN)));
   }
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
