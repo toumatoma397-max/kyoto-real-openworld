@@ -11,7 +11,9 @@
 <div id="legacyPanel"><div class="row" id="anim"></div><div class="row" id="preset"></div><div class="row" id="opt"></div><div id="slots"></div></div>
 <div id="mintPanel" hidden><div class="row" id="mintAnim"></div><div id="mintNote" style="line-height:1.6"></div></div>
 <div id="streetPanel" hidden><div class="row" id="streetAnim"></div><div id="streetNote" style="line-height:1.6"></div></div>
-<div id="rocketPanel" hidden><div class="row" id="rocketAnim"></div><div id="rocketNote" style="line-height:1.6"></div></div></div>
+<div id="rocketPanel" hidden><div class="row" id="rocketAnim"></div><div id="rocketNote" style="line-height:1.6"></div></div>
+<div id="justPanel" hidden><div class="row" id="justAnim"></div><div id="justNote" style="line-height:1.6"></div></div>
+<div id="coolPanel" hidden><div class="row" id="coolAnim"></div><div id="coolNote" style="line-height:1.6"></div></div></div>
 <script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
 <script type="module">
 import * as pc from '../vendor/playcanvas.min.mjs';
@@ -70,18 +72,27 @@ $('mintNote').innerHTML='Mint「Realistic Male Character」アニメ版（CC0 1.
  '乗車姿勢は座面・グリップ・ステップへ手足を合わせる試行で、手の向きと足首の角度は骨不足のため完全には合いません。'+
  '走る／全力疾走は上体のねじれ・上下動・腕の開きを抑えた補正版モーションです。';
 function setMode(m){mode=m;$('legacyPanel').hidden=m!=='legacy';$('mintPanel').hidden=m!=='mint';$('streetPanel').hidden=m!=='street';$('rocketPanel').hidden=m!=='rocketbox';
+  $('justPanel').hidden=m!=='justman';$('coolPanel').hidden=m!=='coolman';
   man.root.enabled=m==='legacy';crowd.forEach(c=>c.root.enabled=m==='legacy');
   if(mintRoot)mintRoot.enabled=m==='mint';
   if(streetRoot)streetRoot.enabled=m==='street';
   if(rocketRoot)rocketRoot.enabled=m==='rocketbox';
   if(rocketHelmet)rocketHelmet.enabled=m==='rocketbox'&&rocketHelmetWanted;
+  if(justModel.root)justModel.root.enabled=m==='justman';
+  if(justModel.helmet)justModel.helmet.enabled=m==='justman'&&justModel.helmetWanted;
+  if(coolModel.root)coolModel.root.enabled=m==='coolman';
+  if(coolModel.helmet)coolModel.helmet.enabled=m==='coolman'&&coolModel.helmetWanted;
   if(m==='mint'&&!mintRoot&&!mintLoading)loadMint();
   if(m==='street'&&!streetRoot&&!streetLoading)loadStreet();
-  if(m==='rocketbox'&&!rocketRoot&&!rocketLoading)loadRocket();}
+  if(m==='rocketbox'&&!rocketRoot&&!rocketLoading)loadRocket();
+  if(m==='justman')loadGlbModel(justModel);
+  if(m==='coolman')loadGlbModel(coolModel);}
 btn('mode','仮モデル',()=>setMode('legacy'));
 btn('mode','Mint人物',()=>setMode('mint'));
 btn('mode','Street Runner',()=>setMode('street'));
 btn('mode','Rocketbox',()=>setMode('rocketbox'));
+btn('mode','Just man',()=>setMode('justman'));
+btn('mode','Cool Man',()=>setMode('coolman'));
 // 比較条件をそろえる: 全モデル同じ照明・カメラ。全身/顔アップの切替
 btn('viewBtns','全身',()=>{dist=4;lookY=.9;yaw=35;pitch=8;});
 btn('viewBtns','顔アップ',()=>{dist=1.1;lookY=1.52;yaw=18;pitch=4;});
@@ -231,6 +242,88 @@ async function loadRocket(){rocketLoading=true;$('info').textContent='Rocketbox�
     if(q.get('view')==='face'){dist=1.1;lookY=1.52;yaw=18;pitch=4;}
   }catch(e){$('info').textContent='エラー: Rocketboxの読み込み失敗 '+e.message;console.error(e);}
   rocketLoading=false;}
+
+// ---- Sketchfab人物(Just man / Cool Man)共通 ----
+function canonBone(name){return (name||'').replace(/^Character3_/,'').replace(/^mixamorig:/,'').replace(/_\d+$/,'');}
+function findBone(root,canon){let found=null;const walk=e=>{if(found)return;
+  if(canonBone(e.name)===canon){found=e;return;}e.children.forEach(walk);};walk(root);return found;}
+const BONE_NAMES=['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand',
+ 'RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'];
+function makeGlbModel(cfg){return {...cfg,root:null,bones:{},rest:{},state:'',ride:false,helmet:null,helmetWanted:false,loading:false,headRestInv:null};}
+const justModel=makeGlbModel({mode:'justman',label:'Just man',tris:44760,scale:.01,
+  files:['./just-man.glb.gz.b64.part00?v=fit6','./just-man.glb.gz.b64.part01?v=fit6'],filename:'just-man.glb',
+  anims:[['待機','Idle'],['歩く','Walk'],['走る','Jog'],['全力疾走','Sprint']]});
+const coolModel=makeGlbModel({mode:'coolman',label:'Cool Man',tris:16737,scale:1,
+  files:['./cool-man.glb.gz.b64?v=fit6'],filename:'cool-man.glb',
+  anims:[['待機','Idle'],['歩く','walking'],['走る','Jog'],['全力疾走','Sprint']]});
+$('justNote').innerHTML='&quot;Just man&quot; by <a href="https://sketchfab.com/vrimen" target="_blank" rel="noopener">vrimen</a>、'+
+ '<a href="https://sketchfab.com/3d-models/just-man-e77a26778dc14b3c8f4838fe6a827dc3" target="_blank" rel="noopener">Sketchfab</a>、'+
+ '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>（商用可・クレジット必須）。'+
+ '44,760三角形・骨87本（指あり）・身長約1.84m・ジャケット＋パンツ。取得したGLBにはアニメが入っていなかったため、'+
+ '待機／歩く／走る／全力疾走はStreet Runner（vinish.dev、CC BY 4.0）のモーションを骨格へ移植したものです。'+
+ 'テクスチャは1024→512 JPEG化しました（原本20.5MB→配信用3.45MB）。乗車姿勢は手足をグリップ・ステップへ合わせる試行です。';
+$('coolNote').innerHTML='&quot;Cool Man&quot; by <a href="https://sketchfab.com/ardhanaputra" target="_blank" rel="noopener">ardhanaputra</a>、'+
+ '<a href="https://sketchfab.com/3d-models/cool-man-ad14b71697dd4ea7836c1f06c75e5f72" target="_blank" rel="noopener">Sketchfab</a>、'+
+ '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>（商用可・クレジット必須）。'+
+ '16,737三角形・骨169本（Mixamo骨格＋指あり、制御骨含む）・身長約1.80m・白ジャケット＋眼鏡。'+
+ '歩くは元のアニメ（walking）、待機／走る／全力疾走はStreet Runner（vinish.dev、CC BY 4.0）のモーションを移植したものです。'+
+ '未使用アニメを除去し配信用2.03MBにしました。乗車姿勢は手足をグリップ・ステップへ合わせる試行です。';
+for(const M of[justModel,coolModel]){
+  const row=M.mode==='justman'?'justAnim':'coolAnim';
+  M.anims.forEach(([n,a])=>btn(row,n,()=>{M.ride=false;playGlbModel(M,a);}));
+  btn(row,'乗車姿勢',()=>{M.ride=true;if(M.root)M.root.anim.enabled=false;});
+  btn(row,'ヘルメット着脱',()=>{M.helmetWanted=!M.helmetWanted;if(M.helmet)M.helmet.enabled=M.helmetWanted;});
+}
+function playGlbModel(M,name){if(!M.root)return;M.root.anim.enabled=true;
+  if(M.state!==name){M.root.anim.baseLayer.transition(name,.25);M.state=name;}}
+async function loadGlbModel(M){if(M.root||M.loading)return;M.loading=true;$('info').textContent=M.label+'を読み込み中…';
+  try{
+    const parts=await Promise.all(M.files.map(f=>fetch(f).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return r.text();})));
+    const bin=atob(parts.join('').replace(/\s/g,''));const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const url=URL.createObjectURL(new Blob([buf],{type:'model/gltf-binary'}));
+    const asset=new pc.Asset(M.mode,'container',{url,filename:M.filename});
+    await new Promise((res,rej)=>{asset.once('load',res);asset.once('error',rej);app.assets.add(asset);app.assets.load(asset);});
+    M.root=asset.resource.instantiateRenderEntity();
+    M.root.setLocalScale(M.scale,M.scale,M.scale);
+    app.root.addChild(M.root);
+    M.root.addComponent('anim',{activate:true});
+    asset.resource.animations.forEach(a=>{const tr=a.resource||a;M.root.anim.assignAnimation(tr.name,tr);});
+    BONE_NAMES.forEach(n=>{M.bones[n]=findBone(M.root,n);
+      if(!M.bones[n]){console.error(M.label+' bone not found: '+n);return;}
+      M.rest[n]={p:M.bones[n].getLocalPosition().clone(),q:M.bones[n].getLocalRotation().clone()};});
+    M.headRestInv=M.bones.Head.getRotation().clone().invert();
+    M.helmet=new pc.Entity('helmet');const hm=mat(.05,.05,.06);hm.gloss=.85;hm.metalness=.1;hm.update();
+    const shell=new pc.Entity();shell.addComponent('render',{type:'sphere'});shell.render.material=hm;
+    shell.setLocalScale(.27,.30,.32);shell.setLocalPosition(0,.02,-.01);M.helmet.addChild(shell);
+    const visor=new pc.Entity();visor.addComponent('render',{type:'box'});
+    const vm=mat(.10,.16,.22);vm.gloss=.95;vm.update();visor.render.material=vm;
+    visor.setLocalScale(.23,.09,.06);visor.setLocalPosition(0,.03,.15);M.helmet.addChild(visor);
+    M.helmet.enabled=false;app.root.addChild(M.helmet);
+    M.root.enabled=mode===M.mode;M.state='';playGlbModel(M,M.anims[0][1]);$('info').textContent=M.label+' 表示中';
+    const q=new URLSearchParams(location.search);
+    if(q.get('pose')==='ride'){M.ride=true;M.root.anim.enabled=false;}
+    else if(q.get('anim'))playGlbModel(M,q.get('anim'));
+    if(q.get('helmet')){M.helmetWanted=true;M.helmet.enabled=true;}
+  }catch(e){$('info').textContent='エラー: '+M.label+'の読み込み失敗 '+e.message;console.error(e);}
+  M.loading=false;}
+function poseGlbRide(M){if(!M.root||!M.bones.Hips)return;const B=M.bones;
+  for(const n in M.rest){B[n].setLocalPosition(M.rest[n].p);B[n].setLocalRotation(M.rest[n].q);}
+  B.Hips.setPosition(0,.84,-.14);
+  rotWorldX(B.Spine,8);rotWorldX(B.Spine1,8);rotWorldX(B.Spine2,8);
+  rotWorldX(B.Neck,-16);rotWorldX(B.Head,-8);
+  for(const s of['Left','Right']){
+    rotWorldX(B[s+'Arm'],-38);rotWorldX(B[s+'ForeArm'],-18);
+    rotWorldX(B[s+'UpLeg'],-52);rotWorldX(B[s+'Leg'],58);rotWorldX(B[s+'Foot'],-6);}
+  const targets={LeftHand:new pc.Vec3(.28,.93,.44),RightHand:new pc.Vec3(-.28,.93,.44),
+                 LeftFoot:new pc.Vec3(.21,.42,-.02),RightFoot:new pc.Vec3(-.21,.42,-.02)};
+  for(let i=0;i<12;i++)for(const s of['Left','Right']){
+    aimBone(B[s+'ForeArm'],B[s+'Hand'],targets[s+'Hand']);
+    aimBone(B[s+'Arm'],B[s+'Hand'],targets[s+'Hand']);
+    aimBone(B[s+'Leg'],B[s+'Foot'],targets[s+'Foot']);
+    aimBone(B[s+'UpLeg'],B[s+'Foot'],targets[s+'Foot']);}
+}
 function rotWorldX(bone,deg){const q=new pc.Quat().setFromAxisAngle(new pc.Vec3(1,0,0),deg);
   bone.setRotation(q.mul(bone.getRotation()));}
 function poseRocketRide(){if(!rocketRoot||!rocketBones['Bip01 Pelvis'])return;
@@ -312,21 +405,28 @@ app.on('update',dt=>{dt=Math.min(dt,.05);
   if(mode==='mint'&&mintRide)poseRide();
   if(mode==='street'&&streetRide)poseStreetRide();
   if(mode==='rocketbox'&&rocketRide)poseRocketRide();
+  if(mode==='justman'&&justModel.ride)poseGlbRide(justModel);
+  if(mode==='coolman'&&coolModel.ride)poseGlbRide(coolModel);
+  for(const M of[justModel,coolModel]){
+    if(mode===M.mode&&M.helmet&&M.helmet.enabled&&M.bones.Head){
+      const hp=M.bones.Head.getPosition();
+      M.helmet.setPosition(hp.x,hp.y+.09,hp.z);
+      M.helmet.setRotation(M.bones.Head.getRotation().clone().mul(M.headRestInv));}}
   if(mode==='rocketbox'&&rocketHelmet&&rocketHelmet.enabled&&rocketBones['Bip01 Head']){
     const hp=rocketBones['Bip01 Head'].getPosition();
     rocketHelmet.setPosition(hp.x,hp.y+.09,hp.z);
     rocketHelmet.setRotation(rocketBones['Bip01 Head'].getRotation().clone().mul(rocketHeadRestInv));}
-  const riding=mode==='mint'?mintRide:mode==='street'?streetRide:mode==='rocketbox'?rocketRide:(man.anim==='ride'||man.anim==='dismount');
+  const riding=mode==='mint'?mintRide:mode==='street'?streetRide:mode==='rocketbox'?rocketRide:mode==='justman'?justModel.ride:mode==='coolman'?coolModel.ride:(man.anim==='ride'||man.anim==='dismount');
   bike.forEach(b=>b.enabled=riding);
   const r=yaw*Math.PI/180,pr=pitch*Math.PI/180;
   cam.setPosition(Math.sin(r)*Math.cos(pr)*dist,lookY+.05+Math.sin(pr)*dist,Math.cos(r)*Math.cos(pr)*dist);
   cam.lookAt(0,lookY,0);
   f++;acc+=dt;if(acc>.5){$('info').textContent=Math.round(f/acc)+' FPS、'+
-    (mode==='mint'?'Mint人物 '+MINT_TRIS.toLocaleString()+' 三角形':mode==='street'?'Street Runner '+STREET_TRIS.toLocaleString()+' 三角形':mode==='rocketbox'?'Rocketbox '+ROCKET_TRIS.toLocaleString()+' 三角形':'主人公 '+man.triangles()+' 三角形');f=acc=0;}});
+    (mode==='mint'?'Mint人物 '+MINT_TRIS.toLocaleString()+' 三角形':mode==='street'?'Street Runner '+STREET_TRIS.toLocaleString()+' 三角形':mode==='rocketbox'?'Rocketbox '+ROCKET_TRIS.toLocaleString()+' 三角形':mode==='justman'?'Just man '+justModel.tris.toLocaleString()+' 三角形':mode==='coolman'?'Cool Man '+coolModel.tris.toLocaleString()+' 三角形':'主人公 '+man.triangles()+' 三角形');f=acc=0;}});
 const size=()=>{const v=$('view');app.graphicsDevice.resizeCanvas(v.clientWidth,v.clientHeight);};
 addEventListener('resize',size);size();app.start();
 const _q=new URLSearchParams(location.search);if(_q.get('view')==='face'){dist=1.1;lookY=1.52;yaw=18;pitch=4;}
 const _mode=_q.get('mode');
-if(_mode==='mint'||_mode==='street'||_mode==='rocketbox')setMode(_mode);
+if(['mint','street','rocketbox','justman','coolman'].includes(_mode))setMode(_mode);
 }catch(e){$('info').textContent='エラー: '+e.message;console.error(e);}
 </script></body></html>

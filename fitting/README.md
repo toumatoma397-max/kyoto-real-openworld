@@ -64,3 +64,27 @@ Mint人物を最初から表示: 同URLに `&mode=mint`（`&anim=walk`、`&pose=
   顔は写真テクスチャで人間らしいが旧世代感あり。Street Runner
   （57,290三角形・65骨・CC BY）より密度は劣るが、指あり・公式歩行モーションあり。
   ライセンスはMITでクレジット文同梱が条件。
+
+## fit6: Sketchfab人物2体追加（2026-12-30）
+- 切替を「仮モデル／Mint人物／Street Runner／Rocketbox／Just man／Cool Man」の6択に拡張。
+- 公開URL: https://toumatoma397-max.github.io/kyoto-real-openworld/fitting/?v=fit6&mode=justman
+  （Cool Manは `&mode=coolman`。`&anim=Walk` / `&anim=walking`、`&pose=ride`、`&helmet=1`、`&view=face` も可）
+- Just man: "Just man" by vrimen (https://sketchfab.com/3d-models/just-man-e77a26778dc14b3c8f4838fe6a827dc3)、
+  CC BY 4.0。実測44,760三角形・骨87本（Character3_系・指あり）・身長約1.84m（cm単位のためページ側で0.01倍）。
+  原本 `../assets-candidates/sketchfab_just-man.glb`（21,524,620バイト）にはアニメが入っていなかったため、
+  待機／歩く／走る／全力疾走はStreet Runner（vinish.dev、CC BY 4.0）のモーションを世界回転差分で
+  リターゲットして同梱。配信用 `just-man.glb`（3,454,904バイト）はテクスチャ1024→512 JPEG化。
+  公開用は gzip+base64 2分割（各約1.44MB）。
+- Cool Man: "Cool Man" by ardhanaputra (https://sketchfab.com/3d-models/cool-man-ad14b71697dd4ea7836c1f06c75e5f72)、
+  CC BY 4.0。実測16,737三角形・骨169本（mixamorig:系・指あり）・身長約1.80m。
+  原本 `../assets-candidates/sketchfab_cool-man.glb`（7,966,300バイト）のアニメは
+  Pose/salute/sit/shakehand/walking/cough の6本でidle/runなし。歩くは元のwalking
+  （ルートモーションをその場ループ化）、待機／走る／全力疾走はStreet Runnerからリターゲット。
+  未使用アニメ除去＋肌テクスチャ2048→1024で配信用 `cool-man.glb`（2,031,372バイト）。
+  公開用は gzip+base64（約1.14MB）。
+- 両体とも乗車姿勢（手がグリップ、足がステップ付近）とヘルメット着脱（頭に追従）、
+  顔アップ切替を他モデルと同じ操作で試せる。CC BYクレジットはページ内に表示。
+- 比較観点: Just manは顔・服の質感が最もリアル寄りだが中年男性の見た目で44.8k三角形と重め、
+  アニメは全て移植。Cool Manは16.7k三角形と軽く若い見た目だが様式化寄り。
+  Mint（19,464三角形・CC0・自前アニメ揃い）、Street Runner（57,290三角形・CC BY・自前アニメ揃い）、
+  Rocketbox（6,732三角形・MIT・最軽量）と比べて、ライセンス表記と見た目の好みが判断点。
