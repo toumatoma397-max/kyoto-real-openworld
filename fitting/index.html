@@ -7,7 +7,9 @@
 #view{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;display:block;touch-action:none}#info{position:absolute;left:8px;top:6px}
 #panel{height:42%;overflow:auto;padding:8px}@media(orientation:landscape){body{flex-direction:row}#panel{height:100%;width:320px}}
 .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}label{display:flex;gap:6px;align-items:center;width:100%}label span{width:5em}label select{flex:1;min-width:0}</style></head>
-<body><div id="view"><canvas id="c"></canvas><div id="info">読み込み中…</div></div><div id="panel"><div class="row" id="anim"></div><div class="row" id="preset"></div><div class="row" id="opt"></div><div id="slots"></div></div>
+<body><div id="view"><canvas id="c"></canvas><div id="info">読み込み中…</div></div><div id="panel"><div class="row" id="mode"></div>
+<div id="legacyPanel"><div class="row" id="anim"></div><div class="row" id="preset"></div><div class="row" id="opt"></div><div id="slots"></div></div>
+<div id="mintPanel" hidden><div class="row" id="mintAnim"></div><div id="mintNote" style="line-height:1.6"></div></div></div>
 <script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
 <script type="module">
 import * as pc from '../vendor/playcanvas.min.mjs';
@@ -29,9 +31,16 @@ const man=new Character(app);app.root.addChild(man.root);
 // 仮バイク(anchorsに合わせた目印)
 const bm=mat(.08,.08,.09),bike=[box([0,.68,-.18],[.22,.14,.56],bm),box([0,.62,.2],[.25,.3,.4],bm),box([0,.93,.44],[.6,.035,.035],bm),box([0,.36,-.02],[.44,.025,.04],bm),box([0,.3,.66],[.6,.1,.6],bm,'cylinder'),box([0,.3,-.66],[.6,.13,.6],bm,'cylinder')];
 bike[4].setLocalEulerAngles(0,0,90);bike[5].setLocalEulerAngles(0,0,90);
-let yaw=35,dist=4,crowd=[],lx=null;
-canvas.onpointerdown=e=>lx=e.clientX;window.onpointerup=window.onpointercancel=()=>lx=null;
-canvas.onpointermove=e=>{if(lx!==null){yaw-=(e.clientX-lx)*.5;lx=e.clientX;}};
+let yaw=35,pitch=8,dist=4,crowd=[],lx=null,ly=null;const ptrs=new Map();let pinchD=0;
+canvas.onpointerdown=e=>{ptrs.set(e.pointerId,[e.clientX,e.clientY]);lx=e.clientX;ly=e.clientY;
+  if(ptrs.size===2){const a=[...ptrs.values()];pinchD=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);}};
+const ptrEnd=e=>{ptrs.delete(e.pointerId);if(!ptrs.size)lx=ly=null;};
+window.onpointerup=window.onpointercancel=ptrEnd;
+canvas.onpointermove=e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2){const a=[...ptrs.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);
+    if(pinchD>0)dist=Math.min(8,Math.max(1.6,dist*pinchD/d));pinchD=d;lx=e.clientX;ly=e.clientY;return;}
+  if(lx!==null){yaw-=(e.clientX-lx)*.5;pitch=Math.min(55,Math.max(-25,pitch+(e.clientY-ly)*.35));lx=e.clientX;ly=e.clientY;}};
+canvas.onwheel=e=>{e.preventDefault();dist=Math.min(8,Math.max(1.6,dist*(e.deltaY>0?1.1:.9)));};
 const btn=(row,text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=()=>{fn();sync();};$(row).appendChild(b);};
 [['idle','待機'],['walk','歩く'],['run','走る'],['turn','振り向く'],['arms','腕を動かす'],['wave','手を振る'],['crouch','しゃがむ'],['sit','座る'],['idle','立ち上がる'],['ride','乗車'],['dismount','降車'],['helmet','ヘルメット着脱'],['gloves','グローブ着脱']].forEach(([a,n])=>btn('anim',n,()=>man.play(a)));
 Object.keys(PRESETS).forEach(n=>btn('preset',n,()=>man.apply(PRESETS[n])));
@@ -50,12 +59,106 @@ const rows=SLOTS.map((s,i)=>{const l=document.createElement('label'),n=document.
   a.onchange=c.onchange=()=>man.wear(s,a.value,c.value);l.append(n,a,c);$('slots').appendChild(l);l.style.marginBottom='4px';return[s,a,c];});
 function sync(){rows.forEach(([s,a,c])=>{a.value=man.items[s];c.value=man.colors[s];});}
 sync();
+
+// ---- Mint人物(GLB) ----
+let mode='legacy',mintRoot=null,mintBones={},mintState='',mintRide=false,helmet=null,mintLoading=false;
+const MINT_TRIS=19464;
+$('mintNote').innerHTML='Mint「Realistic Male Character」アニメ版（CC0 1.0、出典 mint.gg、モーション Mesh2Motion）。'+
+ '19,464三角形・骨17本（指・つま先なし）・服装一体型。ドラッグで回転、ピンチ／ホイールでズーム。'+
+ '乗車姿勢は座面・グリップ・ステップへ手足を合わせる試行で、手の向きと足首の角度は骨不足のため完全には合いません。';
+function setMode(m){mode=m;$('legacyPanel').hidden=m!=='legacy';$('mintPanel').hidden=m!=='mint';
+  man.root.enabled=m==='legacy';crowd.forEach(c=>c.root.enabled=m==='legacy');
+  if(mintRoot)mintRoot.enabled=m==='mint';
+  if(m==='mint'&&!mintRoot&&!mintLoading)loadMint();}
+btn('mode','仮モデル',()=>setMode('legacy'));
+btn('mode','Mint人物',()=>setMode('mint'));
+const mintBtn=(text,fn)=>btn('mintAnim',text,fn);
+[['待機','idle-subtle'],['歩く','walk'],['走る','jog'],['全力疾走','sprint']].forEach(([n,a])=>
+  mintBtn(n,()=>{mintRide=false;playMint(a);}));
+mintBtn('乗車姿勢',()=>{mintRide=true;if(mintRoot)mintRoot.anim.enabled=false;});
+mintBtn('ヘルメット着脱',()=>{if(helmet)helmet.enabled=!helmet.enabled;});
+function playMint(name){if(!mintRoot)return;mintRoot.anim.enabled=true;
+  if(mintState!==name){mintRoot.anim.baseLayer.transition(name,.25);mintState=name;}}
+async function loadMint(){mintLoading=true;$('info').textContent='Mint人物を読み込み中…';
+  try{
+    const t=await(await fetch('./mint-realistic-male.glb.gz.b64?v=fit2')).text();
+    const bin=atob(t.replace(/\s/g,''));const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const url=URL.createObjectURL(new Blob([buf],{type:'model/gltf-binary'}));
+    const asset=new pc.Asset('mint-man','container',{url,filename:'mint-realistic-male.glb'});
+    await new Promise((res,rej)=>{asset.once('load',res);asset.once('error',rej);app.assets.add(asset);app.assets.load(asset);});
+    mintRoot=asset.resource.instantiateRenderEntity();
+    mintRoot.name='mintMan';app.root.addChild(mintRoot);
+    // metallic既定(ORMマップ×係数1)だと服や肌が暗く沈むため係数を下げ、明るさを少し持ち上げる
+    mintRoot.findComponents('render').forEach(r=>r.meshInstances.forEach(mi=>{const m=mi.material;
+      if(m){m.metalness=.08;m.gloss=Math.min(1,(m.gloss??.6)+.15);
+        if(m.diffuse)m.diffuse=new pc.Color(1.06,1.06,1.06);m.update();}}));
+    mintRoot.addComponent('anim',{activate:true});
+    asset.resource.animations.forEach(a=>{const tr=a.resource||a;mintRoot.anim.assignAnimation(tr.name,tr);});
+    ['Hips','Spine','Chest','Neck','Head','LeftUpperArm','LeftLowerArm','LeftHand','RightUpperArm','RightLowerArm','RightHand',
+     'LeftUpperLeg','LeftLowerLeg','LeftFoot','RightUpperLeg','RightLowerLeg','RightFoot']
+     .forEach(n=>mintBones[n]=mintRoot.findByName(n));
+    // ヘルメット後付け(頭ボーン追従)
+    helmet=new pc.Entity('helmet');const hm=mat(.05,.05,.06);hm.gloss=.85;hm.metalness=.1;hm.update();
+    const shell=new pc.Entity();shell.addComponent('render',{type:'sphere'});shell.render.material=hm;
+    shell.setLocalScale(.28,.31,.33);shell.setLocalPosition(0,.09,.005);helmet.addChild(shell);
+    const visor=new pc.Entity();visor.addComponent('render',{type:'box'});
+    const vm=mat(.10,.16,.22);vm.gloss=.95;vm.update();visor.render.material=vm;
+    visor.setLocalScale(.24,.09,.06);visor.setLocalPosition(0,.10,.155);helmet.addChild(visor);
+    helmet.enabled=false;mintBones.Head.addChild(helmet);
+    mintRoot.enabled=mode==='mint';mintState='idle-subtle';$('info').textContent='Mint人物 表示中';
+    const q=new URLSearchParams(location.search);
+    if(q.get('pose')==='ride'){mintRide=true;mintRoot.anim.enabled=false;}
+    else if(q.get('anim'))playMint(q.get('anim'));
+    if(q.get('helmet'))helmet.enabled=true;
+  }catch(e){$('info').textContent='エラー: Mint人物の読み込み失敗 '+e.message;console.error(e);}
+  mintLoading=false;}
+// 乗車姿勢: 仮バイクの座面(0,.75,-.18)・グリップ(±.28,.93,.44)・ステップ(±.21,.40,-.02)へCCDで手足を合わせる
+const _v1=new pc.Vec3(),_v2=new pc.Vec3(),_v3=new pc.Vec3(),_q1=new pc.Quat(),_q2=new pc.Quat();
+function aimBone(bone,end,target){ // boneを回してendをtargetへ寄せる(ワールド空間CCD 1回分)
+  const bp=bone.getPosition(),ep=end.getPosition();
+  _v1.copy(ep).sub(bp).normalize();_v2.copy(target).sub(bp).normalize();
+  const d=Math.min(1,Math.max(-1,_v1.dot(_v2)));if(d>.9995)return;
+  _v3.cross(_v1,_v2);if(_v3.lengthSq()<1e-8)return;_v3.normalize();
+  _q1.setFromAxisAngle(_v3,Math.acos(d)*180/Math.PI);
+  _q2.copy(bone.getRotation());bone.setRotation(_q1.mul(_q2));}
+function poseRide(){if(!mintRoot||!mintBones.Hips)return;
+  mintBones.Hips.setLocalPosition(0,.84,-.14);
+  mintBones.Hips.setLocalEulerAngles(8,0,0);
+  mintBones.Spine.setLocalEulerAngles(10,0,0);
+  mintBones.Chest.setLocalEulerAngles(12,0,0);
+  mintBones.Neck.setLocalEulerAngles(-14,0,0);
+  mintBones.Head.setLocalEulerAngles(-8,0,0);
+  // 初期の曲げ方向(肘は後ろ、膝は前)を決めてからCCDで詰める
+  for(const s of['Left','Right']){const x=s==='Left'?1:-1;
+    mintBones[s+'UpperArm'].setLocalEulerAngles(-38,0,-14*x);
+    mintBones[s+'LowerArm'].setLocalEulerAngles(-18,0,0);
+    mintBones[s+'UpperLeg'].setLocalEulerAngles(-52,0,4*x);
+    mintBones[s+'LowerLeg'].setLocalEulerAngles(58,0,0);
+    mintBones[s+'Foot'].setLocalEulerAngles(-6,0,0);}
+  const targets={LeftHand:new pc.Vec3(.28,.93,.44),RightHand:new pc.Vec3(-.28,.93,.44),
+                 LeftFoot:new pc.Vec3(.21,.42,-.02),RightFoot:new pc.Vec3(-.21,.42,-.02)};
+  for(let i=0;i<10;i++)for(const s of['Left','Right']){
+    aimBone(mintBones[s+'LowerArm'],mintBones[s+'Hand'],targets[s+'Hand']);
+    aimBone(mintBones[s+'UpperArm'],mintBones[s+'Hand'],targets[s+'Hand']);
+    aimBone(mintBones[s+'LowerLeg'],mintBones[s+'Foot'],targets[s+'Foot']);
+    aimBone(mintBones[s+'UpperLeg'],mintBones[s+'Foot'],targets[s+'Foot']);}
+}
+
 let f=0,acc=0;
-app.on('update',dt=>{dt=Math.min(dt,.05);man.update(dt);crowd.forEach(c=>c.update(dt));
-  const riding=man.anim==='ride'||man.anim==='dismount';bike.forEach(b=>b.enabled=riding);
-  const r=yaw*Math.PI/180;cam.setPosition(Math.sin(r)*dist,1.35,Math.cos(r)*dist);cam.lookAt(0,.9,0);
-  f++;acc+=dt;if(acc>.5){$('info').textContent=Math.round(f/acc)+' FPS、主人公 '+man.triangles()+' 三角形';f=acc=0;}});
+app.on('update',dt=>{dt=Math.min(dt,.05);
+  if(mode==='legacy'){man.update(dt);crowd.forEach(c=>c.update(dt));}
+  if(mode==='mint'&&mintRide)poseRide();
+  const riding=mode==='mint'?mintRide:(man.anim==='ride'||man.anim==='dismount');
+  bike.forEach(b=>b.enabled=riding);
+  const r=yaw*Math.PI/180,pr=pitch*Math.PI/180;
+  cam.setPosition(Math.sin(r)*Math.cos(pr)*dist,.95+Math.sin(pr)*dist,Math.cos(r)*Math.cos(pr)*dist);
+  cam.lookAt(0,.9,0);
+  f++;acc+=dt;if(acc>.5){$('info').textContent=Math.round(f/acc)+' FPS、'+
+    (mode==='mint'?'Mint人物 '+MINT_TRIS.toLocaleString()+' 三角形':'主人公 '+man.triangles()+' 三角形');f=acc=0;}});
 const size=()=>{const v=$('view');app.graphicsDevice.resizeCanvas(v.clientWidth,v.clientHeight);};
 addEventListener('resize',size);size();app.start();
+if(new URLSearchParams(location.search).get('mode')==='mint')setMode('mint');
 }catch(e){$('info').textContent='エラー: '+e.message;console.error(e);}
 </script></body></html>
