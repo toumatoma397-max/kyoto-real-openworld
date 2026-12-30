@@ -9,6 +9,7 @@ import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
+import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { createBike } from './bike.js?v=gapfix2';
 import { createGtr, GTR_PARK } from './gtr.js?v=gapfix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
@@ -152,6 +153,8 @@ const MATS = {
   water: mat(0.16, 0.34, 0.48, { gloss: 0.9, opacity: 0.94 }),
   bridge: Object.assign(mat(0.55, 0.54, 0.5), { cull: pc.CULLFACE_NONE }),       // 橋桁・橋脚・橋台（コンクリート）
   bridgeRail: Object.assign(mat(0.62, 0.65, 0.68, { metalness: 0.6, gloss: 0.55 }), { cull: pc.CULLFACE_NONE }), // 欄干
+  bridgeWood: Object.assign(mat(0.55, 0.48, 0.40), { cull: pc.CULLFACE_NONE }), // 渡月橋の桁側面（木桁風、色推定）
+  bridgeRailWood: Object.assign(mat(0.60, 0.48, 0.32), { cull: pc.CULLFACE_NONE }), // 渡月橋の高欄（檜材風、色推定）
 };
 
 let world = null;
@@ -211,6 +214,25 @@ function disposeWindow() {
   for (const e of windowEntities) e.destroy();
   windowEntities = [];
 }
+// 観光名所（landmarks.js）。補助実位置データは一度だけ読み、届いたら現在の窓へ足す
+let landmarkEntities = [], landmarkExtra = null;
+const LANDMARK_MATS = {
+  landmark: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }),
+  landmarkGold: Object.assign(mat(1, 1, 1, { metalness: 0.55, gloss: 0.6 }), { vertexColors: true, cull: pc.CULLFACE_NONE }),
+};
+function addLandmarks() {
+  for (const e of landmarkEntities) e.destroy();
+  landmarkEntities = [];
+  if (!world) return;
+  const lm = buildLandmarks(world, landmarkExtra);
+  if (!lm) return;
+  for (const [kind, data] of Object.entries(lm.kinds)) {
+    const e = addMesh(data, LANDMARK_MATS[kind], kind, true);
+    if (e) landmarkEntities.push(e);
+  }
+}
+fetch('./data/landmarks.json?v=landmark1').then((r) => r.ok ? r.json() : null)
+  .then((d) => { landmarkExtra = d; addLandmarks(); }).catch(() => { /* 補助データ無しでも本体は描く */ });
 const landuseLoader = createLanduseLoader();
 const horizonLoader = createHorizonLoader();
 let horizonData = null, horizonEntity = null;
@@ -234,7 +256,7 @@ function buildWindow(tiles, center, landSample = null) {
   };
   addChunks(world.chunks, MATS);
   const cityDetail = new URLSearchParams(location.search).get('city') !== 'plain';
-  addChunks(buildBuildings(world, CHUNK, { detail: cityDetail }).chunks,
+  addChunks(buildBuildings(world, CHUNK, { detail: cityDetail, skipIds: landmarkSkipIds(world) }).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
       roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2],
       detail: fx.detail, detailDark: fx.detailDark,
@@ -271,6 +293,7 @@ function buildWindow(tiles, center, landSample = null) {
       signMat, 'sanga_sign');
     if (sign) windowEntities.push(sign);
   }
+  addLandmarks();
   // 標示は即時、実位置オブジェクトは読み込み後に差し替える
   addRoadside({ points: [], lines: [] });
   const token = ++roadsideToken;

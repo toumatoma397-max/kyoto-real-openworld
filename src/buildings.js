@@ -29,6 +29,7 @@ export function buildBuildings(world, chunkM = 500, opts = {}) {
   for (const b of world.buildings) {
     if (b.custom) continue; // 駅舎などは station.js が描く
     if (String(b.id) === 'relation/10147979') continue; // サンガスタジアムは sanga-stadium.js
+    if (opts.skipIds?.has(String(b.id).split('#')[0])) continue; // 観光名所は landmarks.js（衝突はfootprint維持）
     const key = `${Math.round((b.minX + b.maxX) / 2 / chunkM)},${Math.round((b.minZ + b.maxZ) / 2 / chunkM)}`;
     if (!chunks.has(key)) chunks.set(key, { wall0: mesh(), wall1: mesh(), wall2: mesh(), wall3: mesh(), wall4: mesh(), roof: mesh(), roof2: mesh(), roof3: mesh(), detail: mesh(), detailDark: mesh(), signBand: { ...mesh(), colors: [], curColor: [1, 1, 1, 1] } });
     const c = chunks.get(key);

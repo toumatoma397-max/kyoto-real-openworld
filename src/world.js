@@ -391,7 +391,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
   const chunks = new Map();
   const get = (cx, cz) => {
     const key = `${cx},${cz}`;
-    if (!chunks.has(key)) chunks.set(key, { road: mesh(), roadLight: mesh(), roadDirt: mesh(), rail: mesh(), sleeper: mesh(), steel: mesh(), water: mesh(), terrain: mesh(), skirt: mesh(), bridge: mesh(), bridgeRail: mesh() });
+    if (!chunks.has(key)) chunks.set(key, { road: mesh(), roadLight: mesh(), roadDirt: mesh(), rail: mesh(), sleeper: mesh(), steel: mesh(), water: mesh(), terrain: mesh(), skirt: mesh(), bridge: mesh(), bridgeRail: mesh(), bridgeWood: mesh(), bridgeRailWood: mesh() });
     return chunks.get(key);
   };
   function mesh() { return { positions: [], normals: [], uvs: [], colors: [], indices: [] }; }
@@ -446,6 +446,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
       return [-(b[1] - a[1]) / len * hw, (b[0] - a[0]) / len * hw];
     });
     for (let k = 1; k < l.p.length; k++) {
+      if (String(l.id).split('#')[0] === 'way/190871337') continue; // 南禅寺水路閣はlandmarks.js
       const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k], [sx, sz] = side[k - 1], [tx, tz] = side[k];
       const cx = Math.round((ax + bx) / 2 / CHUNK), cz = Math.round((az + bz) / 2 / CHUNK);
       if (Math.abs(cx - center.cx) > 1 || Math.abs(cz - center.cz) > 1) continue; // 3x3の外は描かない
@@ -509,6 +510,9 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
       if (l.bridge && l.kind === 'road') {
         // 橋桁（側面+下面）と欄干。橋面高さは変えない
         const chunkB = get(cx, cz);
+        const woodBridge = String(l.id).split('#')[0] === 'way/28640677'; // 渡月橋
+        const girderMesh = woodBridge ? chunkB.bridgeWood : chunkB.bridge;
+        const railMesh = woodBridge ? chunkB.bridgeRailWood : chunkB.bridgeRail;
         const depth = l._girderDepth ?? 0.8;
         const quad2 = (m, a, b, c, d, n) => {
           const v0 = vert(m, ...a, ...n); vert(m, ...b, ...n); vert(m, ...c, ...n); vert(m, ...d, ...n);
@@ -518,17 +522,17 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
           const e0x = ax + sg * sx * 0.92, e0z = az + sg * sz * 0.92;
           const e1x = bx + sg * tx * 0.92, e1z = bz + sg * tz * 0.92;
           const lenS = Math.hypot(sx, sz) || 1, nx = sg * sx / lenS, nz = sg * sz / lenS;
-          quad2(chunkB.bridge, [e0x, y0, e0z], [e1x, y1, e1z], [e0x, y0 - depth, e0z], [e1x, y1 - depth, e1z], [nx, 0, nz]);
+          quad2(girderMesh, [e0x, y0, e0z], [e1x, y1, e1z], [e0x, y0 - depth, e0z], [e1x, y1 - depth, e1z], [nx, 0, nz]);
           // 欄干: 上桟+中桟+支柱（外向き面、両面素材）
           const r0x = ax + sg * sx * 0.97, r0z = az + sg * sz * 0.97;
           const r1x = bx + sg * tx * 0.97, r1z = bz + sg * tz * 0.97;
-          quad2(chunkB.bridgeRail, [r0x, y0 + 1.05, r0z], [r1x, y1 + 1.05, r1z], [r0x, y0 + 0.92, r0z], [r1x, y1 + 0.92, r1z], [nx, 0, nz]);
-          quad2(chunkB.bridgeRail, [r0x, y0 + 0.58, r0z], [r1x, y1 + 0.58, r1z], [r0x, y0 + 0.5, r0z], [r1x, y1 + 0.5, r1z], [nx, 0, nz]);
-          quad2(chunkB.bridgeRail, [r0x, y0 + 1.05, r0z], [r0x + (r1x - r0x) * 0.08, y0 + (y1 - y0) * 0.08 + 1.05, r0z + (r1z - r0z) * 0.08],
+          quad2(railMesh, [r0x, y0 + 1.05, r0z], [r1x, y1 + 1.05, r1z], [r0x, y0 + 0.92, r0z], [r1x, y1 + 0.92, r1z], [nx, 0, nz]);
+          quad2(railMesh, [r0x, y0 + 0.58, r0z], [r1x, y1 + 0.58, r1z], [r0x, y0 + 0.5, r0z], [r1x, y1 + 0.5, r1z], [nx, 0, nz]);
+          quad2(railMesh, [r0x, y0 + 1.05, r0z], [r0x + (r1x - r0x) * 0.08, y0 + (y1 - y0) * 0.08 + 1.05, r0z + (r1z - r0z) * 0.08],
             [r0x, y0, r0z], [r0x + (r1x - r0x) * 0.08, y0 + (y1 - y0) * 0.08, r0z + (r1z - r0z) * 0.08], [nx, 0, nz]);
         }
         // 桁下面
-        quad2(chunkB.bridge,
+        quad2(girderMesh,
           [ax + sx * 0.92, y0 - depth, az + sz * 0.92], [bx + tx * 0.92, y1 - depth, bz + tz * 0.92],
           [ax - sx * 0.92, y0 - depth, az - sz * 0.92], [bx - tx * 0.92, y1 - depth, bz - tz * 0.92], [0, -1, 0]);
       }
