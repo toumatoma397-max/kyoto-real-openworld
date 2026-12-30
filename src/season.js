@@ -96,6 +96,31 @@ export const particleSizeFor = (kind, rnd = Math.random) =>
 export const forestCapFor = (quality) =>
   quality === 'high' ? 2600 : quality === 'standard' ? 1600 : 900;
 
+// 川沿い植生（Module 10 riverside-vegetation）。実在木は既存code=3が通常表示、
+// こちらは推定植生（既定OFF、設定「川辺植生」）の色・上限・LOD。
+export const RIVERSIDE_KINDS = ['reed', 'susuki', 'shrub', 'tree'];
+export const riversideCapFor = (quality) =>
+  quality === 'high' ? 1400 : quality === 'standard' ? 900 : 500;
+// 窓中心からの距離LOD: 0近(細部) 1中 2遠(間引き・簡略)
+export const riversideLodFor = (dist) => dist < 350 ? 0 : dist < 800 ? 1 : 2;
+export function riversideColor(kind, season, hash = 0.5, snow = 0) {
+  let c;
+  if (kind === 'shrub' || kind === 'tree') {
+    c = canopyColor(season, hash, { evergreen: kind === 'shrub' && hash > 0.6, snow: snow * 0.5 }).slice(0, 3);
+  } else if (season === 'winter') {
+    c = kind === 'susuki' ? [0.72, 0.62, 0.42] : [0.62, 0.56, 0.38]; // 冬枯れ
+  } else if (season === 'autumn') {
+    c = kind === 'susuki' ? [0.78, 0.66, 0.40] : [0.58, 0.52, 0.26]; // 穂が金色
+  } else if (season === 'spring') {
+    c = kind === 'susuki' ? [0.52, 0.62, 0.32] : [0.40, 0.60, 0.30]; // 新芽
+  } else {
+    c = kind === 'susuki' ? [0.42, 0.58, 0.28] : [0.30, 0.52, 0.26];
+  }
+  if (snow > 0) c = mix(c, [0.92, 0.94, 0.98], clamp(snow, 0, 1) * 0.45);
+  const v = 0.9 + hash * 0.2;
+  return [clamp(c[0] * v, 0, 1), clamp(c[1] * v, 0, 1), clamp(c[2] * v, 0, 1), 1];
+}
+
 // 河川構造物レコード正規化（ChatGPT版の既知バグ修正: type省略記法ではなく
 // record.type を明示的に読む）
 export function normalizeRiverRecord(record) {

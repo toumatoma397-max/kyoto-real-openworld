@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { seasonForDate, resolveSeason, canopyColor, canopyScale, isEvergreen,
   seasonalGroundColor, particleKindFor, particleCapFor, particleSizeFor, forestCapFor,
-  normalizeRiverRecord } from '../src/season.js';
+  normalizeRiverRecord, riversideCapFor, riversideLodFor, riversideColor } from '../src/season.js';
 import { terrainColor } from '../src/landuse.js';
 import { buildWorld } from '../src/world.js';
 import { buildRoadside } from '../src/roadside.js';
@@ -71,7 +71,7 @@ for (const c of autumnRs.chunks.values()) {
   assert.equal(c.canopy.colors.length, c.canopy.positions.length / 3 * 4);
 }
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(index.includes('main.js?v=petalfix1'), 'petalfix1 cache bust');
+assert.ok(index.includes('main.js?v=riverside1'), 'riverside1 cache bust');
 console.log('PASS seasonriver', { banks: autumnRs.stats.banks, riverGrass: autumnRs.stats.riverGrass,
   riverStairs: autumnRs.stats.riverStairs, forest: forestRs.stats.forestTrees });
 // 設定パネルが横画面で全項目へ届く（スクロール可能）
@@ -80,5 +80,21 @@ assert.ok(index.includes('overflow-y:auto') && index.includes('touch-action:pan-
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 assert.ok(mainSrc.includes("settingsPanel.addEventListener(ev"), 'panel touch not stolen by game');
 assert.ok(mainSrc.includes('> 12) return; // スクロール'), 'tap vs scroll distinction');
-for (const label of ['季節：', '推定森林：', 'みんなで走る']) assert.ok(mainSrc.includes(label), label);
+for (const label of ['季節：', '推定森林：', '川辺植生：', 'みんなで走る']) assert.ok(mainSrc.includes(label), label);
 console.log('PASS settingscroll');
+
+// Module 10 riverside-vegetation: 推定既定OFF、ONで生成、上限・LOD・季節色
+assert.equal(autumnRs.stats.riverside, 0, 'riverside estimated default OFF');
+const riverRs = buildRoadside(world, objects,
+  { season: 'winter', showRiverside: true, landSample: () => 3, quality: 'lite', snowAmount: 0.5 });
+assert.ok(riverRs.stats.riverside > 0, 'riverside ON generates');
+assert.ok(riverRs.stats.riverside <= riversideCapFor('lite'), 'riverside cap respected');
+assert.ok(riversideCapFor('lite') < riversideCapFor('high'));
+assert.equal(riversideLodFor(100), 0); assert.equal(riversideLodFor(500), 1); assert.equal(riversideLodFor(1200), 2);
+const winterReed = riversideColor('reed', 'winter', 0.5);
+const summerReed = riversideColor('reed', 'summer', 0.5);
+assert.ok(winterReed[0] > summerReed[0] && winterReed[1] < 0.65, 'winter withered reed');
+for (const c of riverRs.chunks.values())
+  assert.equal(c.canopy.colors.length, c.canopy.positions.length / 3 * 4, 'canopy colors aligned');
+assert.ok(mainSrc.includes("kr-riverside"), 'riverside setting persisted');
+console.log('PASS riverside', { riverside: riverRs.stats.riverside, skipped: riverRs.stats.riversideSkipped });

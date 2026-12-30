@@ -3,7 +3,7 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=tunnelfix1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=riverside1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
@@ -15,7 +15,7 @@ import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1'
 import { createBike } from './bike.js?v=lampface1';
 import { createGtr, GTR_PARK } from './gtr.js?v=gtrphysics1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=gtrphysics1';
-import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multi1';
+import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
@@ -35,7 +35,7 @@ import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
 import { createPrecip } from './precip.js?v=precip3d1';
 import { SEASON_PRESETS, SEASON_LABELS, resolveSeason, particleKindFor, particleCapFor,
-  createSeasonParticles, waterFlowTexture } from './season.js?v=petalfix1';
+  createSeasonParticles, waterFlowTexture } from './season.js?v=riverside1';
 
 
 const canvas = document.getElementById('app');
@@ -231,13 +231,16 @@ let seasonPreset = seasonStore();
 let seasonNow = resolveSeason(seasonPreset).season;
 let showForest = false;
 try { showForest = localStorage.getItem('kr-forest') === 'on'; } catch { /* 既定OFF */ }
+// 川辺植生（Module 10、推定植生。既定OFF、実在木は通常表示で分離）
+let showRiverside = false;
+try { showRiverside = localStorage.getItem('kr-riverside') === 'on'; } catch { /* 既定OFF */ }
 let lastLandSample = null, lastBuildArgs = null;
 function addRoadside(objects) {
   for (const e of roadsideEntities) destroyMeshEntity(e);
   roadsideEntities = [];
   lastRoadsideObjects = objects;
   currentRoadside = buildRoadside(world, objects, { showEstimated, season: seasonNow,
-    showForest, landSample: lastLandSample, quality: mode,
+    showForest, showRiverside, landSample: lastLandSample, quality: mode,
     snowAmount: Math.max(snowCover, seasonNow === 'winter' && weatherPreset === 'snow' ? 0.7 : 0) });
   for (const [key, c] of currentRoadside.chunks)
     for (const [kind, material] of Object.entries(ROADSIDE_MATS)) {
@@ -701,7 +704,7 @@ function applyQuality(next) {
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');
   refreshTimeWeather(); // 環境反射の強さと雨雪粒子数を画質に合わせ直す
-  if (showForest && world) addRoadside(lastRoadsideObjects); // 推定森林の密度を画質に合わせる
+  if ((showForest || showRiverside) && world) addRoadside(lastRoadsideObjects); // 推定森林・川辺植生の密度を画質に合わせる
   try { motionBlur.setSuspended(mode === 'high'); } catch { /* 初期化前は無視 */ }
   frame?.destroy();
   frame = null;
@@ -987,7 +990,7 @@ function updateMultiplayer(dt) {
   for (const [id, r] of remoteVehicles) {
     if (!seen.has(id)) { r.root.destroy(); remoteVehicles.delete(id); }
   }
-  multiStatusEl.textContent = `接続中・相手${multiplayer.tracker.size}人（表示${peers.length}台）`;
+  multiStatusEl.textContent = `${multiplayer.statusText()}（表示${peers.length}台）`;
 }
 // 時間帯・天候ボタン（右上スタックの続き。選択は端末に保存する）
 const timeBtn = actionButton(`時間：${TIME_LABELS[timePreset]}`, 286, () => {
@@ -1019,6 +1022,12 @@ actionButton(`推定森林：${showForest ? '入' : '切'}`, 0, (el) => {
   showForest = !showForest;
   el.textContent = `推定森林：${showForest ? '入' : '切'}`;
   try { localStorage.setItem('kr-forest', showForest ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
+  if (world) addRoadside(lastRoadsideObjects);
+});
+actionButton(`川辺植生：${showRiverside ? '入' : '切'}`, 0, (el) => {
+  showRiverside = !showRiverside;
+  el.textContent = `川辺植生：${showRiverside ? '入' : '切'}`;
+  try { localStorage.setItem('kr-riverside', showRiverside ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
   if (world) addRoadside(lastRoadsideObjects);
 });
 const seasonParticles = createSeasonParticles(pc, app);

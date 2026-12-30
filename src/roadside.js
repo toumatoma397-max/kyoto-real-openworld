@@ -8,7 +8,7 @@
 import { clamp } from './util.js?v=util1';
 import { pointParts, ROADSIDE_DETAIL_DEFAULTS } from './roadside-details.js?v=citymod1';
 import { buildEstimatedRecords } from './estimated-detail.js?v=citymod1';
-import { canopyColor, canopyScale, isEvergreen, leafLitterColor, forestCapFor, normalizeRiverRecord } from './season.js?v=seasonriver1';
+import { canopyColor, canopyScale, isEvergreen, leafLitterColor, forestCapFor, normalizeRiverRecord, riversideCapFor, riversideLodFor, riversideColor } from './season.js?v=riverside1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];
@@ -128,7 +128,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
     barriers: 0, skipped: 0, vending: 0, busStops: 0, benches: 0, bollards: 0,
     cycleBarriers: 0, gates: 0, retainingWalls: 0, retainingSkipped: 0,
     estimatedPoles: 0, estimatedWires: 0, estimatedCurbs: 0, estimatedDrainage: 0,
-    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0 };
+    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0, riverside: 0, riversideSkipped: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -797,6 +797,91 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
           }
           stats.riverStairs++;
         }
+      }
+    }
+  }
+
+
+  // ---- 川沿い植生（Module 10 riverside-vegetation。推定植生は既定OFF、
+  //      設定「川辺植生」でON。実在木は上のcode=3が通常表示で分離。
+  //      水面(w/2内)・護岸斜面(+1.7まで)・道路・建物と重ならない位置だけ。
+  //      草本は細い束＋穂、低木・水辺の木は丸い樹冠（既存octa再利用）。
+  //      窓中心からの距離LODと画質上限で性能を守る） ----
+  if (options.showRiverside) {
+    const cap = riversideCapFor(options.quality || 'standard');
+    const land = options.landSample || null;
+    const centerX = ccx * 500, centerZ = ccz * 500;
+    outerR:
+    for (const l of world.lines) {
+      if (l.kind !== 'water' || l.w < 6) continue;
+      const step = options.quality === 'high' ? 6 : options.quality === 'standard' ? 8 : 11;
+      let carry = step / 2; // 細分化された水路点列を沿線距離でサンプリング
+      for (let k = 1; k < l.p.length; k++) {
+        const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];
+        const segLen = Math.hypot(bx - ax, bz - az);
+        if (segLen < 0.01) continue;
+        const dx = (bx - ax) / segLen, dz = (bz - az) / segLen;
+        const px = -dz, pz = dx;
+        for (let sPos = carry; sPos < segLen; sPos += step) {
+          if (stats.riverside >= cap) break outerR;
+          for (const side of [1, -1]) {
+            if (stats.riverside >= cap) break outerR;
+            const hsh = hashStr(`${Math.round(ax + dx * sPos)},${Math.round(az + dz * sPos)},${side}`);
+            const th = (hsh % 1000) / 1000;
+            if (th > 0.62) continue;
+            const off = side * (l.w / 2 + 2.3 + ((hsh >> 4) % 100) / 100 * 3.2);
+            const x = ax + dx * sPos + px * off, z = az + dz * sPos + pz * off;
+            if (!inWin(x, z, 0)) continue;
+            const dist = Math.hypot(x - centerX, z - centerZ);
+            const lod = riversideLodFor(dist);
+            if (lod === 2 && th > 0.3) continue;
+            const gy = world.tri(x, z);
+            if (land && land(x, z) === 6) { stats.riversideSkipped++; continue; }
+            if (world.roadAt(x, z, gy + 1.2)) { stats.riversideSkipped++; continue; }
+            if (world.collisionAt(x, z, gy, 0.4)?.kind === 'building') { stats.riversideSkipped++; continue; }
+            const kind = th < 0.34 ? 'reed' : th < 0.5 ? 'susuki' : th < 0.58 ? 'shrub' : 'tree';
+            const c = get(x, z);
+            if (kind === 'reed' || kind === 'susuki') {
+              const blades = lod === 0 ? 7 : lod === 1 ? 4 : 3;
+              const hgt = (kind === 'reed' ? 1.7 : 1.4) * (0.8 + th * 0.5);
+              c.canopy.curColor = riversideColor(kind, season, th, snowAmt);
+              for (let i = 0; i < blades; i++) {
+                const a = (hsh >> (i * 3)) % 628 / 100;
+                const lean = 0.18 + ((hsh >> i) % 10) / 40;
+                beam(c.canopy, [x + Math.cos(a) * 0.14, gy - 0.05, z + Math.sin(a) * 0.14],
+                  [x + Math.cos(a) * lean, gy + hgt * (0.85 + (i % 3) * 0.1), z + Math.sin(a) * lean], 0.035);
+              }
+              // 穂（細長い小塊。板にしない）
+              c.canopy.curColor = riversideColor(kind, season, (th + 0.5) % 1, snowAmt);
+              octa(c.canopy, x, gy + hgt + 0.16, z, 0.09, 0.24, 0.09);
+            } else if (kind === 'shrub') {
+              const r = 0.7 + th * 0.9;
+              c.canopy.curColor = riversideColor(kind, season, th, snowAmt);
+              octa(c.canopy, x, gy + r * 0.75, z, r, r * 0.72, r);
+              if (lod === 0) {
+                c.canopy.curColor = riversideColor(kind, season, (th + 0.33) % 1, snowAmt);
+                octa(c.canopy, x + r * 0.55, gy + r * 0.55, z + r * 0.3, r * 0.62, r * 0.5, r * 0.62);
+              }
+              if (snowAmt > 0.15) {
+                c.canopy.curColor = [0.94, 0.96, 1, 1];
+                octa(c.canopy, x, gy + r * 1.32, z, r * 0.66, r * 0.16 * snowAmt + 0.03, r * 0.66);
+              }
+            } else { // 水辺の樹木（既存樹木生成の再利用、衝突なしの推定）
+              const h = 5.5 + th * 5, crownR = 1.4 + th * 1.6;
+              const evergreen = isEvergreen(th);
+              const cs = canopyScale(season, evergreen);
+              prism(c.trunk, x, z, gy - 0.2, gy + h * 0.48, 0.15, 0.09, 5);
+              c.canopy.curColor = riversideColor(kind, season, th, snowAmt);
+              octa(c.canopy, x, gy + h * 0.74, z, crownR * cs, h * 0.34 * cs, crownR * cs);
+              if (lod === 0) {
+                c.canopy.curColor = riversideColor(kind, season, (th + 0.37) % 1, snowAmt);
+                octa(c.canopy, x + crownR * 0.5, gy + h * 0.6, z, crownR * 0.6 * cs, h * 0.22 * cs, crownR * 0.6 * cs);
+              }
+            }
+            stats.riverside++;
+          }
+        }
+        carry = (carry - segLen) % step; if (carry < 0) carry += step;
       }
     }
   }

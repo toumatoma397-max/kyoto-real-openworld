@@ -8,6 +8,14 @@ export const MULTI = {
   appId: 'kyoto-ride.toumatoma397-max.github.io',
   defaultRoom: 'kyoto-ride-main',
   cdn: 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm',
+  mqttCdn: 'https://cdn.jsdelivr.net/npm/mqtt@5.10.4/+esm',
+  // WebRTCがNAT/回線で確立できない場合の保険。登録・APIキー不要の公開
+  // MQTTブローカーへ位置だけを流す（入の時だけ）。先に繋がった1台を使う。
+  mqttBrokers: [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+    'wss://test.mosquitto.org:8081/mqtt',
+  ],
   sendHz: 10,
   maxPeers: 8,        // 受信・表示する相手の上限（描画は近い順に最大4台）
   maxRender: 4,
@@ -36,6 +44,7 @@ export function validateState(d) {
     light: Math.max(0, Math.min(1, num(d.light) ?? 0)),
     brake: d.brake === true,
     name: sanitizeName(d.name),
+    sid: typeof d._sid === 'string' ? d._sid.slice(0, 32) : '',
   };
 }
 
@@ -116,46 +125,130 @@ export class PeerTracker {
 }
 
 // 接続管理。start()で初めてCDN読み込みと入室をする。
-// onStatus(text) でUIへ状態を返す。失敗してもゲームは止めない。
+// multifix1: Trystero(Nostr+WebRTC)単独では回線/NATで相手が見えない報告が
+// あったため、公開MQTTブローカー経由の位置同期を並行させる二重化にした。
+// どちらか片方が繋がれば相手が見える。重複受信はセッションIDで同一人物に
+// まとめ、PeerTrackerのレート制限で間引く。OFFの間は一切接続・送信しない。
+export function roomIdFor(passphrase) {
+  return passphrase ? `kyoto-ride-pw-${passphrase}` : MULTI.defaultRoom;
+}
+export async function topicForRoom(roomId) {
+  const text = `${MULTI.appId}/${roomId}`;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return `kyoto-ride/v1/${hex.slice(0, 40)}`;
+  } catch {
+    let h = 2166136261;
+    for (const ch of text) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+    return `kyoto-ride/v1/${(h >>> 0).toString(16)}`;
+  }
+}
 export function createMultiplayer({ onStatus = () => {} } = {}) {
   const tracker = new PeerTracker();
-  let room = null, sendAction = null, starting = false, generation = 0;
+  const sessionId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  let room = null, sendAction = null, mqttClient = null, mqttTopic = '';
+  let starting = false, generation = 0, joinedUsers = new Set();
+  let state = 'off', lastError = '', startedAt = 0, roomLabel = '';
+  const statusText = () => {
+    const peers = Math.max(tracker.size, joinedUsers.size);
+    if (state === 'off') return '切断中';
+    if (state === 'starting') return '接続中…（相手を探しています）';
+    if (state === 'failed') return `接続できませんでした${lastError ? `（${lastError}）` : ''}。入を切り替えて再試行`;
+    if (peers > 0) return `${roomLabel}・相手${peers}人`;
+    const waited = Math.round((performance.now() - startedAt) / 1000);
+    return waited >= 12
+      ? `${roomLabel}・相手待ち（${waited}秒）。相手も入＋同じ合言葉か確認`
+      : `${roomLabel}・相手を探しています…`;
+  };
+  const emit = () => onStatus(statusText());
+  const receive = (data, fallbackId) => {
+    const id = (data && typeof data._sid === 'string' && data._sid) || fallbackId;
+    if (!id || id === sessionId) return;
+    if (tracker.receive(id, data, performance.now())) emit();
+  };
+  async function startTrystero(roomId, gen) {
+    const { joinRoom } = await import(/* @vite-ignore */ MULTI.cdn);
+    if (gen !== generation) return false;
+    room = joinRoom({ appId: MULTI.appId }, roomId);
+    const action = room.makeAction('state');
+    sendAction = (st) => { try { action.send(st)?.catch?.(() => {}); } catch { /* 切断中は捨てる */ } };
+    action.onMessage((data, meta) => receive(data, meta?.userId));
+    room.onUserJoin?.(({ userId }) => { joinedUsers.add(userId); emit(); });
+    room.onUserLeave?.(({ userId }) => { joinedUsers.delete(userId); tracker.remove(userId); emit(); });
+    room.onError?.((err) => { lastError = err?.code || 'relay-failed'; emit(); });
+    return true;
+  }
+  async function startMqtt(roomId, gen) {
+    const mod = await import(/* @vite-ignore */ MULTI.mqttCdn);
+    const connect = mod.connect || mod.default?.connect || mod.default;
+    if (typeof connect !== 'function') throw new Error('mqtt-load-failed');
+    mqttTopic = await topicForRoom(roomId);
+    const clients = [];
+    const attempts = MULTI.mqttBrokers.map((url) => new Promise((resolve, reject) => {
+      const client = connect(url, {
+        clientId: `kyoto-ride-${sessionId}-${Math.random().toString(36).slice(2, 6)}`,
+        clean: true, connectTimeout: 7000, reconnectPeriod: 3000, keepalive: 30,
+      });
+      clients.push(client);
+      const timer = setTimeout(() => { try { client.end(true); } catch {} reject(new Error('mqtt-timeout')); }, 8000);
+      client.once('connect', () => { clearTimeout(timer); resolve(client); });
+      client.once('error', (err) => { clearTimeout(timer); try { client.end(true); } catch {} reject(err); });
+    }));
+    const client = await Promise.any(attempts);
+    for (const c of clients) if (c !== client) { try { c.end(true); } catch {} }
+    if (gen !== generation) { try { client.end(true); } catch {} return false; }
+    mqttClient = client;
+    client.subscribe(mqttTopic, { qos: 0 });
+    client.on('message', (topic, payload) => {
+      if (topic !== mqttTopic) return;
+      try { receive(JSON.parse(payload.toString()), ''); } catch { /* 壊れた値は捨てる */ }
+    });
+    client.on('error', (err) => { lastError = 'mqtt-' + (err?.message || 'error').slice(0, 40); emit(); });
+    client.on('offline', () => { lastError = 'mqtt-offline'; emit(); });
+    return true;
+  }
   return {
     tracker,
-    get connected() { return !!room; },
+    get connected() { return state === 'on'; },
+    statusText,
     async start({ name = '', passphrase = '' } = {}) {
-      if (room || starting) return true;
-      starting = true;
+      if (state === 'on' || starting) return true;
+      starting = true; state = 'starting'; lastError = ''; startedAt = performance.now();
+      roomLabel = passphrase ? '合言葉部屋' : 'みんなの部屋';
       const gen = ++generation;
-      onStatus('接続中…');
-      try {
-        const { joinRoom } = await import(/* @vite-ignore */ MULTI.cdn);
-        if (gen !== generation) { starting = false; return false; }
-        const roomId = passphrase ? `kyoto-ride-pw-${passphrase}` : MULTI.defaultRoom;
-        room = joinRoom({ appId: MULTI.appId }, roomId);
-        const action = room.makeAction('state');
-        sendAction = (state) => { try { action.send(state); } catch { /* 切断中は捨てる */ } };
-        action.onMessage((data, { userId }) => tracker.receive(userId, data, performance.now()));
-        room.onUserLeave(({ userId }) => tracker.remove(userId));
-        room.onError?.((err) => onStatus(`接続エラー（${err?.code || '不明'}）`));
-        onStatus(passphrase ? '合言葉部屋に接続中' : 'みんなの部屋に接続中');
-        starting = false;
-        return true;
-      } catch (err) {
-        console.warn('multiplayer start failed', err);
-        room = null; sendAction = null; starting = false;
-        onStatus('接続できませんでした（通信環境を確認）');
+      emit();
+      const roomId = roomIdFor(passphrase);
+      const results = await Promise.allSettled([startTrystero(roomId, gen), startMqtt(roomId, gen)]);
+      starting = false;
+      if (gen !== generation) return false;
+      const ok = results.some((r) => r.status === 'fulfilled' && r.value);
+      if (!ok) {
+        state = 'failed';
+        lastError = results.map((r) => r.status === 'rejected' ? (r.reason?.message || 'error') : '').filter(Boolean).join('/').slice(0, 60);
+        emit();
         return false;
       }
+      state = 'on';
+      emit();
+      return true;
     },
     async stop() {
       generation++;
-      const r = room;
-      room = null; sendAction = null; starting = false;
-      tracker.peers.clear();
+      const r = room, m = mqttClient;
+      room = null; sendAction = null; mqttClient = null; starting = false;
+      state = 'off'; joinedUsers.clear(); tracker.peers.clear();
+      try { m?.end(true); } catch { /* 既に切れている */ }
       try { await r?.leave(); } catch { /* 既に切れている */ }
-      onStatus('切断しました');
+      emit();
     },
-    send(state) { if (sendAction) sendAction(state); },
+    send(st) {
+      if (state !== 'on') return;
+      const payload = { ...st, _sid: sessionId };
+      if (sendAction) sendAction(payload);
+      if (mqttClient?.connected) {
+        try { mqttClient.publish(mqttTopic, JSON.stringify(payload), { qos: 0 }); } catch { /* 切断中は捨てる */ }
+      }
+    },
   };
 }
