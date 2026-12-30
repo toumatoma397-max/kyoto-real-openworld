@@ -16,7 +16,9 @@ import { createBike } from './bike.js?v=lampface1';
 import { createGtr, GTR_PARK } from './gtr.js?v=lampface1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multi1';
-import { createPerson, stepWalkSpeed } from './person.js?v=person1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
+import { createPerson, stepWalkSpeed } from './person.js?v=person1';
+import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
+  createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -162,6 +164,11 @@ const MATS = {
   tunnelRoad: mat(0.16, 0.16, 0.17, { gloss: 0.15 }), // トンネル内路面（暗い舗装）
 };
 
+// 雪のでこぼこ（プロシージャルノイズbump）。積雪量で強さが変わる
+const snowBumpTex = snowNoiseTexture(pc, app);
+for (const m of [roadMat, terrainMat, MATS.roadLight, MATS.roadDirt]) {
+  m.bumpMap = snowBumpTex; m.bumpMapFactor = 0; m.update();
+}
 let world = null;
 function addMesh(data, material, name, castShadows = false, ownMaterial = false) {
   if (!data.indices.length) return null;
@@ -501,6 +508,27 @@ person.load();
 let walkMode = false;
 let walkSpeed = 0;
 let parkedBike = null; // 徒歩中のバイク駐車位置
+// 車体の雪付着（タンク・シート・テール上の白い塊。積雪量で不透明度が変わる）
+const snowCapMat = new pc.StandardMaterial();
+snowCapMat.diffuse = new pc.Color(0.93, 0.95, 1.0);
+snowCapMat.gloss = 0.35; snowCapMat.opacity = 0; snowCapMat.blendType = pc.BLEND_NORMAL;
+snowCapMat.update();
+const snowCap = new pc.Entity('bike-snow-cap');
+for (const [sx, sy, sz, x, y, z] of [
+  [0.34, 0.07, 0.55, 0, 1.02, -0.18], // タンク上
+  [0.30, 0.06, 0.62, 0, 0.94, 0.38],  // シート〜テール上
+  [0.40, 0.05, 0.30, 0, 0.86, -0.72], // フロントカウル上
+]) {
+  const cap = new pc.Entity();
+  cap.addComponent('render', { type: 'sphere', material: snowCapMat, castShadows: false });
+  cap.setLocalScale(sx, sy, sz); cap.setLocalPosition(x, y, z);
+  snowCap.addChild(cap);
+}
+snowCap.enabled = false;
+body.addChild(snowCap);
+const tireTracks = createTireTracks(pc, app);
+const snowSpray = createSnowSpray(pc, app);
+const groundAO = createGroundAO(pc, app);
 const gtr = createGtr(pc, app, app.root); // 駅ロータリーに駐車。乗り換えで運転可能
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
@@ -1199,17 +1227,27 @@ bigmap = createBigMap({
 if (destination) setDestination(destination);
 // ---- 濡れ路面 ----
 let wetness = weatherPreset === 'rain' ? 0.6 : 0, wetApplied = -1;
-const wetBase = { road: [1, 1, 1], roadLight: [0.62, 0.61, 0.58], roadDirt: [0.45, 0.38, 0.27] };
-function applyWetness() {
-  if (Math.abs(wetness - wetApplied) < 0.01) return;
-  wetApplied = wetness;
-  for (const kind of ['road', 'roadLight', 'roadDirt']) {
-    const p = wetMaterialParams(kind, wetness);
-    const m = MATS[kind], b = wetBase[kind];
+let snowCover = weatherPreset === 'snow' ? 0.55 : 0, snowApplied = -1;
+const wetBase = { road: [1, 1, 1], roadLight: [0.62, 0.61, 0.58], roadDirt: [0.45, 0.38, 0.27], terrain: [1, 1, 1] };
+function applyWetness() { // 雨濡れ+積雪を合成（乾・雪なしは従来と完全一致）
+  if (Math.abs(wetness - wetApplied) < 0.01 && Math.abs(snowCover - snowApplied) < 0.01) return;
+  wetApplied = wetness; snowApplied = snowCover;
+  const daylight = Math.min(1, (twCur?.sunIntensity ?? 1) / 1.2);
+  for (const kind of ['road', 'roadLight', 'roadDirt', 'terrain']) {
+    const wet = kind === 'terrain' ? null : wetMaterialParams(kind, wetness);
+    const p = snowMaterialParams(kind, snowCover, wet, wetBase[kind]);
+    const m = MATS[kind];
     m.gloss = p.gloss; m.metalness = p.metalness;
-    m.diffuse.set(b[0] * p.diffuseScale, b[1] * p.diffuseScale, b[2] * p.diffuseScale);
+    m.diffuse.set(p.diffuse[0], p.diffuse[1], p.diffuse[2]);
+    // 雪の透け感（簡易SSS）: 昼だけわずかに青白く
+    const e = p.emissiveScale * daylight;
+    m.emissive.set(e * 0.85, e * 0.92, e);
+    m.bumpMapFactor = p.bumpFactor;
     m.update();
   }
+  snowCap.enabled = snowCover > 0.04;
+  snowCapMat.opacity = Math.min(0.92, snowCover * 1.1);
+  snowCapMat.update();
 }
 applyWetness();
 
@@ -1222,6 +1260,7 @@ app.on('update', (dt) => {
     return;
   }
   wetness = updateWetness(wetness, weatherPreset, rawDt);
+  snowCover = updateSnowCover(snowCover, weatherPreset, rawDt);
   applyWetness();
   perf.add(mode, rawDt);
   const k = app.keyboard;
@@ -1248,7 +1287,7 @@ app.on('update', (dt) => {
     const prevX = pos.x, prevZ = pos.z, prevHeading = heading;
     pr = { ...pr, ...carPhys.update(dt, { gas, brake, steer }, {
       ground: (x, z, refY) => world.surfaceAt(x, z, refY),
-      frictionScale: wetFrictionScale(carPhys.state.surface, wetness),
+      frictionScale: wetFrictionScale(carPhys.state.surface, wetness) * snowFrictionScale(snowCover),
     }) };
     speed = carPhys.state.speed;
     heading = carPhys.state.heading;
@@ -1306,7 +1345,7 @@ app.on('update', (dt) => {
     const prevX = pos.x, prevZ = pos.z;
     pr = phys.update(dt, { gas, brake, steer }, {
       ground: (x, z, refY) => world.surfaceAt(x, z, refY),
-      frictionScale: wetFrictionScale(phys.state.surface, wetness),
+      frictionScale: wetFrictionScale(phys.state.surface, wetness) * snowFrictionScale(snowCover),
     });
     speed = phys.state.speed;
     heading = phys.state.heading;
@@ -1432,6 +1471,28 @@ app.on('update', (dt) => {
       !inCar() && (input.brake || app.keyboard.isPressed(pc.KEY_S) || app.keyboard.isPressed(pc.KEY_DOWN)));
   }
   updateMultiplayer(rawDt);
+  { // 雪: タイヤ跡・雪煙・AO接地影・カラーグレーディング（露出微調整）
+    const nowSec = performance.now() / 1000;
+    if (snowCover > 0.25 && !walkMode && Math.abs(speed) > 0.8) {
+      const groundAt = (x, z) => world.heightAt(x, z, pos.y);
+      if (inCar()) {
+        tireTracks.add(pos.x, pos.z, heading, 0.11, -0.8, groundAt, nowSec);
+        tireTracks.add(pos.x, pos.z, heading, 0.11, 0.8, groundAt, nowSec);
+      } else {
+        tireTracks.add(pos.x, pos.z, heading, 0.08, 0, groundAt, nowSec);
+      }
+    }
+    tireTracks.update(nowSec);
+    snowSpray.update(rawDt, {
+      active: snowCover > 0.2 && !walkMode,
+      x: pos.x, y: pos.y, z: pos.z, headingDeg: heading, speed, camera,
+    });
+    groundAO.update(pos.x, pos.y, pos.z, heading,
+      inCar() ? 5.2 : walkMode ? 1.1 : 2.6,
+      inCar() ? 2.6 : walkMode ? 1.1 : 1.5,
+      0.35 + snowCover * 0.65); // 雪面では接地影を強める（AO的）
+    app.scene.exposure += snowCover * 0.045; // 雪の明るさに合わせた露出
+  }
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
   if (!inCar() && !walkMode) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
