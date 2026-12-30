@@ -9,7 +9,8 @@
 .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}label{display:flex;gap:6px;align-items:center;width:100%}label span{width:5em}label select{flex:1;min-width:0}</style></head>
 <body><div id="view"><canvas id="c"></canvas><div id="info">読み込み中…</div></div><div id="panel"><div class="row" id="mode"></div>
 <div id="legacyPanel"><div class="row" id="anim"></div><div class="row" id="preset"></div><div class="row" id="opt"></div><div id="slots"></div></div>
-<div id="mintPanel" hidden><div class="row" id="mintAnim"></div><div id="mintNote" style="line-height:1.6"></div></div></div>
+<div id="mintPanel" hidden><div class="row" id="mintAnim"></div><div id="mintNote" style="line-height:1.6"></div></div>
+<div id="streetPanel" hidden><div class="row" id="streetAnim"></div><div id="streetNote" style="line-height:1.6"></div></div></div>
 <script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
 <script type="module">
 import * as pc from '../vendor/playcanvas.min.mjs';
@@ -67,12 +68,15 @@ $('mintNote').innerHTML='Mint「Realistic Male Character」アニメ版（CC0 1.
  '19,464三角形・骨17本（指・つま先なし）・服装一体型。ドラッグで回転、ピンチ／ホイールでズーム。'+
  '乗車姿勢は座面・グリップ・ステップへ手足を合わせる試行で、手の向きと足首の角度は骨不足のため完全には合いません。'+
  '走る／全力疾走は上体のねじれ・上下動・腕の開きを抑えた補正版モーションです。';
-function setMode(m){mode=m;$('legacyPanel').hidden=m!=='legacy';$('mintPanel').hidden=m!=='mint';
+function setMode(m){mode=m;$('legacyPanel').hidden=m!=='legacy';$('mintPanel').hidden=m!=='mint';$('streetPanel').hidden=m!=='street';
   man.root.enabled=m==='legacy';crowd.forEach(c=>c.root.enabled=m==='legacy');
   if(mintRoot)mintRoot.enabled=m==='mint';
-  if(m==='mint'&&!mintRoot&&!mintLoading)loadMint();}
+  if(streetRoot)streetRoot.enabled=m==='street';
+  if(m==='mint'&&!mintRoot&&!mintLoading)loadMint();
+  if(m==='street'&&!streetRoot&&!streetLoading)loadStreet();}
 btn('mode','仮モデル',()=>setMode('legacy'));
 btn('mode','Mint人物',()=>setMode('mint'));
+btn('mode','Street Runner',()=>setMode('street'));
 const mintBtn=(text,fn)=>btn('mintAnim',text,fn);
 [['待機','idle-subtle'],['歩く','walk'],['走る','jog'],['全力疾走','sprint']].forEach(([n,a])=>
   mintBtn(n,()=>{mintRide=false;playMint(a);}));
@@ -115,6 +119,77 @@ async function loadMint(){mintLoading=true;$('info').textContent='Mint人物を�
     if(q.get('helmet'))helmet.enabled=true;
   }catch(e){$('info').textContent='エラー: Mint人物の読み込み失敗 '+e.message;console.error(e);}
   mintLoading=false;}
+
+// ---- Street Runner(GLB) ----
+let streetRoot=null,streetBones={},streetState='',streetRide=false,streetHelmet=null,streetLoading=false;
+const STREET_TRIS=57290;
+$('streetNote').innerHTML='&quot;Street Runner&quot; by <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener">vinish.dev</a>、'+
+ '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>（商用可・クレジット必須）。'+
+ '57,290三角形・骨65本（指あり）・フーディー＋ジョガーパンツ。ドラッグで回転、ピンチ／ホイールでズーム。'+
+ '配信用に法線・ORMテクスチャを2048→1024、髪テクスチャを縮小し、未使用アニメ（Wave/Talk/Stretch）を除去（形状・骨格・使用アニメは不変）。'+
+ '乗車姿勢は座面・グリップ・ステップへ手足を合わせる試行です。Mint人物と見比べてください。';
+const streetBtn=(text,fn)=>btn('streetAnim',text,fn);
+[['待機','Idle'],['歩く','Walk'],['走る','Jog'],['全力疾走','Sprint']].forEach(([n,a])=>
+  streetBtn(n,()=>{streetRide=false;playStreet(a);}));
+streetBtn('乗車姿勢',()=>{streetRide=true;if(streetRoot)streetRoot.anim.enabled=false;});
+streetBtn('ヘルメット着脱',()=>{if(streetHelmet)streetHelmet.enabled=!streetHelmet.enabled;});
+function playStreet(name){if(!streetRoot)return;streetRoot.anim.enabled=true;
+  if(streetState!==name){streetRoot.anim.baseLayer.transition(name,.25);streetState=name;}}
+async function loadStreet(){streetLoading=true;$('info').textContent='Street Runnerを読み込み中…';
+  try{
+    const parts=await Promise.all(['00','01'].map(n=>fetch('./street-runner.glb.gz.b64.part'+n+'?v=fit4').then(r=>{if(!r.ok)throw new Error('part'+n+' '+r.status);return r.text();})));
+    const bin=atob(parts.join('').replace(/\s/g,''));const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const buf=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const url=URL.createObjectURL(new Blob([buf],{type:'model/gltf-binary'}));
+    const asset=new pc.Asset('street-runner','container',{url,filename:'street-runner.glb'});
+    await new Promise((res,rej)=>{asset.once('load',res);asset.once('error',rej);app.assets.add(asset);app.assets.load(asset);});
+    streetRoot=asset.resource.instantiateRenderEntity();
+    streetRoot.name='streetRunner';app.root.addChild(streetRoot);
+    streetRoot.addComponent('anim',{activate:true});
+    asset.resource.animations.forEach(a=>{const tr=a.resource||a;streetRoot.anim.assignAnimation(tr.name,tr);});
+    const arm=streetRoot.findByName('Armature')||streetRoot;
+    ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand',
+     'RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase',
+     'RightUpLeg','RightLeg','RightFoot','RightToeBase']
+     .forEach(n=>streetBones[n]=arm.findByName(n));
+    streetHelmet=new pc.Entity('helmet');const hm=mat(.05,.05,.06);hm.gloss=.85;hm.metalness=.1;hm.update();
+    const shell=new pc.Entity();shell.addComponent('render',{type:'sphere'});shell.render.material=hm;
+    shell.setLocalScale(.27,.30,.32);shell.setLocalPosition(0,.10,-.01);streetHelmet.addChild(shell);
+    const visor=new pc.Entity();visor.addComponent('render',{type:'box'});
+    const vm=mat(.10,.16,.22);vm.gloss=.95;vm.update();visor.render.material=vm;
+    visor.setLocalScale(.23,.09,.06);visor.setLocalPosition(0,.11,.15);streetHelmet.addChild(visor);
+    streetHelmet.enabled=false;streetBones.Head.addChild(streetHelmet);
+    streetRoot.enabled=mode==='street';streetState='Idle';$('info').textContent='Street Runner 表示中';
+    const q=new URLSearchParams(location.search);
+    if(q.get('pose')==='ride'){streetRide=true;streetRoot.anim.enabled=false;}
+    else if(q.get('anim'))playStreet(q.get('anim'));
+    if(q.get('helmet'))streetHelmet.enabled=true;
+  }catch(e){$('info').textContent='エラー: Street Runnerの読み込み失敗 '+e.message;console.error(e);}
+  streetLoading=false;}
+function poseStreetRide(){if(!streetRoot||!streetBones.Hips)return;
+  const B=streetBones;
+  B.Hips.setLocalPosition(0,.86,-.14);
+  B.Hips.setLocalEulerAngles(8,0,0);
+  B.Spine.setLocalEulerAngles(8,0,0);
+  B.Spine1.setLocalEulerAngles(8,0,0);
+  B.Spine2.setLocalEulerAngles(8,0,0);
+  B.Neck.setLocalEulerAngles(-16,0,0);
+  B.Head.setLocalEulerAngles(-8,0,0);
+  for(const s of['Left','Right']){const x=s==='Left'?1:-1;
+    B[s+'Arm'].setLocalEulerAngles(-25,0,-52*x);
+    B[s+'ForeArm'].setLocalEulerAngles(0,-22*x,0);
+    B[s+'UpLeg'].setLocalEulerAngles(-52,0,4*x);
+    B[s+'Leg'].setLocalEulerAngles(58,0,0);
+    B[s+'Foot'].setLocalEulerAngles(-6,0,0);}
+  const targets={LeftHand:new pc.Vec3(.28,.93,.44),RightHand:new pc.Vec3(-.28,.93,.44),
+                 LeftFoot:new pc.Vec3(.21,.42,-.02),RightFoot:new pc.Vec3(-.21,.42,-.02)};
+  for(let i=0;i<12;i++)for(const s of['Left','Right']){
+    aimBone(B[s+'ForeArm'],B[s+'Hand'],targets[s+'Hand']);
+    aimBone(B[s+'Arm'],B[s+'Hand'],targets[s+'Hand']);
+    aimBone(B[s+'Leg'],B[s+'Foot'],targets[s+'Foot']);
+    aimBone(B[s+'UpLeg'],B[s+'Foot'],targets[s+'Foot']);}
+}
 // 乗車姿勢: 仮バイクの座面(0,.75,-.18)・グリップ(±.28,.93,.44)・ステップ(±.21,.40,-.02)へCCDで手足を合わせる
 const _v1=new pc.Vec3(),_v2=new pc.Vec3(),_v3=new pc.Vec3(),_q1=new pc.Quat(),_q2=new pc.Quat();
 function aimBone(bone,end,target){ // boneを回してendをtargetへ寄せる(ワールド空間CCD 1回分)
@@ -151,15 +226,17 @@ let f=0,acc=0;
 app.on('update',dt=>{dt=Math.min(dt,.05);
   if(mode==='legacy'){man.update(dt);crowd.forEach(c=>c.update(dt));}
   if(mode==='mint'&&mintRide)poseRide();
-  const riding=mode==='mint'?mintRide:(man.anim==='ride'||man.anim==='dismount');
+  if(mode==='street'&&streetRide)poseStreetRide();
+  const riding=mode==='mint'?mintRide:mode==='street'?streetRide:(man.anim==='ride'||man.anim==='dismount');
   bike.forEach(b=>b.enabled=riding);
   const r=yaw*Math.PI/180,pr=pitch*Math.PI/180;
   cam.setPosition(Math.sin(r)*Math.cos(pr)*dist,.95+Math.sin(pr)*dist,Math.cos(r)*Math.cos(pr)*dist);
   cam.lookAt(0,.9,0);
   f++;acc+=dt;if(acc>.5){$('info').textContent=Math.round(f/acc)+' FPS、'+
-    (mode==='mint'?'Mint人物 '+MINT_TRIS.toLocaleString()+' 三角形':'主人公 '+man.triangles()+' 三角形');f=acc=0;}});
+    (mode==='mint'?'Mint人物 '+MINT_TRIS.toLocaleString()+' 三角形':mode==='street'?'Street Runner '+STREET_TRIS.toLocaleString()+' 三角形':'主人公 '+man.triangles()+' 三角形');f=acc=0;}});
 const size=()=>{const v=$('view');app.graphicsDevice.resizeCanvas(v.clientWidth,v.clientHeight);};
 addEventListener('resize',size);size();app.start();
-if(new URLSearchParams(location.search).get('mode')==='mint')setMode('mint');
+const _mode=new URLSearchParams(location.search).get('mode');
+if(_mode==='mint'||_mode==='street')setMode(_mode);
 }catch(e){$('info').textContent='エラー: '+e.message;console.error(e);}
 </script></body></html>
