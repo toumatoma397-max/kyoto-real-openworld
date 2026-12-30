@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:25:54+0000",
+ "generated": "2026-12-30T17:44:26+0000",
  "spec": "OSM real-position details per 2.5km supertile; codes in tools/fetch_details.py",
  "sources": [
   {
@@ -10,37 +10,55 @@
  ],
  "stats": {
   "points": {
-   "12": 1559,
+   "12": 1560,
    "10": 590,
-   "8": 3106,
-   "7": 3044,
+   "8": 3121,
+   "7": 3054,
    "11": 543,
    "9": 3469
   },
   "lines": {
    "4": 1382
   },
-  "dropped_outside": 105,
+  "dropped_outside": 79,
   "directed": 2,
   "height_tagged": 12
  },
  "supers": [
   {
+   "file": "super_m11_m8.json",
+   "sx": -11,
+   "sz": -8,
+   "bytes": 143,
+   "sha256": "23a4180662865341210f2eabeac62fae6550ed71db9a3cb35af3e23a0f8c3984",
+   "points": 4,
+   "lines": 0
+  },
+  {
+   "file": "super_m10_m8.json",
+   "sx": -10,
+   "sz": -8,
+   "bytes": 312,
+   "sha256": "79154b6548fc9d639d7507008ad615365b6ab03d0fab53ca88772a35d368bb87",
+   "points": 12,
+   "lines": 0
+  },
+  {
    "file": "super_m9_m8.json",
    "sx": -9,
    "sz": -8,
-   "bytes": 123,
-   "sha256": "704e69a56d610b1c867f0dad522890632d644b1753d61e9fbf1246b2b5af8659",
-   "points": 3,
+   "bytes": 167,
+   "sha256": "7c202bb201806757fc11e7d3d2181e7909f2c29e8c918cc003dcf6f016def152",
+   "points": 5,
    "lines": 0
   },
   {
    "file": "super_m8_m8.json",
    "sx": -8,
    "sz": -8,
-   "bytes": 190,
-   "sha256": "76ddd7098f461c73b2f22df22aa7f27b667f00f21b30565a093e77167f54961c",
-   "points": 6,
+   "bytes": 350,
+   "sha256": "f661a79e1b839d7a3dfdbbbe9fe67cd4fdb7348bbef2e5423f77975b6787cf6d",
+   "points": 13,
    "lines": 0
   },
   {
@@ -140,6 +158,15 @@
    "bytes": 134,
    "sha256": "c2815f3a0988df394db51a37b02ac74f4cea83d656ac175be5f2c4f0c5f406c3",
    "points": 4,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m9.json",
+   "sx": -5,
+   "sz": -9,
+   "bytes": 77,
+   "sha256": "bfda8127fcbc1e90c87e5e3eb600a2d5e535984f6b67901f5f5ee0ba1db1258a",
+   "points": 1,
    "lines": 0
   },
   {
@@ -1583,6 +1610,6 @@
    "lines": 29
   }
  ],
- "total_bytes": 387408,
- "total_gzip_bytes": 133819
+ "total_bytes": 388144,
+ "total_gzip_bytes": 134249
 }

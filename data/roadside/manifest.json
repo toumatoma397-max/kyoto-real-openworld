@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:25:54+0000",
+ "generated": "2026-12-30T17:44:26+0000",
  "spec": "OSM roadside objects per 2.5km supertile; codes in tools/fetch_roadside.py",
  "sources": [
   {
@@ -15,8 +15,8 @@
  ],
  "stats": {
   "points": {
-   "4": 2154,
-   "1": 1162,
+   "4": 2167,
+   "1": 1210,
    "3": 11051,
    "2": 1466,
    "6": 330,
@@ -26,10 +26,10 @@
   "lines": {
    "1": 2988,
    "3": 2341,
-   "0": 78,
-   "2": 1856
+   "0": 90,
+   "2": 1859
   },
-  "dropped_outside": 399,
+  "dropped_outside": 322,
   "candidates": {
    "bus_stop": 3129,
    "vending_machine": 3064,
@@ -38,12 +38,39 @@
  },
  "supers": [
   {
+   "file": "super_m11_m8.json",
+   "sx": -11,
+   "sz": -8,
+   "bytes": 74,
+   "sha256": "b12394c019b5096131fed8f3767f2cb8a7f17825abcea5bc822015310d4707d5",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m10_m9.json",
+   "sx": -10,
+   "sz": -9,
+   "bytes": 115,
+   "sha256": "f50501822be1ea7b7d581746cf1ac8a26917fdaa0e04e0e58b8b07102b149468",
+   "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_m10_m8.json",
+   "sx": -10,
+   "sz": -8,
+   "bytes": 247,
+   "sha256": "4f74cbf6cc38534bf7361b9670e9e436ff35637eaccd141c1a157781e410f1ad",
+   "points": 10,
+   "lines": 0
+  },
+  {
    "file": "super_m9_m8.json",
    "sx": -9,
    "sz": -8,
-   "bytes": 131,
-   "sha256": "3457f13c3f26a350775e9f2cd4b02544c3947b4121d07ed7eacb0123e5f68ce3",
-   "points": 4,
+   "bytes": 222,
+   "sha256": "83c09acfd57a676c4310fc2780018f6bd621e491081528e5131645e6a0839e51",
+   "points": 9,
    "lines": 0
   },
   {
@@ -62,6 +89,15 @@
    "bytes": 128,
    "sha256": "5eb06c7f0140a2f866d47abaeaf9ea1ba981275898a7e1bfc5e6533643857995",
    "points": 4,
+   "lines": 0
+  },
+  {
+   "file": "super_m8_m8.json",
+   "sx": -8,
+   "sz": -8,
+   "bytes": 152,
+   "sha256": "84b1638d822541d986fc617711583d11763c724666665b3899608b1ced495b55",
+   "points": 5,
    "lines": 0
   },
   {
@@ -98,6 +134,24 @@
    "bytes": 209,
    "sha256": "8a855c1b9d45d3f975279eb10ad5d74cebe61a866dff9deb507154b258feb824",
    "points": 8,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m9.json",
+   "sx": -6,
+   "sz": -9,
+   "bytes": 73,
+   "sha256": "aaf26f18dfb930bbf23c29e2b5cdb8da6701cdd03940cff71def808855597dc1",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m8.json",
+   "sx": -6,
+   "sz": -8,
+   "bytes": 91,
+   "sha256": "3e7bd8ae504888a2d0258a58d963c4c5463b146196d669a33b497e05d1f8fb79",
+   "points": 2,
    "lines": 0
   },
   {
@@ -164,6 +218,24 @@
    "lines": 0
   },
   {
+   "file": "super_m5_m9.json",
+   "sx": -5,
+   "sz": -9,
+   "bytes": 395,
+   "sha256": "b4f2454bc281e73bff184e6e3a830b83aa0d8a5eb012380197b2c8078a697041",
+   "points": 4,
+   "lines": 2
+  },
+  {
+   "file": "super_m5_m8.json",
+   "sx": -5,
+   "sz": -8,
+   "bytes": 343,
+   "sha256": "3fcbd04494b22f683713e2f6dc3df6fea6613ecf2018f385574d791285ea383b",
+   "points": 6,
+   "lines": 3
+  },
+  {
    "file": "super_m5_m7.json",
    "sx": -5,
    "sz": -7,
@@ -227,13 +299,22 @@
    "lines": 0
   },
   {
+   "file": "super_m4_m9.json",
+   "sx": -4,
+   "sz": -9,
+   "bytes": 94,
+   "sha256": "4516a745d1c0dda7a8c3d2241a74b738e33999c057bcfc6c483ad9d890ddbf65",
+   "points": 2,
+   "lines": 0
+  },
+  {
    "file": "super_m4_m8.json",
    "sx": -4,
    "sz": -8,
-   "bytes": 234,
-   "sha256": "eee3d2f0afb3ded53e7641b6adc30c4881f08e25366d18a4a24b7325db26bdc0",
-   "points": 5,
-   "lines": 1
+   "bytes": 1253,
+   "sha256": "4db03b54833f7a7fe0bcc4823368c089951edca790302e8ab34f4e2ce2652433",
+   "points": 21,
+   "lines": 11
   },
   {
    "file": "super_m4_m7.json",
@@ -320,9 +401,9 @@
    "file": "super_m3_m8.json",
    "sx": -3,
    "sz": -8,
-   "bytes": 72,
-   "sha256": "a86517bec4c0e2ea38f2f056c8d00e4a6941647c3657d7323a23599691da8824",
-   "points": 1,
+   "bytes": 183,
+   "sha256": "81d464f0fba14626aea5a2f7e332bbcb72836ee5923522ce49c215767db1beb5",
+   "points": 7,
    "lines": 0
   },
   {
@@ -1712,8 +1793,8 @@
    "lines": 0
   }
  ],
- "total_bytes": 807452,
- "total_gzip_bytes": 290656,
+ "total_bytes": 810257,
+ "total_gzip_bytes": 292304,
  "plateau_frn": {
   "dataset": "26100_frn_lod3 (京都市 都市設備 LOD3, 先斗町周辺のみ)",
   "added": {

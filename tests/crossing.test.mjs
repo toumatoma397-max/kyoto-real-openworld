@@ -14,7 +14,7 @@ const city = createCityLoader(fetchJson);
 await city.init();
 const cl = createCrossingLoader(fetchJson);
 const manifest = await cl.init();
-assert.equal(manifest.stats.nodes, 490, 'level crossing nodes');
+assert.equal(manifest.stats.nodes, 495, 'level crossing nodes');
 assert.ok(manifest.stats.sites >= 220 && manifest.stats.sites <= 260, `sites ${manifest.stats.sites}`);
 assert.ok(manifest.stats.skipped.no_track_in_map >= 60, 'light_rail skipped and counted');
 assert.ok(manifest.stats.equipmentSites >= 140, 'equipment sites');

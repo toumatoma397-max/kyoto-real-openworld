@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:25:53+0000",
+ "generated": "2026-12-30T17:44:25+0000",
  "spec": "OSM explicit-tag facilities per 2.5km supertile; categories/brands in tools/fetch_facilities.py",
  "sources": [
   {
@@ -101,32 +101,32 @@
  ],
  "stats": {
   "counts": {
-   "station": 218,
+   "station": 220,
    "kindergarten": 245,
-   "nursery": 285,
+   "nursery": 288,
    "school_unknown": 385,
-   "post_office": 262,
-   "public_facility": 634,
-   "university": 379,
+   "post_office": 264,
+   "public_facility": 640,
+   "university": 380,
    "junior_high_school": 107,
-   "elementary_school": 215,
-   "hospital": 242,
+   "elementary_school": 217,
+   "hospital": 243,
    "certified_childcare": 3,
-   "retail_store": 6491,
-   "convenience_store": 697,
-   "supermarket": 299,
-   "restaurant_chain": 4955,
+   "retail_store": 6500,
+   "convenience_store": 699,
+   "supermarket": 300,
+   "restaurant_chain": 4961,
    "office": 1543,
    "clinic": 649,
    "bank": 240,
-   "hotel": 951,
-   "parking": 9239,
+   "hotel": 952,
+   "parking": 9243,
    "shopping_center": 42,
    "electronics_store": 59,
    "factory": 338,
    "high_school": 69,
    "warehouse": 235,
-   "parking_area": 9023,
+   "parking_area": 9026,
    "hospital_area": 47,
    "elementary_school_area": 163,
    "junior_high_school_area": 73,
@@ -139,11 +139,11 @@
    "drugstore": 73
   },
   "brands": {
-   "eneos": 58,
+   "eneos": 59,
    "7-eleven": 246,
    "idemitsu": 22,
-   "ministop": 14,
-   "lawson": 196,
+   "ministop": 15,
+   "lawson": 197,
    "gu": 9,
    "familymart": 202,
    "matsumoto": 16,
@@ -201,6 +201,33 @@
  },
  "supers": [
   {
+   "file": "super_m11_m8.json",
+   "sx": -11,
+   "sz": -8,
+   "bytes": 102,
+   "sha256": "3fb0839a1f46efebe4c31d4e354c4474d6f6fc0fa6cebb9cfd584c5a66139e77",
+   "points": 1,
+   "areas": 0
+  },
+  {
+   "file": "super_m10_m8.json",
+   "sx": -10,
+   "sz": -8,
+   "bytes": 283,
+   "sha256": "7b60f84ba0144e5893a00ca0d346fc458c331625c722ff64b81b0d0dd980f630",
+   "points": 6,
+   "areas": 0
+  },
+  {
+   "file": "super_m9_m8.json",
+   "sx": -9,
+   "sz": -8,
+   "bytes": 77,
+   "sha256": "4827e5b697c84945917e38f9d8c88f77a0e194ee0e7280443722181d08a50a95",
+   "points": 1,
+   "areas": 0
+  },
+  {
    "file": "super_m9_m6.json",
    "sx": -9,
    "sz": -6,
@@ -213,9 +240,9 @@
    "file": "super_m8_m8.json",
    "sx": -8,
    "sz": -8,
-   "bytes": 732,
-   "sha256": "0571352a1211f14dce625d6649d52b4d8524a418ecd9c55c628ac04a17d12e36",
-   "points": 14,
+   "bytes": 1007,
+   "sha256": "fe70d4f9d21aebbeeff65885fc5678c74a69f7d25c8f616f424ff4ec74307c2b",
+   "points": 22,
    "areas": 2
   },
   {
@@ -253,6 +280,24 @@
    "sha256": "526c4d9b108b158cc8e33c95775381d49cfa3bc9972c614f452367bcafd13969",
    "points": 26,
    "areas": 9
+  },
+  {
+   "file": "super_m6_m9.json",
+   "sx": -6,
+   "sz": -9,
+   "bytes": 80,
+   "sha256": "de5174c126c972da09edf9ddea6176a899ebb31ac3e374cc03172d94d2449a64",
+   "points": 1,
+   "areas": 0
+  },
+  {
+   "file": "super_m6_m8.json",
+   "sx": -6,
+   "sz": -8,
+   "bytes": 219,
+   "sha256": "32fdaf2541ab8c5d39ea3894dbac1270b365a4ea73d612927fe9f96034377968",
+   "points": 3,
+   "areas": 0
   },
   {
    "file": "super_m6_m7.json",
@@ -309,6 +354,24 @@
    "areas": 0
   },
   {
+   "file": "super_m5_m9.json",
+   "sx": -5,
+   "sz": -9,
+   "bytes": 208,
+   "sha256": "ab5703c9bcc1e573d89b69d84c05626665276d23bd7642ebf50952fe43d7c829",
+   "points": 3,
+   "areas": 0
+  },
+  {
+   "file": "super_m5_m8.json",
+   "sx": -5,
+   "sz": -8,
+   "bytes": 279,
+   "sha256": "55764c2094da7bd0c021a86c0c1f7a70fcfc69ebe5ac5a35a9cce8936f4e4bfd",
+   "points": 7,
+   "areas": 0
+  },
+  {
    "file": "super_m5_m5.json",
    "sx": -5,
    "sz": -5,
@@ -357,10 +420,10 @@
    "file": "super_m4_m8.json",
    "sx": -4,
    "sz": -8,
-   "bytes": 182,
-   "sha256": "49d1cef64d9c16189a670ccb075af4a524fdab08681161f1fae68e2ff6751f46",
-   "points": 4,
-   "areas": 0
+   "bytes": 782,
+   "sha256": "80ceffd5e151d2f5a65587ec7e263787fb0390e87420d78eddb91d17c2f61fb2",
+   "points": 11,
+   "areas": 3
   },
   {
    "file": "super_m4_m7.json",
@@ -435,6 +498,15 @@
    "areas": 2
   },
   {
+   "file": "super_m3_m8.json",
+   "sx": -3,
+   "sz": -8,
+   "bytes": 137,
+   "sha256": "98b11e5e3fde67d05bc5ff8aa19eec32910da664285df7b0d9df76b1b481d201",
+   "points": 2,
+   "areas": 0
+  },
+  {
    "file": "super_m3_m7.json",
    "sx": -3,
    "sz": -7,
@@ -505,6 +577,15 @@
    "sha256": "a06e64be401508af021b5523c6d9db63b78c95478fdb3a544061bd035a64e391",
    "points": 7,
    "areas": 1
+  },
+  {
+   "file": "super_m2_m8.json",
+   "sx": -2,
+   "sz": -8,
+   "bytes": 120,
+   "sha256": "8293c5f025a51f161fce2b5bd40a67a0d1c804cbafe6082c6c9c518d3fcd9370",
+   "points": 1,
+   "areas": 0
   },
   {
    "file": "super_m2_m6.json",

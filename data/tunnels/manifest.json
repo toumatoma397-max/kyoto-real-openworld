@@ -3,7 +3,7 @@
  "spec": "car tunnel ways per 2.5km supertile; cls/clearance/cover are estimated",
  "stats": {
   "total": 1284,
-  "car": 295,
+  "car": 304,
   "skipped": {
    "highway=path": 46,
    "highway=track": 10,
@@ -17,18 +17,18 @@
    "highway=corridor": 9,
    "access=private": 1,
    "highway=proposed": 3,
-   "outside_map": 29
+   "outside_map": 20
   },
-  "clsA": 57,
-  "clsB": 11,
-  "clsC": 227
+  "clsA": 58,
+  "clsB": 12,
+  "clsC": 234
  },
  "supers": [
   {
    "file": "super_m9_m8.json",
    "sx": -9,
    "sz": -8,
-   "count": 1
+   "count": 2
   },
   {
    "file": "super_m9_m6.json",
@@ -40,7 +40,7 @@
    "file": "super_m8_m8.json",
    "sx": -8,
    "sz": -8,
-   "count": 1
+   "count": 6
   },
   {
    "file": "super_m8_m3.json",
@@ -70,6 +70,12 @@
    "file": "super_m7_m1.json",
    "sx": -7,
    "sz": -1,
+   "count": 1
+  },
+  {
+   "file": "super_m6_m9.json",
+   "sx": -6,
+   "sz": -9,
    "count": 1
   },
   {
@@ -106,7 +112,7 @@
    "file": "super_m4_m8.json",
    "sx": -4,
    "sz": -8,
-   "count": 1
+   "count": 2
   },
   {
    "file": "super_m4_m7.json",
@@ -157,6 +163,12 @@
    "count": 13
   },
   {
+   "file": "super_m2_m9.json",
+   "sx": -2,
+   "sz": -9,
+   "count": 1
+  },
+  {
    "file": "super_m2_m6.json",
    "sx": -2,
    "sz": -6,
@@ -185,6 +197,12 @@
    "sx": -2,
    "sz": -1,
    "count": 11
+  },
+  {
+   "file": "super_m1_m9.json",
+   "sx": -1,
+   "sz": -9,
+   "count": 1
   },
   {
    "file": "super_m1_m6.json",
