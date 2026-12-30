@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:05:44+0000",
+ "generated": "2026-12-30T17:25:54+0000",
  "spec": "OSM real-position details per 2.5km supertile; codes in tools/fetch_details.py",
  "sources": [
   {
@@ -10,21 +10,39 @@
  ],
  "stats": {
   "points": {
-   "12": 1547,
-   "10": 587,
-   "8": 3074,
-   "7": 3019,
-   "11": 542,
-   "9": 3445
+   "12": 1559,
+   "10": 590,
+   "8": 3106,
+   "7": 3044,
+   "11": 543,
+   "9": 3469
   },
   "lines": {
-   "4": 1376
+   "4": 1382
   },
-  "dropped_outside": 208,
+  "dropped_outside": 105,
   "directed": 2,
   "height_tagged": 12
  },
  "supers": [
+  {
+   "file": "super_m9_m8.json",
+   "sx": -9,
+   "sz": -8,
+   "bytes": 123,
+   "sha256": "704e69a56d610b1c867f0dad522890632d644b1753d61e9fbf1246b2b5af8659",
+   "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_m8_m8.json",
+   "sx": -8,
+   "sz": -8,
+   "bytes": 190,
+   "sha256": "76ddd7098f461c73b2f22df22aa7f27b667f00f21b30565a093e77167f54961c",
+   "points": 6,
+   "lines": 0
+  },
   {
    "file": "super_m8_m1.json",
    "sx": -8,
@@ -35,12 +53,39 @@
    "lines": 0
   },
   {
+   "file": "super_m7_m8.json",
+   "sx": -7,
+   "sz": -8,
+   "bytes": 145,
+   "sha256": "e39a4339f46c918102179ba2a07e754fbb0fcdca552e5229da56806f2a389c1a",
+   "points": 4,
+   "lines": 0
+  },
+  {
    "file": "super_m7_m1.json",
    "sx": -7,
    "sz": -1,
    "bytes": 122,
    "sha256": "b8f2e574a3af2fb62a0f36dea721720fef4e3b2b4c44156d8a2faab5ae01044f",
    "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m7.json",
+   "sx": -6,
+   "sz": -7,
+   "bytes": 624,
+   "sha256": "01cd43e167d8eb5cfad12b45feec36b3e5cbfeb73eadde83645bc91ba02325a4",
+   "points": 19,
+   "lines": 1
+  },
+  {
+   "file": "super_m6_m6.json",
+   "sx": -6,
+   "sz": -6,
+   "bytes": 283,
+   "sha256": "9fb2c74509bb229d0c8ea438fe81f014403c88b68ac85528e698e9b5f6c9af21",
+   "points": 10,
    "lines": 0
   },
   {
@@ -98,6 +143,15 @@
    "lines": 0
   },
   {
+   "file": "super_m5_m7.json",
+   "sx": -5,
+   "sz": -7,
+   "bytes": 78,
+   "sha256": "fd213ee7a0e1c082445c581d0242661b557dec98b64fc9d7e26d3589c5e9efab",
+   "points": 1,
+   "lines": 0
+  },
+  {
    "file": "super_m5_m5.json",
    "sx": -5,
    "sz": -5,
@@ -132,6 +186,15 @@
    "sha256": "6e7b038b1e4edfb1a406d650a4b92ee0bcf363b7776b2a364e587bc35d41e360",
    "points": 2,
    "lines": 0
+  },
+  {
+   "file": "super_m4_m7.json",
+   "sx": -4,
+   "sz": -7,
+   "bytes": 96,
+   "sha256": "2bc40ea70f71a33d6bef395c050da1fbd8395436851708d79b2fd50dfab4f5fa",
+   "points": 0,
+   "lines": 1
   },
   {
    "file": "super_m4_m5.json",
@@ -197,6 +260,24 @@
    "lines": 0
   },
   {
+   "file": "super_m3_m7.json",
+   "sx": -3,
+   "sz": -7,
+   "bytes": 197,
+   "sha256": "f7cfffa146a8f4d5827f4567bfdcbfccbcdce409603939196ada772d10204473",
+   "points": 2,
+   "lines": 1
+  },
+  {
+   "file": "super_m3_m6.json",
+   "sx": -3,
+   "sz": -6,
+   "bytes": 1329,
+   "sha256": "5fd7ec386261b7c70ecbc960efb3fff78f4c31ffd9af69133488bbb1d3b85c16",
+   "points": 44,
+   "lines": 3
+  },
+  {
    "file": "super_m3_m4.json",
    "sx": -3,
    "sz": -4,
@@ -257,6 +338,15 @@
    "bytes": 449,
    "sha256": "b9b5518d23676a17033ae0b4d4c1bef80b63d42cbdc4efcd04553c74a4acd2ff",
    "points": 18,
+   "lines": 0
+  },
+  {
+   "file": "super_m2_m6.json",
+   "sx": -2,
+   "sz": -6,
+   "bytes": 240,
+   "sha256": "338cfc7d2cc9af3e18dbe030127395884a2ff972c9f6bbd7166e7bac55c63a3b",
+   "points": 8,
    "lines": 0
   },
   {
@@ -1493,6 +1583,6 @@
    "lines": 29
   }
  ],
- "total_bytes": 384103,
- "total_gzip_bytes": 132052
+ "total_bytes": 387408,
+ "total_gzip_bytes": 133819
 }
