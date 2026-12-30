@@ -8,11 +8,13 @@
 import { clamp } from './util.js?v=util1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
-const KINDS = ['pole', 'canopy', 'canopy2', 'canopy3', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'markingY'];
+const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank'];
+const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign']); // 頂点色で色違いを1描画に統合
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
   m.positions.push(x, y, z); m.normals.push(nx, ny, nz); m.uvs.push(x / 4, z / 4);
+  if (m.colors) m.colors.push(...(m.curColor || [1, 1, 1, 1]));
   return m.positions.length / 3 - 1;
 }
 function quad(m, a, b, c, d, n = [0, 1, 0]) { // a-b-c-d の順（a→b, d→c が同じ向き）
@@ -113,12 +115,12 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
   const chunks = new Map();
   const get = (x, z) => {
     const key = `${Math.round(x / 500)},${Math.round(z / 500)}`;
-    if (!chunks.has(key)) chunks.set(key, Object.fromEntries(KINDS.map((k) => [k, mesh()])));
+    if (!chunks.has(key)) chunks.set(key, Object.fromEntries(KINDS.map((k) => [k, COLORED.has(k) ? { ...mesh(), colors: [], curColor: [1, 1, 1, 1] } : mesh()])));
     return chunks.get(key);
   };
   const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
     towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
-    barriers: 0, skipped: 0 };
+    barriers: 0, skipped: 0, crosswalks: 0, sidewalks: 0, banks: 0, catenary: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -210,7 +212,9 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
     box(c.pole, x, gy + h - 0.5, z, crossLen, 0.12, 0.09, yaw);
     box(c.pole, x, gy + h - 1.15, z, crossLen * 0.78, 0.1, 0.08, yaw);
   };
+  const signalPts = [];
   for (const p of objects.points || []) {
+    if (p.code === 4) signalPts.push([p.x, p.z]);
     if (!inWin(p.x, p.z)) continue;
     const gy = world.tri(p.x, p.z);
     const c = get(p.x, p.z);
@@ -219,7 +223,17 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       const h = clamp(p.h || 6.5, 3, 18);
       const crownR = clamp(p.crown ? p.crown / 2 : h * 0.28, 1.1, 4.5);
       prism(c.trunk, p.x, p.z, gy - 0.2, gy + h * 0.48, 0.16, 0.1, 5);
-      octa(c[['canopy', 'canopy2', 'canopy3'][hashStr(`${p.x},${p.z}`) % 3]], p.x, gy + h * 0.74, p.z, crownR, h * 0.34, crownR);
+      const greens = [[0.24, 0.42, 0.22, 1], [0.18, 0.36, 0.18, 1], [0.34, 0.50, 0.22, 1]];
+      const gh = hashStr(`${p.x},${p.z}`);
+      c.canopy.curColor = greens[gh % 3];
+      octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR, h * 0.34, crownR);
+      // 樹冠を3つの塊にして丸みを出す（位置は決定的ハッシュ、実位置は幹）
+      for (let i = 0; i < 2; i++) {
+        const a = (gh >> (i * 5)) % 628 / 100;
+        c.canopy.curColor = greens[(gh + i + 1) % 3];
+        octa(c.canopy, p.x + Math.cos(a) * crownR * 0.55, gy + h * (0.62 + i * 0.16),
+          p.z + Math.sin(a) * crownR * 0.55, crownR * 0.62, h * 0.24, crownR * 0.62);
+      }
       addCircle(p.x, p.z, 0.28, 'tree');
       stats.trees++;
     } else if (p.code === 2) { // 街灯
@@ -230,6 +244,17 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       prism(c.pole, p.x, p.z, gy - 0.2, gy + 7, 0.1, 0.07, 5);
       box(c.pole, p.x + ax * 0.8, gy + 6.95, p.z + az * 0.8, 1.7, 0.09, 0.09, yaw);
       box(c.lamp, p.x + ax * 1.55, gy + 6.88, p.z + az * 1.55, 0.75, 0.12, 0.28, yaw);
+      // 夜の光だまり（実位置の街灯下。昼は不透明度0）
+      {
+        const gx = p.x + ax * 1.55, gz = p.z + az * 1.55, r = 4.2, seg = 10;
+        const ctr = vert(c.glow, gx, gy + 0.16, gz);
+        const ringPts = [];
+        for (let i = 0; i < seg; i++) {
+          const a = i / seg * Math.PI * 2;
+          ringPts.push(vert(c.glow, gx + Math.cos(a) * r, gy + 0.16, gz + Math.sin(a) * r));
+        }
+        for (let i = 0; i < seg; i++) c.glow.indices.push(ctr, ringPts[(i + 1) % seg], ringPts[i]);
+      }
       addCircle(p.x, p.z, 0.16);
       stats.lamps++;
     } else if (p.code === 4) { // 信号
@@ -248,7 +273,9 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       for (const s of [1, -1]) for (let i = -1; i <= 1; i++) {
         const lx = hx - rdz * i * 0.32 + rdx * s * 0.17;
         const lz = hz + rdx * i * 0.32 + rdz * s * 0.17;
-        box(c.lamp, lx, gy + 5.05, lz, 0.2, 0.2, 0.05, boxYaw);
+        // 灯色: 青(i=-1)・黄(0)・赤(1)。点灯サイクルは未実装で全灯色付き
+        c.signalLamp.curColor = [[0.1, 0.85, 0.4, 1], [1, 0.72, 0.12, 1], [0.95, 0.14, 0.1, 1]][i + 1];
+        box(c.signalLamp, lx, gy + 5.05, lz, 0.2, 0.2, 0.05, boxYaw);
       }
       addCircle(p.x, p.z, 0.18);
       stats.signals++;
@@ -257,6 +284,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       const yaw = near ? Math.atan2(-near.dz, near.dx) + Math.PI / 2 : 0;
       const h = clamp(p.h || 3, 2, 6);
       prism(c.pole, p.x, p.z, gy - 0.2, gy + h, 0.06, 0.05, 5);
+      c.sign.curColor = [[0.15, 0.35, 0.75, 1], [0.92, 0.92, 0.9, 1], [0.8, 0.15, 0.12, 1]][hashStr(`${p.x},${p.z}`) % 3];
       box(c.sign, p.x, gy + h - 0.35, p.z, 0.75, 0.6, 0.05, yaw);
       addCircle(p.x, p.z, 0.12);
       stats.signs++;
@@ -340,6 +368,15 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         const nrm = [-dz / dl, 0, dx / dl];
         const c = get((x0 + x1) / 2, (z0 + z1) / 2);
         quad(c[kind], [x0, y0 - 0.1, z0], [x1, y1 - 0.1, z1], [x1, y1 + h, z1], [x0, y0 + h, z0], nrm);
+        if (l.code === 0) { // 支柱（実ライン上、4m間隔）
+          const nPost = Math.max(1, Math.round(len / 4));
+          for (let pi = 0; pi < nPost; pi++) {
+            const t = pi / nPost;
+            const gx = ax + (bx - ax) * t, gz = az + (bz - az) * t;
+            const gy2 = world.tri(gx, gz);
+            prism(get(gx, gz).pole, gx, gz, gy2 - 0.1, gy2 + h - 0.05, 0.07, 0.07, 4);
+          }
+        }
         if (l.code === 0) { // ガードレールの上部ビーム
           quad(c.guard, [x0, y0 + h - 0.28, z0], [x1, y1 + h - 0.28, z1],
             [x1, y1 + h, z1], [x0, y0 + h, z0], nrm);
@@ -383,7 +420,8 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         if (!isMotorway && nearCrossing(cxp, czp, l.id, dx, dz)) continue;
         const c = get(cxp, czp);
         for (const off of lanes) {
-          dashQuad(yellow ? c.markingY : c.marking,
+          c.marking.curColor = yellow ? [0.95, 0.72, 0.16, 1] : [0.93, 0.93, 0.91, 1];
+          dashQuad(c.marking,
             cxp - dz * off, czp + dx * off, dx, dz, dashLen, 0.16,
             y - (l.y[k] - l.y[k - 1]) * dashLen / 2 / segLen,
             y + (l.y[k] - l.y[k - 1]) * dashLen / 2 / segLen);
@@ -394,12 +432,167 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       // 路側帯線（幹線のみ・連続）
       if (l.w >= 10) {
         const c = get((ax + bx) / 2, (az + bz) / 2);
+        c.marking.curColor = [0.93, 0.93, 0.91, 1];
         for (const side of [1, -1]) {
           const off = side * (l.w / 2 - 0.45);
           dashQuad(c.marking, (ax + bx) / 2 - dz * off, (az + bz) / 2 + dx * off,
             dx, dz, segLen + 0.05, 0.15, l.y[k - 1] + 0.13, l.y[k] + 0.13);
           stats.edgeLines++;
         }
+      }
+    }
+  }
+
+
+  // ---- 横断歩道・停止線（信号のある交差点＋幹線交差点。位置は実道路網から生成） ----
+  {
+    const ends = new Map();
+    for (const l of world.lines) {
+      if (l.kind !== 'road' || l.passage || l.w < 5.5 || l.bridge) continue;
+      for (const end of [0, 1]) {
+        const i = end === 0 ? 0 : l.p.length - 1, j = end === 0 ? 1 : l.p.length - 2;
+        if (!l.p[j]) continue;
+        const [x, z] = l.p[i];
+        if (!inWin(x, z, 0)) continue;
+        const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+        if (!ends.has(key)) ends.set(key, []);
+        const segLen = Math.hypot(l.p[j][0] - x, l.p[j][1] - z) || 1;
+        ends.get(key).push({ id: l.id, w: l.w, x, z,
+          dx: (l.p[j][0] - x) / segLen, dz: (l.p[j][1] - z) / segLen,
+          y: l.y[i], slope: (l.y[j] - l.y[i]) / segLen });
+      }
+    }
+    for (const apps of ends.values()) {
+      const uniq = [...new Map(apps.map((a) => [a.id + ':' + a.dx.toFixed(2), a])).values()];
+      if (uniq.length < 3) continue;
+      const { x, z } = uniq[0];
+      const maxW = Math.max(...uniq.map((a) => a.w));
+      const signalized = signalPts.some(([sx, sz]) => (sx - x) ** 2 + (sz - z) ** 2 < 32 * 32);
+      if (!signalized && maxW < 11) continue;
+      for (const a of uniq) {
+        const crossHalf = Math.max(...uniq.filter((o) => o !== a).map((o) => o.w)) / 2;
+        const dist = crossHalf + 2.4;
+        const cxp = a.x + a.dx * dist, czp = a.z + a.dz * dist;
+        const y = a.y + a.slope * dist + 0.14;
+        const c = get(cxp, czp);
+        c.marking.curColor = [0.93, 0.93, 0.91, 1];
+        const px = -a.dz, pz = a.dx;
+        for (let o = -a.w / 2 + 0.7; o <= a.w / 2 - 0.7; o += 0.92) {
+          dashQuad(c.marking, cxp + px * o, czp + pz * o, a.dx, a.dz, 3.0, 0.45,
+            y - a.slope * 1.5, y + a.slope * 1.5);
+        }
+        // 停止線（左側通行: 進入側の左半分）
+        const sDist = dist + 2.6;
+        const sxp = a.x + a.dx * sDist, szp = a.z + a.dz * sDist;
+        const sy = a.y + a.slope * sDist + 0.14;
+        const left = -1; // 進行方向(-dx,-dz)の左 = 法線(px,pz)の負側
+        dashQuad(c.marking, sxp + px * left * a.w / 4, szp + pz * left * a.w / 4,
+          px, pz, a.w / 2 - 0.4, 0.42, sy, sy);
+        // 車線矢印（直進、停止線の手前）
+        const aDist = sDist + 7;
+        const axp = a.x + a.dx * aDist + px * left * a.w / 4;
+        const azp = a.z + a.dz * aDist + pz * left * a.w / 4;
+        const ay = a.y + a.slope * aDist + 0.14;
+        dashQuad(c.marking, axp, azp, a.dx, a.dz, 3.2, 0.42, ay - a.slope * 1.6, ay + a.slope * 1.6);
+        const tipX = axp - a.dx * 2.4, tipZ = azp - a.dz * 2.4;
+        const baseX = axp - a.dx * 1.2, baseZ = azp - a.dz * 1.2;
+        const q = vert(c.marking, tipX, ay + 0.01, tipZ);
+        vert(c.marking, baseX + px * 0.85, ay + 0.01, baseZ + pz * 0.85);
+        vert(c.marking, baseX - px * 0.85, ay + 0.01, baseZ - pz * 0.85);
+        c.marking.indices.push(q, q + 1, q + 2);
+        stats.crosswalks++;
+      }
+    }
+  }
+  // ---- 歩道＋縁石（幹線道路の両側。実道路中心線・幅員から生成） ----
+  for (const l of world.lines) {
+    if (l.kind !== 'road' || l.passage || l.bridge || l.w < 9.5) continue;
+    if (!['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link'].includes(l.highway)) continue;
+    for (let k = 1; k < l.p.length; k++) {
+      const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];
+      const segLen = Math.hypot(bx - ax, bz - az);
+      if (segLen < 1 || !inWin((ax + bx) / 2, (az + bz) / 2, 0)) continue;
+      const dx = (bx - ax) / segLen, dz = (bz - az) / segLen;
+      const px = -dz, pz = dx;
+      const c = get((ax + bx) / 2, (az + bz) / 2);
+      for (const side of [1, -1]) {
+        const o0 = side * (l.w / 2 + 0.05), o1 = side * (l.w / 2 + 1.85);
+        const yA = l.y[k - 1], yB = l.y[k];
+        // 舗装面
+        quad(c.sidewalk,
+          [ax + px * o0, yA + 0.15, az + pz * o0], [bx + px * o0, yB + 0.15, bz + pz * o0],
+          [bx + px * o1, yB + 0.15, bz + pz * o1], [ax + px * o1, yA + 0.15, az + pz * o1]);
+        // 縁石の立ち上がり
+        quad(c.sidewalk,
+          [ax + px * o0, yA - 0.05, az + pz * o0], [bx + px * o0, yB - 0.05, bz + pz * o0],
+          [bx + px * o0, yB + 0.15, bz + pz * o0], [ax + px * o0, yA + 0.15, az + pz * o0],
+          [-px * side, 0, -pz * side]);
+        stats.sidewalks++;
+      }
+    }
+  }
+
+
+  // ---- 河岸（実水路中心線・幅員から生成。護岸の斜面） ----
+  for (const l of world.lines) {
+    if (l.kind !== 'water' || l.w < 6) continue;
+    let lastI = 0;
+    for (let k = 1; k < l.p.length; k++) {
+      const [ax, az] = l.p[lastI], [bx, bz] = l.p[k];
+      const segLen = Math.hypot(bx - ax, bz - az);
+      if (segLen < 6 && k < l.p.length - 1) continue; // 細かい分割をまとめる
+      lastI = k;
+      if (segLen < 1 || !inWin((ax + bx) / 2, (az + bz) / 2, 0)) continue;
+      const dx = (bx - ax) / segLen, dz = (bz - az) / segLen;
+      const px = -dz, pz = dx;
+      const c = get((ax + bx) / 2, (az + bz) / 2);
+      for (const side of [1, -1]) {
+        const o0 = side * (l.w / 2), o1 = side * (l.w / 2 + 1.7);
+        const yA0 = l.y[k - 1] + 0.02, yB0 = l.y[k] + 0.02;
+        const yA1 = Math.max(yA0 + 0.25, world.tri(ax + px * o1, az + pz * o1) + 0.08);
+        const yB1 = Math.max(yB0 + 0.25, world.tri(bx + px * o1, bz + pz * o1) + 0.08);
+        quad(c.bank,
+          [ax + px * o0, yA0, az + pz * o0], [bx + px * o0, yB0, bz + pz * o0],
+          [bx + px * o1, yB1, bz + pz * o1], [ax + px * o1, yA1, az + pz * o1],
+          [-px * side * 0.6, 0.8, -pz * side * 0.6]);
+        stats.banks++;
+      }
+    }
+  }
+
+
+  // ---- 架線柱（推定配置: 実線路中心線沿い55m間隔。実位置データは無いため
+  //      規則を明記し、?city=plain とは別に将来外せるよう stats.catenary で数える） ----
+  {
+    const mastCells = new Set();
+    for (const l of world.lines) {
+      if (l.kind !== 'rail') continue;
+      let acc = 20;
+      for (let k = 1; k < l.p.length; k++) {
+        const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];
+        const segLen = Math.hypot(bx - ax, bz - az);
+        if (segLen < 0.01) continue;
+        const dx = (bx - ax) / segLen, dz = (bz - az) / segLen;
+        for (let sPos = 55 - acc; sPos <= segLen; sPos += 55) {
+          const t = sPos / segLen;
+          const cxp = ax + (bx - ax) * t, czp = az + (bz - az) * t;
+          if (!inWin(cxp, czp, 0)) continue;
+          const cell = `${Math.round(cxp / 14)},${Math.round(czp / 14)}`;
+          if (mastCells.has(cell)) continue;
+          mastCells.add(cell);
+          const px = -dz, pz = dx;
+          const gy = l.y[k - 1] + (l.y[k] - l.y[k - 1]) * t;
+          const c = get(cxp, czp);
+          for (const side of [1, -1]) {
+            const mx = cxp + px * side * 3.4, mz = czp + pz * side * 3.4;
+            prism(c.pole, mx, mz, gy - 0.2, gy + 6.4, 0.14, 0.11, 5);
+            addCircle(mx, mz, 0.2, 'catenary');
+          }
+          beam(c.pole, [cxp - px * 3.4, gy + 6.2, czp - pz * 3.4],
+            [cxp + px * 3.4, gy + 6.2, czp + pz * 3.4], 0.16);
+          stats.catenary++;
+        }
+        acc = (acc + segLen) % 55;
       }
     }
   }

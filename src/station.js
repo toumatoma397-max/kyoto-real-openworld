@@ -1,7 +1,8 @@
 // 亀岡駅（依頼者提供の写真10枚を参照した造形。寸法と位置は推定）。見た目と衝突は同じ座標から作る
 import earcut from '../vendor/earcut.mjs';
+import { PLAZA_SKIP, plazaSolids, buildPlaza } from './plaza.js?v=stage9';
 // 置き換えるOSM建物: 1階の帯状footprintと、橋上階(layer=1)
-export const STATION_SKIP = new Set(['way/881270866', 'way/249203885']);
+export const STATION_SKIP = new Set([...PLAZA_SKIP, 'way/881270866', 'way/249203885']);
 const UPPER = [[27,-73],[33,-71],[33,-70],[31,-63],[29,-57],[26,-47],[34,-44],[32,-38],[31,-34],[-11,-47],[-10,-51],[-8,-58],[-6,-67],[-4,-74],[24,-65],[26,-72]];
 // 座標系: u=南から見て右(東)、v=南
 const O = [0, -36.4], D = [0.958, 0.287];
@@ -14,7 +15,7 @@ export const STATION_COLORS = { // r, g, b, metalness, gloss
   brown: [0.45, 0.27, 0.19, 0, 0.25], glass: [0.2, 0.3, 0.36, 0.7, 0.94], white: [0.86, 0.87, 0.88, 0.1, 0.5],
   stone: [0.56, 0.58, 0.61, 0.35, 0.5], dark: [0.09, 0.1, 0.11, 0.3, 0.5], bronze: [0.36, 0.24, 0.12, 0.75, 0.6],
   rust: [0.16, 0.11, 0.09, 0.35, 0.3], brass: [0.62, 0.52, 0.3, 0.85, 0.65], green: [0.24, 0.52, 0.45, 0.3, 0.75], tactile: [0.86, 0.68, 0.14, 0, 0.2],
-  brick: [0.48, 0.25, 0.19, 0, 0.15], pale: [0.76, 0.73, 0.68, 0, 0.2], leaf: [0.2, 0.34, 0.16, 0, 0.1],
+  soil: [0.4, 0.3, 0.17, 0, 0.1], sign: [0.08, 0.24, 0.58, 0, 0.4], brick: [0.48, 0.25, 0.19, 0, 0.15], pale: [0.76, 0.73, 0.68, 0, 0.2], leaf: [0.2, 0.34, 0.16, 0, 0.1],
   wood: [0.4, 0.22, 0.12, 0, 0.25], membrane: [0.9, 0.86, 0.74, 0, 0.3],
 };
 const RING = Array.from({ length: 12 }, (_, i) => {
@@ -86,6 +87,7 @@ export function stationSolids() {
     s('northSteps', rect(-7.35, -6.1, -47.3, -44.7)), // 開いた階段下端の段
     s('clock', CLOCK), s('garden', GARDEN),
     s('horse', xrect(...HORSE, 2.6, 1.4)), s('bell', RING), s('island', ISLAND),
+    ...plazaSolids(),
   ];
 }
 const area = (r) => r.reduce((a, [x, z], i) => { const [u, v] = r[(i + 1) % r.length]; return a + x * v - u * z; }, 0) / 2;
@@ -362,5 +364,6 @@ export function buildStation(world) {
       loft(M.dark, r, [ya, yb, yb, ya].map((v) => v - 0.04), [ya, yb, yb, ya]);
     }
   });
+  buildPlaza(world, (m, ...a) => loft(M[m], ...a), low);
   return M;
 }

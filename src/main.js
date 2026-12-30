@@ -3,14 +3,15 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=slopefix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=roadside2';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=sign1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
 import { createCityLoader } from './city.js?v=kyoto1';
-import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=openstairs1';
-import { buildBuildings } from './buildings.js?v=landscape1';
+import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage9';
+import { buildBuildings } from './buildings.js?v=city1';
+import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { createBike } from './bike.js?v=meshybike1';
 import { createPerf } from './perf.js?v=stage6q';
-import { createFx } from './fx.js?v=timeweather1';
+import { createFx } from './fx.js?v=night1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=precip3d1';
 import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
@@ -168,13 +169,17 @@ function addMesh(data, material, name, castShadows = false) {
 const cullNone = (m) => Object.assign(m, { cull: pc.CULLFACE_NONE });
 const ROADSIDE_MATS = {
   pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17),
-  canopy: mat(0.24, 0.42, 0.22), canopy2: mat(0.18, 0.36, 0.18), canopy3: mat(0.34, 0.50, 0.22),
-  lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13), sign: mat(0.85, 0.86, 0.88),
+  canopy: Object.assign(mat(1, 1, 1), { vertexColors: true }),
+  lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13), sign: Object.assign(mat(1, 1, 1), { vertexColors: true }),
   mirrorFrame: cullNone(mat(0.95, 0.30, 0.045)), // ChatGPT提案：橙色枠
   mirrorFace: cullNone(mat(0.72, 0.78, 0.82, { metalness: 0.85, gloss: 0.9 })), // 銀色鏡面
   barrier: cullNone(mat(0.55, 0.53, 0.5)), hedge: cullNone(mat(0.2, 0.36, 0.2)),
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
-  marking: cullNone(mat(0.92, 0.92, 0.9)), markingY: cullNone(mat(0.92, 0.72, 0.18)),
+  marking: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }),
+  sidewalk: cullNone(mat(0.66, 0.65, 0.62)), // 歩道舗装＋縁石
+  glow: Object.assign(mat(1, 0.82, 0.5, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false }),
+  signalLamp: Object.assign(mat(1, 1, 1), { vertexColors: true }),
+  bank: cullNone(mat(0.42, 0.46, 0.38)), // 河岸の護岸・草地
 };
 const roadsideLoader = createRoadsideLoader();
 let roadsideEntities = [], currentRoadside = null, roadsideToken = 0;
@@ -217,9 +222,44 @@ function buildWindow(tiles, center, landSample = null) {
       }
   };
   addChunks(world.chunks, MATS);
-  addChunks(buildBuildings(world, CHUNK).chunks,
+  const cityDetail = new URLSearchParams(location.search).get('city') !== 'plain';
+  addChunks(buildBuildings(world, CHUNK, { detail: cityDetail }).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
-      roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2] }, true);
+      roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2],
+      detail: fx.detail, detailDark: fx.detailDark,
+      signBand: Object.assign(mat(1, 1, 1), { vertexColors: true }) }, true);
+  // サンガスタジアム外観（仮置き。ChatGPT仕様を実footprintに合わせて自前実装）
+  const sanga = buildSangaStadium(world);
+  if (sanga) {
+    const sm = {
+      sangaWall: mat(0.78, 0.77, 0.74), sangaGlass: mat(0.16, 0.24, 0.34, { gloss: 0.85, metalness: 0.2 }),
+      sangaRoof: Object.assign(mat(0.82, 0.83, 0.85, { gloss: 0.5 }), { cull: pc.CULLFACE_NONE }),
+      sangaPurple: Object.assign(mat(0.32, 0.16, 0.55), { cull: pc.CULLFACE_NONE }),
+      sangaPitch: mat(0.22, 0.48, 0.24), sangaSteel: mat(0.55, 0.57, 0.6, { metalness: 0.6, gloss: 0.6 }),
+    };
+    for (const [kind, data] of Object.entries(sanga.kinds)) {
+      const e = addMesh(data, sm[kind], kind, true);
+      if (e) windowEntities.push(e);
+    }
+    // 「SANGA STADIUM」文字（南面）
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 96;
+    const g2 = c.getContext('2d');
+    g2.fillStyle = '#2a1450'; g2.fillRect(0, 0, 1024, 96);
+    g2.fillStyle = '#ffffff'; g2.font = 'bold 58px sans-serif';
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillText('SANGA STADIUM', 512, 50);
+    const t = new pc.Texture(app.graphicsDevice, { width: 1024, height: 96, format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4 });
+    t.flipY = true; t.setSource(c);
+    const signMat = Object.assign(new pc.StandardMaterial(),
+      { useLighting: false, diffuse: new pc.Color(0, 0, 0), emissive: new pc.Color(1, 1, 1), emissiveMap: t });
+    signMat.update();
+    const [sx, sy, sz] = sanga.south;
+    const sign = addMesh({ positions: [sx - 26, sy - 2.4, sz, sx + 26, sy - 2.4, sz, sx - 26, sy + 2.4, sz, sx + 26, sy + 2.4, sz],
+      normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 0, 0, 1, 1, 1], indices: [0, 1, 2, 1, 3, 2] },
+      signMat, 'sanga_sign');
+    if (sign) windowEntities.push(sign);
+  }
   // 標示は即時、実位置オブジェクトは読み込み後に差し替える
   addRoadside({ points: [], lines: [] });
   const token = ++roadsideToken;
@@ -415,6 +455,13 @@ function applyTimeWeather(dt) {
     twLampApplied = lamp;
     ROADSIDE_MATS.lamp.emissive.set(0.95 * lamp, 0.78 * lamp, 0.42 * lamp);
     ROADSIDE_MATS.lamp.update();
+    ROADSIDE_MATS.glow.opacity = lamp * 0.16; // 街灯の光だまり
+    ROADSIDE_MATS.glow.emissive.set(0.9 * lamp, 0.7 * lamp, 0.38 * lamp);
+    ROADSIDE_MATS.glow.update();
+    const sl = 0.3 + lamp * 0.7;
+    ROADSIDE_MATS.signalLamp.emissive.set(sl, sl, sl); // 頂点色×発光で灯色が光る
+    ROADSIDE_MATS.signalLamp.update();
+    fx.setNight(lamp); // 窓明かり
   }
 }
 refreshTimeWeather(true);

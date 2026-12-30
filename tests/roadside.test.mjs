@@ -42,9 +42,10 @@ let mirrorTris = 0;
 for (const c of rs.chunks.values())
   mirrorTris += (c.mirrorFrame.indices.length + c.mirrorFace.indices.length) / 3;
 assert.equal(mirrorTris, rs.stats.mirrors * 108, 'ChatGPT mirror frame+face triangles');
-// 性能予算（仮置き）: 描画は chunk(最大9)×kind(15) 以内、区画あたり三角形と生成時間に上限
-assert.ok(rs.stats.draws <= 9 * 15, 'draw budget');
-assert.ok(rs.stats.maxChunkTris < 8000, 'per-chunk triangle budget');
+// 性能予算（仮置き）: 描画は chunk(最大9)×kind(16) 以内、区画あたり三角形と生成時間に上限
+// city1で横断歩道・歩道を追加し京都区画は約14.6k三角形（架線柱含む）（実機FPSで再判定）
+assert.ok(rs.stats.draws <= 9 * 16, 'draw budget');
+assert.ok(rs.stats.maxChunkTris < 16000, 'per-chunk triangle budget');
 assert.ok(rs.stats.buildMs < 2000, 'build time budget');
 
 // 衝突円が登録されていることを間接確認する（実位置オブジェクト由来）
@@ -62,8 +63,8 @@ console.log('kyoto station roadside', krs.stats, `${Date.now() - t0}ms`);
 assert.ok(krs.stats.trees > 100, 'real trees in Kyoto');
 assert.ok(krs.stats.signals > 30, 'real signals in Kyoto');
 assert.ok(krs.stats.tris < 90000, 'kyoto triangle budget');
-assert.ok(krs.stats.draws <= 9 * 15, 'kyoto draw budget');
-assert.ok(krs.stats.maxChunkTris < 8000, 'kyoto per-chunk triangle budget');
+assert.ok(krs.stats.draws <= 9 * 16, 'kyoto draw budget');
+assert.ok(krs.stats.maxChunkTris < 16000, 'kyoto per-chunk triangle budget');
 assert.ok(Date.now() - t0 < 2000, 'build time sane');
 
 console.log('PASS roadside');

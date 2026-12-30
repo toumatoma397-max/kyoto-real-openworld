@@ -23,12 +23,14 @@ const open = (r) => (r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] =
 const inRing = (x, z, r) => r.reduce((c, [ax, az], i) => { const [bx, bz] = r[(i + 1) % r.length]; return (az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az) ? !c : c; }, false);
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
 
-export function buildBuildings(world, chunkM = 500) {
+export function buildBuildings(world, chunkM = 500, opts = {}) {
+  const detailOn = opts.detail !== false; // ?city=plain で細部を切って比較できる
   const chunks = new Map(), stats = { count: 0, roofArea: 0, src: {} };
   for (const b of world.buildings) {
     if (b.custom) continue; // 駅舎などは station.js が描く
+    if (String(b.id) === 'relation/10147979') continue; // サンガスタジアムは sanga-stadium.js
     const key = `${Math.round((b.minX + b.maxX) / 2 / chunkM)},${Math.round((b.minZ + b.maxZ) / 2 / chunkM)}`;
-    if (!chunks.has(key)) chunks.set(key, { wall0: mesh(), wall1: mesh(), wall2: mesh(), wall3: mesh(), wall4: mesh(), roof: mesh(), roof2: mesh(), roof3: mesh() });
+    if (!chunks.has(key)) chunks.set(key, { wall0: mesh(), wall1: mesh(), wall2: mesh(), wall3: mesh(), wall4: mesh(), roof: mesh(), roof2: mesh(), roof3: mesh(), detail: mesh(), detailDark: mesh(), signBand: { ...mesh(), colors: [], curColor: [1, 1, 1, 1] } });
     const c = chunks.get(key);
     let n = 0;
     for (const ch of String(b.id)) n += ch.charCodeAt(0);
@@ -58,6 +60,136 @@ export function buildBuildings(world, chunkM = 500) {
           u = u1;
         });
       });
+
+      // ---- 街リアル化第1段階: 建物細部（外観は推定。footprint・高さは既存データ） ----
+      const dcx = (b.minX + b.maxX) / 2 - world.center.cx * chunkM;
+      const dcz = (b.minZ + b.maxZ) / 2 - world.center.cz * chunkM;
+      if (detailOn && dcx * dcx + dcz * dcz < 480 * 480) { // 細部は近距離のみ（遠方は外壁テクスチャ）
+        const bt0 = b.tags?.building;
+        const flatTypes = ['apartments', 'hotel', 'office', 'commercial', 'retail',
+          'industrial', 'train_station', 'stadium', 'school', 'hospital', 'warehouse', 'roof'];
+        const gableLikely = !holes.length && area >= 25 && area <= 320 && est.h <= 10.5 && !flatTypes.includes(bt0);
+        const yBase = y0 + 0.3;
+        let hash = 0;
+        for (const ch of String(b.id)) hash = (hash * 31 + ch.charCodeAt(0)) % 100000;
+        const quad = (m, a, b2, c2, d, nrm) => {
+          const q = m.positions.length / 3;
+          for (const p of [a, b2, c2, d]) {
+            m.positions.push(...p); m.normals.push(...nrm); m.uvs.push(p[0] / 3.2, p[1] / 3.2);
+            if (m.colors) m.colors.push(...(m.curColor || [1, 1, 1, 1]));
+          }
+          m.indices.push(q, q + 1, q + 2, q, q + 2, q + 3);
+        };
+        // 辺フレームの箱: 中心(cx,cy,cz) 接線t 法線n サイズ(沿い,高さ,出)
+        const ebox = (m, cx, cy, cz, tx, tz, nx, nz, sx, sy, sz) => {
+          const P = (a, b2, c2) => [cx + tx * a + nx * c2, cy + b2, cz + tz * a + nz * c2];
+          const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+          quad(m, P(-hx, -hy, hz), P(hx, -hy, hz), P(hx, hy, hz), P(-hx, hy, hz), [nx, 0, nz]);
+          quad(m, P(hx, -hy, -hz), P(-hx, -hy, -hz), P(-hx, hy, -hz), P(hx, hy, -hz), [-nx, 0, -nz]);
+          quad(m, P(hx, -hy, hz), P(hx, -hy, -hz), P(hx, hy, -hz), P(hx, hy, hz), [tx, 0, tz]);
+          quad(m, P(-hx, -hy, -hz), P(-hx, -hy, hz), P(-hx, hy, hz), P(-hx, hy, -hz), [-tx, 0, -tz]);
+          quad(m, P(-hx, hy, hz), P(hx, hy, hz), P(hx, hy, -hz), P(-hx, hy, -hz), [0, 1, 0]);
+          quad(m, P(-hx, -hy, -hz), P(hx, -hy, -hz), P(hx, -hy, hz), P(-hx, -hy, hz), [0, -1, 0]);
+        };
+        const r = signed(outer) > 0 ? outer : [...outer].reverse();
+        const edges = [];
+        r.forEach(([ax, az], i) => {
+          const [bx, bz] = r[(i + 1) % r.length], len = Math.hypot(bx - ax, bz - az);
+          if (len < 0.5) return;
+          edges.push({ ax, az, bx, bz, len, tx: (bx - ax) / len, tz: (bz - az) / len,
+            nx: (bz - az) / len, nz: -(bx - ax) / len });
+        });
+        const longest = edges.reduce((m, e) => (e.len > (m?.len || 0) ? e : m), null);
+        const shop = ['commercial', 'retail', 'office', 'hotel'].includes(bt0) ||
+          (area >= 220 && est.h >= 9 && hash % 3 === 0); // 大型建物の一部は1階店構え（推定）
+        const balconyType = bt0 === 'apartments' || bt0 === 'dormitory' ||
+          (est.h >= 13 && area >= 320 && !shop);
+        let balconies = 0;
+        for (const e of edges) {
+          const off = (d) => [e.ax + e.nx * d, e.az + e.nz * d, e.bx + e.nx * d, e.bz + e.nz * d];
+          // 巾木（接地感）: 中規模以上
+          if (est.h >= 9) {
+            const [ax, az, bx, bz] = off(0.03);
+            quad(c.detailDark, [ax, yBase - 0.25, az], [bx, yBase - 0.25, bz],
+              [bx, yBase + 0.45, bz], [ax, yBase + 0.45, az], [e.nx, 0, e.nz]);
+            stats.plinths = (stats.plinths || 0) + 1;
+          }
+          // パラペット＋笠木（陸屋根のみ）
+          if (!gableLikely && est.h >= 10) {
+            const [ax, az, bx, bz] = off(0.07);
+            quad(c.detail, [ax, y1 - 0.15, az], [bx, y1 - 0.15, bz],
+              [bx, y1 + 0.45, bz], [ax, y1 + 0.45, az], [e.nx, 0, e.nz]);
+            const [ix, iz, jx, jz] = off(-0.28);
+            quad(c.detail, [ax, y1 + 0.45, az], [bx, y1 + 0.45, bz],
+              [jx, y1 + 0.45, jz], [ix, y1 + 0.45, iz], [0, 1, 0]);
+            stats.parapets = (stats.parapets || 0) + 1;
+          }
+          // 1階店構え: ガラス帯＋庇
+          if (shop && e.len >= 4) {
+            const [ax, az, bx, bz] = off(0.05);
+            quad(c.detailDark, [ax, yBase + 0.05, az], [bx, yBase + 0.05, bz],
+              [bx, yBase + 2.7, bz], [ax, yBase + 2.7, az], [e.nx, 0, e.nz]);
+            if (e === longest && e.len >= 6) {
+              const mx = (e.ax + e.bx) / 2 + e.nx * 0.5, mz = (e.az + e.bz) / 2 + e.nz * 0.5;
+              ebox(c.detail, mx, yBase + 2.85, mz, e.tx, e.tz, e.nx, e.nz, e.len * 0.96, 0.12, 1.0);
+              // 看板帯（色は推定、文字なし）
+              c.signBand.curColor = [[0.75, 0.2, 0.16, 1], [0.14, 0.34, 0.68, 1],
+                [0.92, 0.9, 0.86, 1], [0.16, 0.5, 0.34, 1], [0.9, 0.62, 0.14, 1]][hash % 5];
+              const sx2 = (e.ax + e.bx) / 2 + e.nx * 0.12, sz2 = (e.az + e.bz) / 2 + e.nz * 0.12;
+              ebox(c.signBand, sx2, yBase + 3.55, sz2, e.tx, e.tz, e.nx, e.nz, e.len * 0.8, 1.1, 0.24);
+              stats.signBands = (stats.signBands || 0) + 1;
+            }
+            stats.storefronts = (stats.storefronts || 0) + 1;
+          }
+          // バルコニー: 床スラブ＋手すり（2階以上、窓グリッド3.2m間隔）
+          if (balconyType && e.len >= 10) {
+            for (let f = 1; yBase + f * 3.2 + 2.3 < y1 && balconies < 36; f++) {
+              const y = yBase + f * 3.2;
+              for (let sPos = 1.7; sPos < e.len - 1.5 && balconies < 36; sPos += 3.2) {
+                const cx = e.ax + e.tx * sPos + e.nx * 0.45;
+                const cz = e.az + e.tz * sPos + e.nz * 0.45;
+                ebox(c.detail, cx, y + 0.06, cz, e.tx, e.tz, e.nx, e.nz, 2.4, 0.12, 0.9);
+                const fx = e.ax + e.tx * sPos + e.nx * 0.88;
+                const fz = e.az + e.tz * sPos + e.nz * 0.88;
+                quad(c.detail, [fx - e.tx * 1.2, y + 0.12, fz - e.tz * 1.2],
+                  [fx + e.tx * 1.2, y + 0.12, fz + e.tz * 1.2],
+                  [fx + e.tx * 1.2, y + 1.05, fz + e.tz * 1.2],
+                  [fx - e.tx * 1.2, y + 1.05, fz - e.tz * 1.2], [e.nx, 0, e.nz]);
+                balconies++;
+              }
+            }
+          }
+        }
+        stats.balconies = (stats.balconies || 0) + balconies;
+        // 玄関（最長辺の中央、住宅系）
+        if (!shop && longest && longest.len >= 5 && area >= 40) {
+          const mx = (longest.ax + longest.bx) / 2 + longest.nx * 0.04;
+          const mz = (longest.az + longest.bz) / 2 + longest.nz * 0.04;
+          quad(c.detailDark,
+            [mx - longest.tx * 0.8, yBase, mz - longest.tz * 0.8],
+            [mx + longest.tx * 0.8, yBase, mz + longest.tz * 0.8],
+            [mx + longest.tx * 0.8, yBase + 2.15, mz + longest.tz * 0.8],
+            [mx - longest.tx * 0.8, yBase + 2.15, mz - longest.tz * 0.8],
+            [longest.nx, 0, longest.nz]);
+          stats.entrances = (stats.entrances || 0) + 1;
+        }
+        // 屋上設備（陸屋根・大型のみ、位置はhashで決定的に配置＝推定）
+        if (!gableLikely && area >= 160 && est.h >= 6) {
+          const xs = outer.map((p) => p[0]), zs = outer.map((p) => p[1]);
+          const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+          const nBox = 1 + hash % 3;
+          for (let i = 0; i < nBox; i++) {
+            const fx = 0.25 + ((hash >> (i * 4)) % 50) / 100;
+            const fz = 0.25 + ((hash >> (i * 4 + 2)) % 50) / 100;
+            const cx = x0 + (x1 - x0) * fx, cz = z0 + (z1 - z0) * fz;
+            if (!inRing(cx, cz, outer)) continue;
+            const sx = 1.6 + (hash >> i) % 3, sz = 1.4 + (hash >> (i + 2)) % 3;
+            const sy = 0.9 + (hash >> (i + 1)) % 2 * 0.6;
+            ebox(c.detail, cx, y1 + sy / 2, cz, 1, 0, 0, 1, sx, sy, sz);
+            stats.rooftops = (stats.rooftops || 0) + 1;
+          }
+        }
+      }
       const flat = [], holeIdx = [];
       outer.forEach((p) => flat.push(...p));
       for (const h of holes) { holeIdx.push(flat.length / 2); h.forEach((p) => flat.push(...p)); }

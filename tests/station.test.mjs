@@ -27,3 +27,12 @@ const M = buildStation(w);
 const tri = Object.values(M).reduce((a, m) => a + m.indices.length / 3, 0);
 for (const m of Object.values(M)) assert(m.positions.every(Number.isFinite) && m.positions.length / 3 < 65535);
 console.log('PASS station. ways', near.size, 'clearance horse', clear(HORSE).toFixed(1), 'bell', clear(BELL).toFixed(1), 'tris', tri, 'generic', w.stats.buildings - stationSolids().length);
+// 駐輪場・ロータリー: 汎用建物が残っていないこと、道路の線に新しい衝突が重ならないこと
+assert(!w.buildings.some((b) => ['way/249203882', 'way/881035684'].includes(b.id)));
+const added = /station\/(garage|nrack|nfence|nmachine|isle)/;
+const blocked = w.lines.filter((l) => l.kind === 'road').flatMap((l) => l.p).filter(([x, z]) => {
+  const h = w.collisionAt(x, z, w.heightAt(x, z), BIKE_RADIUS);
+  return h && added.test(h.id);
+});
+assert.strictEqual(blocked.length, 0, JSON.stringify(blocked.slice(0, 4)));
+console.log('PASS plaza');
