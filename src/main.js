@@ -14,7 +14,8 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=lampface1';
 import { createGtr, GTR_PARK } from './gtr.js?v=lampface1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1';
+import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multi1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bikefix1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -783,6 +784,7 @@ actionButton(`推定配置：${showEstimated ? '入' : '切'}`, 0, (el) => {
   if (world) addRoadside(lastRoadsideObjects);
 });
 let lightMode = 'auto';
+let selfLightLevel = 0; // マルチ送信・相手表示用
 try { const v = localStorage.getItem('kr-gtr-light'); if (['auto', 'on', 'off'].includes(v)) lightMode = v; } catch { /* 既定は自動 */ }
 const LIGHT_LABELS = { auto: '自動', on: '入', off: '切' };
 actionButton(`GT-Rライト：${LIGHT_LABELS[lightMode]}`, 0, (el) => {
@@ -796,6 +798,126 @@ actionButton(`踏切設備（推定配置）：${showCrossing ? '入' : '切'}`,
   try { localStorage.setItem('kr-crossing', showCrossing ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
   addCrossings();
 });
+// みんなで走る試作（multi1）。既定OFF: ONにした時だけ接続・位置送信する。
+// 名前・合言葉は端末内保存のみ。相手は近い順に最大4台まで軽量モデルで表示
+const multiStatusEl = document.createElement('div');
+multiStatusEl.style.cssText = 'color:#fffc;font-size:12px;padding:0 6px;max-width:220px';
+const multiNameEl = document.createElement('input');
+multiNameEl.placeholder = '名前（任意）'; multiNameEl.maxLength = 12;
+multiNameEl.style.cssText = 'min-height:40px;padding:6px 12px;border:0;border-radius:999px;background:#fff2;color:#fff;font-size:14px';
+const multiPassEl = document.createElement('input');
+multiPassEl.placeholder = '合言葉（任意・空で全体部屋）'; multiPassEl.maxLength = 24;
+multiPassEl.style.cssText = multiNameEl.style.cssText;
+try {
+  multiNameEl.value = localStorage.getItem('kr-multi-name') || '';
+  multiPassEl.value = localStorage.getItem('kr-multi-pass') || '';
+} catch { /* 保存が無くても使える */ }
+const remoteVehicles = new Map(); // peerId -> {kind, root, bike?, gtr?, label, name}
+function makeNameLabel(name) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 6; ctx.fillStyle = '#fff';
+  ctx.fillText(name || 'ライダー', 128, 32);
+  const tex = new pc.Texture(app.graphicsDevice, { format: pc.PIXELFORMAT_SRGBA8, mipmaps: true });
+  tex.setSource(c);
+  const mat = Object.assign(new pc.StandardMaterial(), {
+    useLighting: false, diffuse: new pc.Color(0, 0, 0),
+    emissive: new pc.Color(1, 1, 1), emissiveMap: tex,
+    opacityMap: tex, blendType: pc.BLEND_NORMAL, depthWrite: false, cull: pc.CULLFACE_NONE,
+  });
+  mat.update();
+  const e = new pc.Entity('remote-name');
+  e.addComponent('render', { type: 'plane', material: mat, castShadows: false });
+  e.setLocalScale(1.6, 1, 0.4);
+  return e;
+}
+function ensureRemote(id, state) {
+  let r = remoteVehicles.get(id);
+  if (r && r.kind !== state.kind) { r.root.destroy(); remoteVehicles.delete(id); r = null; }
+  if (!r) {
+    const root = new pc.Entity('remote-vehicle');
+    app.root.addChild(root);
+    r = { kind: state.kind, root, name: state.name };
+    if (state.kind === 'gtr') {
+      r.gtr = createGtr(pc, app, root);
+    } else {
+      const bodyE = new pc.Entity('remote-bike-body');
+      root.addChild(bodyE);
+      r.bike = createBike(pc, app, bodyE, root);
+    }
+    r.label = makeNameLabel(state.name);
+    root.addChild(r.label);
+    remoteVehicles.set(id, r);
+  }
+  if (r.name !== state.name) { // 名前変更はラベルだけ作り直す
+    r.name = state.name;
+    const old = r.label; r.label = makeNameLabel(state.name);
+    r.root.addChild(r.label); old.destroy();
+  }
+  return r;
+}
+let multiOn = false, multiSendTimer = 0;
+const multiplayer = createMultiplayer({ onStatus: (t) => { multiStatusEl.textContent = t; } });
+const multiBtn = actionButton('みんなで走る：切', 0, async (el) => {
+  multiOn = !multiOn;
+  el.textContent = `みんなで走る：${multiOn ? '入' : '切'}`;
+  const name = sanitizeName(multiNameEl.value);
+  const passphrase = multiPassEl.value.trim().slice(0, 24);
+  try {
+    localStorage.setItem('kr-multi-name', name);
+    localStorage.setItem('kr-multi-pass', passphrase);
+  } catch { /* 保存できなくても接続はできる */ }
+  if (multiOn) {
+    const ok = await multiplayer.start({ name, passphrase });
+    if (!ok && multiOn) { multiOn = false; el.textContent = 'みんなで走る：切'; }
+  } else {
+    await multiplayer.stop();
+    for (const r of remoteVehicles.values()) r.root.destroy();
+    remoteVehicles.clear();
+  }
+});
+settingsPanel.append(multiNameEl, multiPassEl, multiStatusEl);
+function updateMultiplayer(dt) {
+  if (!multiOn) return;
+  multiSendTimer += dt;
+  if (multiSendTimer >= 1 / MULTI.sendHz) {
+    multiSendTimer = 0;
+    multiplayer.send({
+      x: pos.x, y: pos.y, z: pos.z, heading, speed,
+      kind: inCar() ? 'gtr' : 'bike', light: selfLightLevel,
+      brake: input.brake, name: sanitizeName(multiNameEl.value),
+    });
+  }
+  const peers = multiplayer.tracker.snapshot(performance.now())
+    .sort((a, b) => Math.hypot(a.state.x - pos.x, a.state.z - pos.z)
+      - Math.hypot(b.state.x - pos.x, b.state.z - pos.z))
+    .slice(0, MULTI.maxRender);
+  const seen = new Set();
+  for (const { id, state } of peers) {
+    seen.add(id);
+    const r = ensureRemote(id, state);
+    if (r.gtr) {
+      r.gtr.setPose({ x: state.x, z: state.z, y: state.y, headingDeg: state.heading,
+        steerDeg: 0, spinDeg: (r.spin = (r.spin || 0) + state.speed * dt / 0.344 * 57.3) },
+        world ? (x, z, refY) => world.heightAt(x, z, refY) : null);
+      r.gtr.setLights(state.light, state.brake);
+      r.label.setLocalPosition(state.x, state.y + 1.9, state.z);
+    } else {
+      r.root.setPosition(state.x, state.y, state.z);
+      r.root.setEulerAngles(0, state.heading, 0);
+      r.bike.spin(state.speed * dt, 0);
+      r.bike.setLights(state.light, state.brake);
+      r.label.setLocalPosition(0, 1.7, 0);
+    }
+    r.label.lookAt(camera.getPosition());
+    r.label.rotateLocal(90, 0, 0); // planeを立ててカメラへ向ける
+  }
+  for (const [id, r] of remoteVehicles) {
+    if (!seen.has(id)) { r.root.destroy(); remoteVehicles.delete(id); }
+  }
+  multiStatusEl.textContent = `接続中・相手${multiplayer.tracker.size}人（表示${peers.length}台）`;
+}
 // 時間帯・天候ボタン（右上スタックの続き。選択は端末に保存する）
 const timeBtn = actionButton(`時間：${TIME_LABELS[timePreset]}`, 286, () => {
   timePreset = nextPreset(TIME_PRESETS, timePreset);
@@ -1239,11 +1361,13 @@ app.on('update', (dt) => {
     const level = lightMode === 'on' ? 1 : lightMode === 'off' ? 0
       : inCar() ? autoLevel : 0;
     gtr.setLights(level, inCar() && input.brake);
+    selfLightLevel = inCar() ? level : autoLevel;
     // バイクも元モデルのライト面が光る（夜・雨雪で点灯、ブレーキでテール増光。
     // GT-R乗車中は駐車中として消灯）
     bikeModel.setLights(inCar() ? 0 : autoLevel,
       !inCar() && (input.brake || app.keyboard.isPressed(pc.KEY_S) || app.keyboard.isPressed(pc.KEY_DOWN)));
   }
+  updateMultiplayer(rawDt);
   // 高速でだけ遠景が流れて消える（40km/h以下は通常）。雨雪では天候側の近さが勝つ
   app.scene.fog.end = fogEndCombined(sf.fogEnd, twCur.fogEnd);
   if (!inCar()) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
