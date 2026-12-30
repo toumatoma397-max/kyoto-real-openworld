@@ -8,11 +8,11 @@ const run = (car, sec, input, env = { ground: flat }) => {
   for (let i = 0; i < steps; i++) car.update(1 / 60, input, env);
 };
 
-// 加速: バイクより重く、最高速で頭打ち
+// 加速: GT-Rらしい発進（0-100約3.2秒）、最高速約47m/sで頭打ち
 {
   const car = createCarPhysics(); car.reset(0, 0, 0, 0);
   run(car, 1, { gas: true, steer: 0 });
-  assert(car.state.speed > 3 && car.state.speed < 7, `1s speed ${car.state.speed}`);
+  assert(car.state.speed > 3 && car.state.speed < 9, `1s speed ${car.state.speed}`);
   run(car, 30, { gas: true, steer: 0 });
   assert(car.state.speed <= CAR.topSpeed && car.state.speed > 40, `top ${car.state.speed}`);
   assert(car.state.z < -500, `moved north ${car.state.z}`); // heading0 = 北(-Z)
@@ -89,5 +89,43 @@ const run = (car, sec, input, env = { ground: flat }) => {
   assert.deepEqual(carPose2, { x: 30, z: -40, y: 1, heading: 45 }, 'car pose preserved');
   const bikePose2 = ride.alight({ x: 31, z: -41, y: 1, heading: 50 }, 0.5);
   assert.deepEqual(bikePose2, { x: 28, z: -38, y: 1, heading: -20 }, 'bike pose updated');
+}
+// 性能: 0-100・制動・dt一致・ドリフト回復（car-physics.js）
+{
+  const t100 = (env) => {
+    const c = createCarPhysics(); c.reset(0, 0, 0, 0);
+    let t = 0;
+    while (c.state.speed < 27.778 && t < 30) { c.update(1 / 60, { gas: true, steer: 0 }, env); t += 1 / 60; }
+    return t;
+  };
+  const dry = t100({ ground: flat, frictionScale: 1 });
+  assert(dry > 2.8 && dry < 3.8, `0-100 dry ${dry}`);
+  assert(t100({ ground: flat, frictionScale: 0.75 }) > dry, 'rain slower');
+  assert(t100({ ground: flat, frictionScale: 0.55 }) > 5, 'snow much slower');
+  // 100-0制動距離（乾燥35〜45m）
+  const c = createCarPhysics(); c.reset(0, 0, 0, 0); c.state.speed = 27.778;
+  let dist = 0;
+  while (c.state.speed > 0.1) {
+    const v = c.state.speed;
+    c.update(1 / 60, { brake: true, steer: 0 }, { ground: flat, frictionScale: 1 });
+    dist += Math.max(0, (v + c.state.speed) / 2) / 60;
+  }
+  assert(dist > 35 && dist < 45, `brake dist ${dist}`);
+  // dt一致: 30/60/120fpsで同じ軌跡
+  const traj = (dt) => {
+    const cc = createCarPhysics(); cc.reset(0, 0, 0, 0);
+    for (let i = 0; i < Math.round(5 / dt); i++) cc.update(dt, { gas: true, steer: 0.5 }, { ground: flat });
+    return [cc.state.x, cc.state.z, cc.state.speed, cc.state.heading];
+  };
+  const a = traj(1 / 30), b = traj(1 / 120);
+  a.forEach((v, i) => assert(Math.abs(v - b[i]) < 0.05, `dt一致 ${i} ${v} vs ${b[i]}`));
+  // ドリフト: 高速フルステアで滑り、カウンター＋中立で立て直る（スピンしっぱなしにならない）
+  const d = createCarPhysics(); d.reset(0, 0, 0, 0); d.state.speed = 25;
+  run(d, 2, { gas: true, steer: 1 });
+  assert(Math.abs(d.state.slipAngleDeg) > 5, `drift slip ${d.state.slipAngleDeg}`);
+  run(d, 0.5, { gas: false, steer: -1 });
+  run(d, 3, { gas: false, steer: 0 });
+  assert(Math.abs(d.state.slipAngleDeg) < 1, `recovered slip ${d.state.slipAngleDeg}`);
+  assert(Math.abs(d.state.yawRate) < 0.05, `recovered yaw ${d.state.yawRate}`);
 }
 console.log('car.test.mjs OK');

@@ -77,6 +77,9 @@ export function createGtr(pc, app, parent) {
   // 姿勢を更新する。heightAt があれば4輪サンプルで接地・傾きを合わせる
   function setPose(next, heightAt) {
     Object.assign(pose, next);
+    // 加減速ピッチ・旋回ロール（物理側のオフセット。未指定なら0に戻す）
+    pose.pitchOffsetDeg = next.pitchOffsetDeg ?? 0;
+    pose.rollOffsetDeg = next.rollOffsetDeg ?? 0;
     const { x, z, headingDeg } = pose;
     if (heightAt) {
       const rad = headingDeg * Math.PI / 180;
@@ -92,7 +95,7 @@ export function createGtr(pc, app, parent) {
       const pitch = Math.atan2(yF - yB, 2.851) * 180 / Math.PI;
       const roll = Math.atan2(yR - yL, 1.572) * 180 / Math.PI;
       root.setPosition(x, pose.y, z);
-      root.setEulerAngles(-pitch, headingDeg, roll);
+      root.setEulerAngles(-(pitch + pose.pitchOffsetDeg), headingDeg, roll + pose.rollOffsetDeg);
     } else {
       root.setPosition(x, pose.y, z);
       root.setEulerAngles(0, headingDeg, 0);
