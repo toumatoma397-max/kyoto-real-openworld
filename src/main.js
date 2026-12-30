@@ -6,7 +6,7 @@ import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=slopefix1';
 import { buildRoadside, createRoadsideLoader } from './roadside.js?v=sign1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=shadowwhite1';
 import { createCityLoader } from './city.js?v=kyoto1';
-import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage9';
+import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=city1';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { createBike } from './bike.js?v=meshybike1';
@@ -51,7 +51,7 @@ app.graphicsDevice.maxPixelRatio = 1.0; // 軽量
 app.scene.exposure = 0.82;
 app.scene.ambientLight = new pc.Color(0.28, 0.33, 0.42);
 app.scene.fog.type = pc.FOG_LINEAR;
-app.scene.fog.color = new pc.Color(0.30, 0.43, 0.60); // 明るすぎると遠景の山が雪山みたいに白くなる
+app.scene.fog.color = new pc.Color(0.19, 0.31, 0.47); // 明るすぎると遠景の山が雪山みたいに白くなる
 app.scene.fog.start = 500; // 空気遠近法: 遠景の山並みを霞ませる
 app.scene.fog.end = 6500;
 
@@ -117,11 +117,12 @@ function groundTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#c9c9c0'; // 白に近いと頂点色まで洗われる g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#b4b4aa'; // 白に近いと頂点色まで洗われる
+  g.fillRect(0, 0, 256, 256);
   let seed = 23;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 14000; i++) {
-    const v = 140 + Math.floor(rnd() * 70);
+    const v = 118 + Math.floor(rnd() * 58);
     g.fillStyle = `rgb(${v},${v},${v - 6})`;
     g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
   }

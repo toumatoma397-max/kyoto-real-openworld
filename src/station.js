@@ -1,6 +1,6 @@
 // 亀岡駅（依頼者提供の写真10枚を参照した造形。寸法と位置は推定）。見た目と衝突は同じ座標から作る
 import earcut from '../vendor/earcut.mjs';
-import { PLAZA_SKIP, plazaSolids, buildPlaza } from './plaza.js?v=stage9';
+import { PLAZA_SKIP, plazaSolids, buildPlaza } from './plaza.js?v=stage10';
 // 置き換えるOSM建物: 1階の帯状footprintと、橋上階(layer=1)
 export const STATION_SKIP = new Set([...PLAZA_SKIP, 'way/881270866', 'way/249203885']);
 const UPPER = [[27,-73],[33,-71],[33,-70],[31,-63],[29,-57],[26,-47],[34,-44],[32,-38],[31,-34],[-11,-47],[-10,-51],[-8,-58],[-6,-67],[-4,-74],[24,-65],[26,-72]];
@@ -284,6 +284,9 @@ export function buildStation(world) {
   // 北口の広場（赤茶ブロックと白い目地）と南口の舗装。道路面より下
   const paving = (u0, u1, v0, v1) => {
     for (let u = u0; u < u1; u += 1) for (let v = v0; v < v1; v += 1) {
+      const [ccx, ccz] = P(u + 0.5, v + 0.5);
+      const onRoad = world.roadAt(ccx, ccz, world.tri(ccx, ccz) + 1);
+      if (onRoad && onRoad.surface === 'road' && onRoad.hw >= 1.75) continue; // 車道の上に舗装を被せない
       const p = rect(u, u + 1, v, v + 1).map(([x, z]) => [x, world.tri(x, z) + 0.03, z]);
       face((u - u0) % 4 === 0 || (v - v0) % 4 === 0 ? M.pale : M.brick, p, [0, 2, 1, 0, 3, 2]);
     }

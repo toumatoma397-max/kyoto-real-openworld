@@ -62,6 +62,9 @@ export function buildPlaza(world, slab, low) {
 
   // 北口広場から駐輪場までの舗装（道路面より下）
   for (let u = 40; u < 58; u += 1) for (let v = -62; v < -49; v += 1) {
+    const [ccx, ccz] = P(u + 0.5, v + 0.5);
+    const onRoad = world.roadAt(ccx, ccz, world.tri(ccx, ccz) + 1);
+    if (onRoad && onRoad.surface === 'road' && onRoad.hw >= 1.75) continue; // 車道の上に舗装を被せない
     const r = rect(u, u + 1, v, v + 1);
     slab(u % 4 === 0 || v % 4 === 0 ? 'pale' : 'brick', r, r.map(([x, z]) => world.tri(x, z) - 0.02), r.map(([x, z]) => world.tri(x, z) + 0.03));
   }

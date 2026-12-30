@@ -163,9 +163,10 @@ export function buildHorizon(data, centerX, centerZ, { holeHalf = 700, radius = 
     const len = Math.hypot(dx, 1, dz);
     const slope = Math.hypot(dx, dz);
     // 遠景の色: 低地は市街・田畑のくすみ、斜面は山林、高所は岩
-    let c = slope > 0.22 ? [0.18, 0.32, 0.17] : y > 120 ? [0.30, 0.42, 0.22] : [0.48, 0.50, 0.40];
-    const rock = clamp((slope - 0.6) / 0.8, 0, 0.8) + clamp((y - 600) / 600, 0, 0.4);
-    if (rock > 0) c = c.map((v, k) => v + ([0.46, 0.44, 0.41][k] - v) * clamp(rock, 0, 0.9));
+    // 雪山に見えないよう山林色を濃く（stage9実機で遠景が白く見えた）
+    let c = slope > 0.22 ? [0.12, 0.25, 0.13] : y > 120 ? [0.20, 0.33, 0.17] : [0.34, 0.38, 0.29];
+    const rock = clamp((slope - 0.75) / 0.8, 0, 0.55) + clamp((y - 800) / 600, 0, 0.25);
+    if (rock > 0) c = c.map((v, k) => v + ([0.36, 0.34, 0.31][k] - v) * clamp(rock, 0, 0.7));
     idx = positions.length / 3;
     positions.push(x, y - 1.5, z); // 窓地形との重なり部で下に潜らせる
     normals.push(-dx / len, 1 / len, -dz / len);

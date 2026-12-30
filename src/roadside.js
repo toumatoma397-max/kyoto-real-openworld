@@ -120,7 +120,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
   };
   const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
     towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
-    barriers: 0, skipped: 0, crosswalks: 0, sidewalks: 0, banks: 0, catenary: 0 };
+    barriers: 0, skipped: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();
@@ -462,6 +462,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
           y: l.y[i], slope: (l.y[j] - l.y[i]) / segLen });
       }
     }
+    const placedCross = []; // 近い交差点ノード同士の二重生成を防ぐ
     for (const apps of ends.values()) {
       const uniq = [...new Map(apps.map((a) => [a.id + ':' + a.dx.toFixed(2), a])).values()];
       if (uniq.length < 3) continue;
@@ -473,12 +474,20 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         const crossHalf = Math.max(...uniq.filter((o) => o !== a).map((o) => o.w)) / 2;
         const dist = crossHalf + 2.4;
         const cxp = a.x + a.dx * dist, czp = a.z + a.dz * dist;
+        // 駅前など交差点ノードが10m弱しか離れていない場所では、同じ接近方向の
+        // 横断歩道が2組重なって巨大に見えた（stage9実機）。中心が近く向きも
+        // 近いものは先に置いた方だけ残す
+        if (placedCross.some((p) => {
+          const d = Math.hypot(p.x - cxp, p.z - czp);
+          return d < 3.2 || (d < 7 && Math.abs(p.dx * a.dx + p.dz * a.dz) > 0.65);
+        })) { stats.crosswalkDup++; continue; }
+        placedCross.push({ x: cxp, z: czp, dx: a.dx, dz: a.dz });
         const y = a.y + a.slope * dist + 0.14;
         const c = get(cxp, czp);
         c.marking.curColor = [0.93, 0.93, 0.91, 1];
         const px = -a.dz, pz = a.dx;
         for (let o = -a.w / 2 + 0.7; o <= a.w / 2 - 0.7; o += 0.92) {
-          dashQuad(c.marking, cxp + px * o, czp + pz * o, a.dx, a.dz, 3.0, 0.45,
+          dashQuad(c.marking, cxp + px * o, czp + pz * o, a.dx, a.dz, 2.8, 0.45,
             y - a.slope * 1.5, y + a.slope * 1.5);
         }
         // 停止線（左側通行: 進入側の左半分）
@@ -489,16 +498,16 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
         dashQuad(c.marking, sxp + px * left * a.w / 4, szp + pz * left * a.w / 4,
           px, pz, a.w / 2 - 0.4, 0.42, sy, sy);
         // 車線矢印（直進、停止線の手前）
-        const aDist = sDist + 7;
+        const aDist = sDist + 6.5;
         const axp = a.x + a.dx * aDist + px * left * a.w / 4;
         const azp = a.z + a.dz * aDist + pz * left * a.w / 4;
         const ay = a.y + a.slope * aDist + 0.14;
-        dashQuad(c.marking, axp, azp, a.dx, a.dz, 3.2, 0.42, ay - a.slope * 1.6, ay + a.slope * 1.6);
-        const tipX = axp - a.dx * 2.4, tipZ = azp - a.dz * 2.4;
-        const baseX = axp - a.dx * 1.2, baseZ = azp - a.dz * 1.2;
+        dashQuad(c.marking, axp, azp, a.dx, a.dz, 2.6, 0.36, ay - a.slope * 1.3, ay + a.slope * 1.3);
+        const tipX = axp - a.dx * 2.0, tipZ = azp - a.dz * 2.0;
+        const baseX = axp - a.dx * 1.0, baseZ = azp - a.dz * 1.0;
         const q = vert(c.marking, tipX, ay + 0.01, tipZ);
-        vert(c.marking, baseX + px * 0.85, ay + 0.01, baseZ + pz * 0.85);
-        vert(c.marking, baseX - px * 0.85, ay + 0.01, baseZ - pz * 0.85);
+        vert(c.marking, baseX + px * 0.65, ay + 0.01, baseZ + pz * 0.65);
+        vert(c.marking, baseX - px * 0.65, ay + 0.01, baseZ - pz * 0.65);
         c.marking.indices.push(q, q + 1, q + 2);
         stats.crosswalks++;
       }
@@ -518,6 +527,15 @@ export function buildRoadside(world, objects = { points: [], lines: [] }) {
       for (const side of [1, -1]) {
         const o0 = side * (l.w / 2 + 0.05), o1 = side * (l.w / 2 + 1.85);
         const yA = l.y[k - 1], yB = l.y[k];
+        // 交差点の口や側道の上では歩道帯を引かない（車道を横切る灰色面防止）
+        const om = (o0 + o1) / 2;
+        let overRoad = false;
+        for (const t of [0.25, 0.5, 0.75]) {
+          const sxp = ax + (bx - ax) * t + px * om, szp = az + (bz - az) * t + pz * om;
+          const r = world.roadAt(sxp, szp, Math.max(yA, yB) + 0.25);
+          if (r && r.id !== l.id && r.surface === 'road' && r.hw >= 2.5) { overRoad = true; break; }
+        }
+        if (overRoad) { stats.sidewalkSkipped++; continue; }
         // 舗装面
         quad(c.sidewalk,
           [ax + px * o0, yA + 0.15, az + pz * o0], [bx + px * o0, yB + 0.15, bz + pz * o0],

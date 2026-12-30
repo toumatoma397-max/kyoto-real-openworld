@@ -1,5 +1,5 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
-import { STATION_SKIP, stationSolids } from './station.js?v=stage9';
+import { STATION_SKIP, stationSolids } from './station.js?v=stage10';
 import { clamp } from './util.js?v=util1';
 import { terrainColor } from './landuse.js?v=shadowwhite1';
 export const CHUNK = 500, CELL = 5, BIKE_RADIUS = 0.5;
@@ -428,7 +428,11 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
   for (const b of buildings) insertBox(buildingHash, b.minX, b.minZ, b.maxX, b.maxZ, b);
 
   for (const l of lines) {
-    const off = l.kind === 'water' ? 0.05 : l.kind === 'rail' ? LIFT + 0.03 : LIFT;
+    // 歩道・小径は車道より3cm低く描く。交差部で車道と同高だと灰色面が
+    // 車道を横切って浮いて見えた（2026-12-30 stage9実機スクショ）。
+    // 判定(roadAt)は描画四角形と同一データのまま高さだけ下げる
+    const lightRoad = l.kind === 'road' && ['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'living_street'].includes(l.highway);
+    const off = l.kind === 'water' ? 0.05 : l.kind === 'rail' ? LIFT + 0.03 : lightRoad ? LIFT - 0.03 : LIFT;
     const hw = l.w / 2;
     // 路面の種類分け（歩道・小径は明るい舗装、農道は土）。衝突は共通
     const drawKind = l.kind !== 'road' ? l.kind
