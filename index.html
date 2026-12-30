@@ -124,13 +124,17 @@
   }, true);
   window.addEventListener('unhandledrejection', function (e) {
     var r = e.reason;
-    show('Promiseエラー: ' + (r && r.message ? r.message : String(r)));
+    var msg = r && r.message ? r.message : String(r);
+    // 音声デバイス開始失敗は無音で続行する仕様（次のタップで再試行）。
+    // 赤いバナーを出すほどのエラーではないので表示しない
+    if (/Failed to start the audio device/i.test(msg)) return;
+    show('Promiseエラー: ' + msg);
   });
   if (new URLSearchParams(location.search).has('errtest')) {
     setTimeout(function () { throw new Error('エラー表示テスト'); }, 300);
   }
 })();
 </script>
-<script type="module" src="./src/main.js?v=kyotoride1"></script>
+<script type="module" src="./src/main.js?v=audiofix1"></script>
 </body>
 </html>

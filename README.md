@@ -826,3 +826,15 @@ OG/Twitterカード・ホーム画面名（apple-mobile-web-app-title）、設�
 内部コード名・フォルダ名・リポジトリ名・公開URLは変更なし（アカウント名・
 URLは透摩が現状維持を選択）。宣伝動画は作り直していない（旧称のまま）。
 公開URL ?v=kyotoride1、実機確認待ち（タブ/ホーム画面名、設定パネル見出し）。
+
+## audiofix1（2026-12-30）音声開始失敗の赤バナー修正
+透摩実機スクショ「Promiseエラー: Failed to start the audio device」対応。
+原因: createEngineAudio の ctx.resume()/suspend() が返すPromiseを握って
+おらず、iOS Safariで開始がrejectするとunhandledrejectionの赤いエラー
+バナーが出ていた（ゲーム自体は走行継続）。tryResume/swallowAudioPromise
+で全経路（初回開始・再タップ・visibilitychange・作りかけctxのclose）を
+握り、失敗時は無音で続行して次のpointerdown/keydownで再試行する。
+二重対策としてindex.htmlのバナー側でも同メッセージは表示しない。
+エンジン・雨・環境音・ミュートは従来どおり。tests/audiofix.test.mjs追加
+（resume reject→再タップ成功、suspend reject、unhandled漏れなしをモック検証）。
+公開URL ?v=audiofix1、実機確認待ち（赤バナーが出ないか、音が鳴るか）。

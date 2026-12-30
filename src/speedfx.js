@@ -147,6 +147,16 @@ export function landingParams(impactSpeed, surface = 'road') {
   };
 }
 
+// AudioContext.resume()/suspend() は Promise を返す。iOS Safari では
+// ユーザー操作の文脈を外れた開始や割り込み（着信・他アプリ再生等）で
+// "Failed to start the audio device" と reject することがあり、握らないと
+// グローバルな unhandledrejection ハンドラが赤いエラーバナーを出す。
+// 音声の失敗は無音で続行し、次のタップで再試行するのが正しい挙動。
+export function swallowAudioPromise(p) {
+  try { if (p && typeof p.catch === 'function') p.catch(() => {}); } catch { /* 無音で続行 */ }
+  return p;
+}
+
 // ---- エンジン音 + 風切り音 + 雨音 + 着地音 + 環境音（合成） ----
 // 環境音（鳥・虫・木々のざわめき・川・市街の生活音）も同じ ctx/master に
 // つなぐので、ミュートと自動再生制限（初回タップ開始）は既存仕組みに従う。
@@ -159,6 +169,19 @@ export function createEngineAudio() {
   let ambEnv = { hour: 12, weather: 'clear', urban: 0.4, waterDist: Infinity };
   let ambGain, leavesGain, leavesFilter, riverGain, cityGain, insectGain, insectOsc;
   let ambAppliedAt = -1, nextBirdAt = 0, nextCarAt = 0, leafWander = 1;
+  let resumePending = false;
+  // 開始・再開の試行。失敗しても例外も rejection も外へ出さない。
+  // 失敗したままなら次の pointerdown / keydown（start経由）で再試行される。
+  function tryResume() {
+    if (!ctx || ctx.state === 'running' || resumePending) return;
+    resumePending = true;
+    try {
+      const p = ctx.resume?.();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { resumePending = false; }, () => { resumePending = false; });
+      } else resumePending = false;
+    } catch { resumePending = false; }
+  }
   function applyRain(speedMs) {
     if (!ctx || !rainLowGain) return;
     const p = rainParams(rainIntensity, speedMs);
@@ -233,7 +256,7 @@ export function createEngineAudio() {
     src.start(t, Math.random()); src.stop(t + dur + 0.05);
   }
   function start() {
-    if (started) { ctx?.resume?.(); return; }
+    if (started) { tryResume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -297,13 +320,20 @@ export function createEngineAudio() {
       insectOsc.start(); lfo.start();
       applyAmbient(0);
       started = true;
-      ctx.resume?.();
-    } catch { /* 音が出なくても走行は続ける */ }
+      tryResume();
+    } catch {
+      // 音が出なくても走行は続ける。作りかけの ctx は捨てて次のタップで作り直す
+      swallowAudioPromise(ctx?.close?.());
+      ctx = null; started = false;
+    }
   }
-  // iOS: ユーザー操作の中でしか開始できない
+  // iOS: ユーザー操作の中でしか開始できない。失敗時は次の操作で再試行
   window.addEventListener('pointerdown', start, { passive: true });
   window.addEventListener('keydown', start);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend?.(); else if (started) ctx?.resume?.(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) swallowAudioPromise(ctx?.suspend?.());
+    else if (started) tryResume();
+  });
   return {
     get muted() { return muted; },
     setRain(intensity) { rainIntensity = clamp(intensity || 0, 0, 1); applyRain(0); },
