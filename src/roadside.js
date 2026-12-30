@@ -123,7 +123,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
   };
   const season = options.season || 'summer';
   const snowAmt = Math.min(1, Math.max(0, options.snowAmount || 0));
-  const stats = { dashes: 0, edgeLines: 0, trees: 0, lamps: 0, signals: 0,
+  const stats = { dashes: 0, edgeLines: 0, trees: 0, heroTrees: 0, lamps: 0, signals: 0,
     towers: 0, realPoles: 0, signs: 0, mirrors: 0, mirrorsDirected: 0,
     barriers: 0, skipped: 0, vending: 0, busStops: 0, benches: 0, bollards: 0,
     cycleBarriers: 0, gates: 0, retainingWalls: 0, retainingSkipped: 0,
@@ -230,32 +230,37 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
       if (world.collisionAt(p.x, p.z, gy, 0.3)?.kind === 'building') { stats.skipped++; continue; }
       const h = clamp(p.h || 6.5, 3, 18);
       const crownR = clamp(p.crown ? p.crown / 2 : h * 0.28, 1.1, 4.5);
-      prism(c.trunk, p.x, p.z, gy - 0.2, gy + h * 0.48, 0.16, 0.1, 5);
+      // 近距離モデル（trees.js）へ差し替える木は幹・樹冠を描かない（衝突・落ち葉は維持）
+      const hero = options.heroKeys?.has(`${p.x},${p.z}`);
+      if (hero) stats.heroTrees++;
+      if (!hero) prism(c.trunk, p.x, p.z, gy - 0.2, gy + h * 0.48, 0.16, 0.1, 5);
       const gh = hashStr(`${p.x},${p.z}`);
       const th = (gh % 1000) / 1000;
       const evergreen = isEvergreen(th);
       const cs = canopyScale(season, evergreen);
-      if (season === 'winter' && !evergreen) {
-        // 落葉樹は枝だけ（幹から斜めの枝3本）
-        for (let i = 0; i < 3; i++) {
-          const a = gh % 628 / 100 + i * 2.1;
-          beam(c.trunk, [p.x, gy + h * 0.45, p.z],
-            [p.x + Math.cos(a) * crownR * 0.9, gy + h * (0.78 + i * 0.07), p.z + Math.sin(a) * crownR * 0.9], 0.09);
+      if (!hero) {
+        if (season === 'winter' && !evergreen) {
+          // 落葉樹は枝だけ（幹から斜めの枝3本）
+          for (let i = 0; i < 3; i++) {
+            const a = gh % 628 / 100 + i * 2.1;
+            beam(c.trunk, [p.x, gy + h * 0.45, p.z],
+              [p.x + Math.cos(a) * crownR * 0.9, gy + h * (0.78 + i * 0.07), p.z + Math.sin(a) * crownR * 0.9], 0.09);
+          }
         }
-      }
-      c.canopy.curColor = canopyColor(season, th, { evergreen, snow: snowAmt * 0.55 });
-      octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR * cs, h * 0.34 * cs, crownR * cs);
-      // 樹冠を3つの塊にして丸みを出す（位置は決定的ハッシュ、実位置は幹）
-      for (let i = 0; i < 2; i++) {
-        const a = (gh >> (i * 5)) % 628 / 100;
-        c.canopy.curColor = canopyColor(season, (th + 0.37 * (i + 1)) % 1, { evergreen, snow: snowAmt * 0.55 });
-        octa(c.canopy, p.x + Math.cos(a) * crownR * 0.55, gy + h * (0.62 + i * 0.16),
-          p.z + Math.sin(a) * crownR * 0.55, crownR * 0.62 * cs, h * 0.24 * cs, crownR * 0.62 * cs);
-      }
-      if (snowAmt > 0.15) { // 樹冠上面の積雪
-        c.canopy.curColor = [0.94, 0.96, 1, 1];
-        octa(c.canopy, p.x, gy + h * 0.74 + h * 0.30 * cs, p.z,
-          crownR * 0.72 * cs, h * 0.10 * cs * snowAmt + 0.05, crownR * 0.72 * cs);
+        c.canopy.curColor = canopyColor(season, th, { evergreen, snow: snowAmt * 0.55 });
+        octa(c.canopy, p.x, gy + h * 0.74, p.z, crownR * cs, h * 0.34 * cs, crownR * cs);
+        // 樹冠を3つの塊にして丸みを出す（位置は決定的ハッシュ、実位置は幹）
+        for (let i = 0; i < 2; i++) {
+          const a = (gh >> (i * 5)) % 628 / 100;
+          c.canopy.curColor = canopyColor(season, (th + 0.37 * (i + 1)) % 1, { evergreen, snow: snowAmt * 0.55 });
+          octa(c.canopy, p.x + Math.cos(a) * crownR * 0.55, gy + h * (0.62 + i * 0.16),
+            p.z + Math.sin(a) * crownR * 0.55, crownR * 0.62 * cs, h * 0.24 * cs, crownR * 0.62 * cs);
+        }
+        if (snowAmt > 0.15) { // 樹冠上面の積雪
+          c.canopy.curColor = [0.94, 0.96, 1, 1];
+          octa(c.canopy, p.x, gy + h * 0.74 + h * 0.30 * cs, p.z,
+            crownR * 0.72 * cs, h * 0.10 * cs * snowAmt + 0.05, crownR * 0.72 * cs);
+        }
       }
       if (season === 'autumn' || season === 'winter') { // 落ち葉絨毯（実在木の下）
         c.detail.curColor = leafLitterColor(th);

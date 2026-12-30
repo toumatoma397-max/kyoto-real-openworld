@@ -3,11 +3,13 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=riverside1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=treev8';
+import { selectHeroTrees, createHeroTrees } from './trees.js?v=treev8';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
+import { buildFacilities, createFacilityLoader } from './facility.js?v=facility1';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
@@ -235,13 +237,20 @@ try { showForest = localStorage.getItem('kr-forest') === 'on'; } catch { /* 既�
 let showRiverside = false;
 try { showRiverside = localStorage.getItem('kr-riverside') === 'on'; } catch { /* 既定OFF */ }
 let lastLandSample = null, lastBuildArgs = null;
-function addRoadside(objects) {
+const heroTrees = createHeroTrees(pc, app);
+function addRoadside(objects, useHero = true) {
   for (const e of roadsideEntities) destroyMeshEntity(e);
   roadsideEntities = [];
   lastRoadsideObjects = objects;
+  // 近距離の実在木だけKYOTO TREE v8モデルへ差し替え（失敗時は既存樹冠で描き直す）
+  const heroSel = useHero && world ? selectHeroTrees(objects.points, world.center, seasonNow, mode) : [];
   currentRoadside = buildRoadside(world, objects, { showEstimated, season: seasonNow,
     showForest, showRiverside, landSample: lastLandSample, quality: mode,
+    heroKeys: new Set(heroSel.map((t) => t.key)),
     snowAmount: Math.max(snowCover, seasonNow === 'winter' && weatherPreset === 'snow' ? 0.7 : 0) });
+  if (heroSel.length) heroTrees.set(heroSel, (x, z) => world.tri(x, z))
+    .then((ok) => { if (!ok && lastRoadsideObjects === objects) addRoadside(objects, false); });
+  else heroTrees.clear();
   for (const [key, c] of currentRoadside.chunks)
     for (const [kind, material] of Object.entries(ROADSIDE_MATS)) {
       const e = addMesh(c[kind], material, `roadside_${kind}_${key}`,
@@ -299,6 +308,23 @@ function refreshHorizon(center) {
   destroyMeshEntity(horizonEntity); horizonEntity = null;
   horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK, { season: seasonNow }),
     horizonMat, 'horizon');
+}
+// 施設詳細化（facility.js、OSM明示タグの実在施設のみ。推定施設は生成しない）
+const facilityLoader = createFacilityLoader();
+let facilityEntities = [], facilityToken = 0;
+function addFacilities() {
+  for (const e of facilityEntities) destroyMeshEntity(e);
+  facilityEntities = [];
+  if (!world) return;
+  const token = ++facilityToken, w = world;
+  facilityLoader.getWindow(w.center.cx, w.center.cz).then((data) => {
+    if (token !== facilityToken || world !== w) return;
+    const built = buildFacilities(w, data, { quality: mode });
+    const e = addMesh(built.kinds.facility,
+      Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }),
+      'facility', true, true);
+    if (e) facilityEntities.push(e);
+  }).catch(() => { /* 施設データが読めなくても本体は描く */ });
 }
 function buildWindow(tiles, center, landSample = null, tunnels = [], crossings = []) {
   disposeWindow();
@@ -370,6 +396,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   }
   // 標示は即時、実位置オブジェクトは読み込み後に差し替える
   addRoadside({ points: [], lines: [] });
+  addFacilities();
   const token = ++roadsideToken;
   roadsideLoader.getWindow(center.cx, center.cz).then((objects) => {
     if (token === roadsideToken) addRoadside(objects);
@@ -704,7 +731,7 @@ function applyQuality(next) {
   fx.setQuality(rich, roadMat);
   fx.setEnv(mode === 'high');
   refreshTimeWeather(); // 環境反射の強さと雨雪粒子数を画質に合わせ直す
-  if ((showForest || showRiverside) && world) addRoadside(lastRoadsideObjects); // 推定森林・川辺植生の密度を画質に合わせる
+  if (world) addRoadside(lastRoadsideObjects); // 推定森林・川辺植生・近距離木の密度を画質に合わせる
   try { motionBlur.setSuspended(mode === 'high'); } catch { /* 初期化前は無視 */ }
   frame?.destroy();
   frame = null;
@@ -1578,6 +1605,7 @@ app.on('update', (dt) => {
   camera.lookAt(pos.x - Math.sin(lookRad) * lookAheadEff, lookY,
     pos.z - Math.cos(lookRad) * lookAheadEff, upX, Math.cos(rollRad), upZ);
   // 季節の舞い（桜・紅葉・枯れ葉）と水面の流れ
+  heroTrees.update(rawDt, weatherPreset);
   seasonParticles.update(rawDt, { kind: particleKindFor(seasonNow), cap: particleCapFor(mode),
     x: pos.x, y: pos.y, z: pos.z, camera, weather: weatherPreset });
   MATS.water.diffuseMapOffset = new pc.Vec2(0, (performance.now() / 1000 * 0.035) % 1);
