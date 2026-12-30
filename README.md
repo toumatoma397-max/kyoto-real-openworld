@@ -923,3 +923,12 @@ riverbank-ground / riverbank-structures / mountain-vegetation）を既存コー�
 - 舞う粒子は1メッシュ、画質連動80/140/220粒。tests/seasonriver.test.mjs追加。
 公開URL ?v=seasonriver1、実機確認待ち（季節切替の見た目、河川敷、
 推定森林ON時のFPS）。
+
+## settingscroll1（2026-12-30）設定パネルをスクロール可能に
+透摩実機報告「設定パネルが下まで見えへん」対応。パネルに
+max-height（100dvh−安全領域−余白）・overflow-y:auto・touch-action:pan-y・
+overscroll-behavior:contain を付け、横画面でも季節・推定森林・
+みんなで走る等の下部項目までスクロールで届く。スクロール開始の
+pointerdownで項目が切り替わらないよう、設定ボタンは移動量の小さい
+タップだけpointerupで発火（画質はclickのみ）。パネル上のタッチ/ホイールは
+ゲーム操作へ渡さない。公開URL ?v=settingscroll1、実機確認待ち。

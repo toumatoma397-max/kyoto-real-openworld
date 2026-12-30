@@ -14,7 +14,7 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=lampface1';
 import { createGtr, GTR_PARK } from './gtr.js?v=lampface1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1';
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=gtrphysics1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multi1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
@@ -731,7 +731,7 @@ const cycleQuality = (e) => {
   const list = highOk ? MODES : MODES.slice(0, 2);
   applyQuality(list[(list.indexOf(mode) + 1) % list.length]);
 };
-qualityEl.addEventListener('pointerdown', cycleQuality);
+// 設定パネル内: スクロール開始で切り替わらないようclickのみ（スクロール後は発火しない）
 qualityEl.addEventListener('click', cycleQuality);
 canvas.addEventListener('webglcontextrestored', () => applyQuality('lite'));
 document.addEventListener('visibilitychange', () => perf.pause());
@@ -817,10 +817,20 @@ document.getElementById('settingsBtn').addEventListener('pointerdown', (e) => {
 function actionButton(text, top, onTap) { // 設定パネル内ボタン（topは旧配置互換で未使用）
   const el = document.createElement('button');
   el.textContent = text;
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); onTap(el); });
+  // パネルは縦スクロール可能。スクロール開始のpointerdownで項目が
+  // 切り替わらないよう、移動量が小さいタップだけpointerupで発火する
+  let downX = 0, downY = 0;
+  el.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
+  el.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 12) return; // スクロール
+    e.preventDefault(); onTap(el);
+  });
   settingsPanel.appendChild(el);
   return el;
 }
+// パネル上のタッチ/ホイールをゲーム操作（視点ドラッグ等）へ渡さない
+for (const ev of ['touchstart', 'touchmove', 'wheel'])
+  settingsPanel.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
 function toggleButton(label, top, onTap) {
   actionButton(`${label}：入`, top, (el) => { el.textContent = `${label}：${onTap() ? '入' : '切'}`; });
 }
@@ -1427,7 +1437,8 @@ app.on('update', (dt) => {
   if (inCar()) {
     // GT-R姿勢: 接地傾き・前輪操舵・車輪回転を連動。バイクは駐車位置に残す
     gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading,
-      steerDeg: carPhys.state.steerDeg, spinDeg: carPhys.state.spinDeg },
+      steerDeg: carPhys.state.steerDeg, spinDeg: carPhys.state.spinDeg,
+      pitchOffsetDeg: carPhys.state.pitchOffsetDeg, rollOffsetDeg: carPhys.state.rollOffsetDeg },
       (x, z, refY) => world.heightAt(x, z, refY));
     pos.y = gtr.pose.y;
     carPhys.syncPosition(pos.x, pos.z, pos.y);
