@@ -11,6 +11,7 @@ import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnel1';
+import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=gapfix2';
 import { createGtr, GTR_PARK } from './gtr.js?v=gapfix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
@@ -235,6 +236,23 @@ function addLandmarks() {
 }
 fetch('./data/landmarks.json?v=landmark1').then((r) => r.ok ? r.json() : null)
   .then((d) => { landmarkExtra = d; addLandmarks(); }).catch(() => { /* 補助データ無しでも本体は描く */ });
+// 踏切設備（crossing.js、推定配置）。既定OFF、設定パネルで切替。
+// 線路衝突の免除はworld側で常時有効で、この表示とは無関係
+let crossingEntities = [], currentCrossings = [];
+let showCrossing = false;
+try { showCrossing = localStorage.getItem('kr-crossing') === 'on'; } catch { /* 既定OFF */ }
+function addCrossings() {
+  for (const e of crossingEntities) e.destroy();
+  crossingEntities = [];
+  if (!world) return;
+  if (!showCrossing) { world.setCrossingColliders([]); return; }
+  const built = buildCrossings(world, currentCrossings);
+  if (!built) { world.setCrossingColliders([]); return; }
+  world.setCrossingColliders(built.colliders);
+  const e = addMesh(built.kinds.crossing,
+    Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }), 'crossing', true);
+  if (e) crossingEntities.push(e);
+}
 const landuseLoader = createLanduseLoader();
 const horizonLoader = createHorizonLoader();
 let horizonData = null, horizonEntity = null;
@@ -244,9 +262,10 @@ function refreshHorizon(center) {
   horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK),
     horizonMat, 'horizon');
 }
-function buildWindow(tiles, center, landSample = null, tunnels = []) {
+function buildWindow(tiles, center, landSample = null, tunnels = [], crossings = []) {
   disposeWindow();
-  world = buildWorld(tiles, center, landSample, { tunnels });
+  world = buildWorld(tiles, center, landSample, { tunnels, crossings });
+  currentCrossings = crossings;
   refreshHorizon(center);
   minimap?.markDirty();
   const addChunks = (chunks, mats, castShadows = false) => {
@@ -296,6 +315,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = []) {
     if (sign) windowEntities.push(sign);
   }
   addLandmarks();
+  addCrossings();
   const tunnelShell = buildTunnelShell(world);
   if (tunnelShell) {
     const tm = {
@@ -372,13 +392,15 @@ let coreTiles = null;
 
 // 区画データと土地利用を並行読み込み（土地利用が失敗しても走れる）
 const tunnelLoader = createTunnelLoader();
+const crossingLoader = createCrossingLoader();
 async function loadTilesAndLand(cx, cz, tilesPromise) {
-  const [tiles, land, tunnels] = await Promise.all([
+  const [tiles, land, tunnels, crossings] = await Promise.all([
     tilesPromise,
     landuseLoader.getWindow(cx, cz).catch(() => null),
     tunnelLoader.getWindow(cx, cz).catch(() => []), // 読めなくても従来どおり走れる
+    crossingLoader.getWindow(cx, cz).catch(() => []),
   ]);
-  return { tiles, land, tunnels };
+  return { tiles, land, tunnels, crossings };
 }
 
 async function loadWorld() {
@@ -393,7 +415,7 @@ async function loadWorld() {
     }));
     const loaded = await loadTilesAndLand(0, 0, corePromise);
     coreTiles = loaded.tiles;
-    buildWindow(coreTiles, centerTile, loaded.land, loaded.tunnels);
+    buildWindow(coreTiles, centerTile, loaded.land, loaded.tunnels, loaded.crossings);
     // 遠景の山並みは裏で読んで、届いたら現在の窓の外側へ足す
     horizonLoader.load().then((data) => {
       horizonData = data;
@@ -435,12 +457,12 @@ function maybeRecenter(cx, cz) {
   const load = loadTilesAndLand(cx, cz, (cx === 0 && cz === 0 && coreTiles)
     ? Promise.resolve(coreTiles)
     : city.getWindow(cx, cz));
-  load.then(({ tiles, land, tunnels }) => {
+  load.then(({ tiles, land, tunnels, crossings }) => {
     loadingTile = null;
     const px = Math.round(pos.x / CHUNK), pz = Math.round(pos.z / CHUNK);
     if (Math.abs(px - cx) > 1 || Math.abs(pz - cz) > 1) return; // 通り過ぎていたら次フレームで再判定
     centerTile = { cx, cz };
-    buildWindow(tiles, centerTile, land, tunnels);
+    buildWindow(tiles, centerTile, land, tunnels, crossings);
     pos.y = world.heightAt(pos.x, pos.z, pos.y);
   }).catch((err) => {
     loadingTile = null;
@@ -748,6 +770,12 @@ actionButton(`推定配置：${showEstimated ? '入' : '切'}`, 0, (el) => {
   try { localStorage.setItem('kr-estimated', showEstimated ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
   if (world) addRoadside(lastRoadsideObjects);
 });
+actionButton(`踏切設備（推定配置）：${showCrossing ? '入' : '切'}`, 0, (el) => {
+  showCrossing = !showCrossing;
+  el.textContent = `踏切設備（推定配置）：${showCrossing ? '入' : '切'}`;
+  try { localStorage.setItem('kr-crossing', showCrossing ? 'on' : 'off'); } catch { /* 保存できなくても切替は効く */ }
+  addCrossings();
+});
 // 時間帯・天候ボタン（右上スタックの続き。選択は端末に保存する）
 const timeBtn = actionButton(`時間：${TIME_LABELS[timePreset]}`, 286, () => {
   timePreset = nextPreset(TIME_PRESETS, timePreset);
@@ -906,10 +934,10 @@ async function warpToStation(st) {
     const cx = Math.round(st.x / CHUNK), cz = Math.round(st.z / CHUNK);
     if (!city.has(cx, cz)) throw new Error(`${st.name}はマップ範囲外です`);
     loadingTile = { cx, cz }; // 読み込み中の区画切替と競合させない
-    const { tiles, land, tunnels } = await loadTilesAndLand(cx, cz,
+    const { tiles, land, tunnels, crossings } = await loadTilesAndLand(cx, cz,
       (cx === 0 && cz === 0 && coreTiles) ? Promise.resolve(coreTiles) : city.getWindow(cx, cz));
     centerTile = { cx, cz };
-    buildWindow(tiles, centerTile, land, tunnels);
+    buildWindow(tiles, centerTile, land, tunnels, crossings);
     const r = world.nearestRoad(st.x, st.z, heading);
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);

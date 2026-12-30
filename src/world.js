@@ -470,6 +470,31 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), r = [...ring, ring[0]];
     buildings.push({ id, custom: true, tags: {}, outer: [r], inner: [], allRings: [r], minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) });
   }
+  // 踏切範囲（実ノード中心＋道路/線路方向、data/crossings/）。
+  // 平面交差の踏切は線路衝突で塞がれていたため、道路幅×線路占有幅の矩形だけ免除する
+  const crossingHash = new Map();
+  for (const site of opts.crossings || []) {
+    if (!site.railTypes?.includes('rail') || !site.road) continue;
+    const [cx, cz] = site.center, [urx, urz] = site.road.dir;
+    const angle = (site.estimated?.angleDeg || 90) * Math.PI / 180;
+    const a = (site.trackSpread || 0) / 2 + 2.3; // 線路占有半幅（推定）
+    const b = (ROAD_W[site.road.highway] || 5) / 2;
+    const rect = { cx, cz, urx, urz, halfAlong: a / Math.max(0.42, Math.sin(angle)) + 1.2, halfAcross: b + 0.6 };
+    const r = Math.hypot(rect.halfAlong, rect.halfAcross);
+    insertBox(crossingHash, cx - r, cz - r, cx + r, cz + r, rect);
+  }
+  const inCrossing = (x, z) => {
+    const list = crossingHash.get(`${Math.floor(x / HASH_CELL)},${Math.floor(z / HASH_CELL)}`);
+    if (!list) return false;
+    for (const r of list) {
+      const dx = x - r.cx, dz = z - r.cz;
+      const along = dx * r.urx + dz * r.urz;
+      const across = -dx * r.urz + dz * r.urx;
+      if (Math.abs(along) <= r.halfAlong && Math.abs(across) <= r.halfAcross) return true;
+    }
+    return false;
+  };
+  let crossingColliders = []; // 踏切設備柱（表示ON時のみ main が設定）
   const buildingHash = new Map(); // 建物衝突判定用（10mマス）
   let roadSegs = 0, railSegs = 0, waterSegs = 0;
   for (const b of buildings) insertBox(buildingHash, b.minX, b.minZ, b.maxX, b.maxZ, b);
@@ -753,7 +778,8 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
       }
     }
 
-    // 2) 線路（橋・立体交差で高さが離れている道路上のみ通過可）
+    // 2) 線路（橋・立体交差・踏切範囲では通過可）
+    const crossingFree = inCrossing(x, z);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const list = railHash.get(`${i},${j}`);
       if (!list) continue;
@@ -762,7 +788,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
         const lim = s.hw + radius;
         if (c.dist >= lim) continue;
         const railY = s.y0 + (s.y1 - s.y0) * c.t;
-        if (road && (road.bridge || road.tunnel || road.layer !== 0 || Math.abs(road.y - railY) > 0.8)) continue;
+        if (crossingFree || (road && (road.bridge || road.tunnel || road.layer !== 0 || Math.abs(road.y - railY) > 0.8))) continue;
         let nx, nz;
         if (c.dist > 1e-6) { nx = (x - c.px) / c.dist; nz = (z - c.pz) / c.dist; }
         else [nx, nz] = segPerpNormal(s.ax, s.az, s.bx, s.bz);
@@ -785,6 +811,12 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
           consider({ kind: 'water', id: s.id, nx, nz, depth: lim - c.dist, dist: c.dist });
         }
       }
+    }
+    // 4) 踏切設備柱（推定配置、表示ON時のみ）
+    for (const c of crossingColliders) {
+      const dx = x - c.x, dz = z - c.z, dist = Math.hypot(dx, dz), lim = 0.35 + radius;
+      if (dist >= lim || dist < 1e-6) continue;
+      consider({ kind: 'crossing_pole', id: c.id, nx: dx / dist, nz: dz / dist, depth: lim - dist, dist });
     }
     return worst;
   }
@@ -883,6 +915,6 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     return null;
   }
 
-  const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length };
-  return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats };
+  const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length, crossings: crossingHash.size };
+  return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats, inCrossing, setCrossingColliders: (list) => { crossingColliders = list || []; } };
 }

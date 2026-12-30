@@ -1,0 +1,192 @@
+{
+ "source": "OpenStreetMap (Overpass API), ODbL, (c) OpenStreetMap contributors",
+ "spec": "level crossing sites per 2.5km supertile; equipment placement is estimated",
+ "stats": {
+  "nodes": 467,
+  "sites": 229,
+  "equipmentSites": 149,
+  "equipmentUnits": 548,
+  "skipped": {
+   "pedestrian_only": 4,
+   "no_track_in_map": 64,
+   "grade_separated": 8,
+   "acute_angle": 4
+  }
+ },
+ "supers": [
+  {
+   "file": "super_m2_m3.json",
+   "sx": -2,
+   "sz": -3,
+   "count": 1
+  },
+  {
+   "file": "super_m2_m2.json",
+   "sx": -2,
+   "sz": -2,
+   "count": 6
+  },
+  {
+   "file": "super_m2_m1.json",
+   "sx": -2,
+   "sz": -1,
+   "count": 1
+  },
+  {
+   "file": "super_m1_m1.json",
+   "sx": -1,
+   "sz": -1,
+   "count": 4
+  },
+  {
+   "file": "super_p0_p0.json",
+   "sx": 0,
+   "sz": 0,
+   "count": 1
+  },
+  {
+   "file": "super_p3_m1.json",
+   "sx": 3,
+   "sz": -1,
+   "count": 1
+  },
+  {
+   "file": "super_p3_p0.json",
+   "sx": 3,
+   "sz": 0,
+   "count": 14
+  },
+  {
+   "file": "super_p4_m1.json",
+   "sx": 4,
+   "sz": -1,
+   "count": 10
+  },
+  {
+   "file": "super_p4_p0.json",
+   "sx": 4,
+   "sz": 0,
+   "count": 23
+  },
+  {
+   "file": "super_p4_p1.json",
+   "sx": 4,
+   "sz": 1,
+   "count": 10
+  },
+  {
+   "file": "super_p4_p5.json",
+   "sx": 4,
+   "sz": 5,
+   "count": 1
+  },
+  {
+   "file": "super_p5_m2.json",
+   "sx": 5,
+   "sz": -2,
+   "count": 1
+  },
+  {
+   "file": "super_p5_m1.json",
+   "sx": 5,
+   "sz": -1,
+   "count": 8
+  },
+  {
+   "file": "super_p5_p0.json",
+   "sx": 5,
+   "sz": 0,
+   "count": 18
+  },
+  {
+   "file": "super_p5_p1.json",
+   "sx": 5,
+   "sz": 1,
+   "count": 3
+  },
+  {
+   "file": "super_p5_p4.json",
+   "sx": 5,
+   "sz": 4,
+   "count": 1
+  },
+  {
+   "file": "super_p6_m4.json",
+   "sx": 6,
+   "sz": -4,
+   "count": 2
+  },
+  {
+   "file": "super_p6_m3.json",
+   "sx": 6,
+   "sz": -3,
+   "count": 3
+  },
+  {
+   "file": "super_p6_p0.json",
+   "sx": 6,
+   "sz": 0,
+   "count": 2
+  },
+  {
+   "file": "super_p6_p1.json",
+   "sx": 6,
+   "sz": 1,
+   "count": 5
+  },
+  {
+   "file": "super_p6_p2.json",
+   "sx": 6,
+   "sz": 2,
+   "count": 15
+  },
+  {
+   "file": "super_p6_p3.json",
+   "sx": 6,
+   "sz": 3,
+   "count": 25
+  },
+  {
+   "file": "super_p6_p4.json",
+   "sx": 6,
+   "sz": 4,
+   "count": 13
+  },
+  {
+   "file": "super_p7_m3.json",
+   "sx": 7,
+   "sz": -3,
+   "count": 11
+  },
+  {
+   "file": "super_p7_m2.json",
+   "sx": 7,
+   "sz": -2,
+   "count": 16
+  },
+  {
+   "file": "super_p7_m1.json",
+   "sx": 7,
+   "sz": -1,
+   "count": 14
+  },
+  {
+   "file": "super_p7_p2.json",
+   "sx": 7,
+   "sz": 2,
+   "count": 5
+  },
+  {
+   "file": "super_p7_p3.json",
+   "sx": 7,
+   "sz": 3,
+   "count": 6
+  },
+  {
+   "file": "super_p8_p1.json",
+   "sx": 8,
+   "sz": 1,
+   "count": 9
+  }
+ ]
+}
