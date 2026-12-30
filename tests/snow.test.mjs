@@ -24,3 +24,13 @@ assert.ok(snowy.metalness < 0.05);
 assert.equal(snowFrictionScale(0), 1);
 assert.ok(snowFrictionScale(1) < 0.65);
 console.log('PASS snow');
+
+// nosnowcap1: 車体の雪付着（白い塊）は削除、路面積雪・タイヤ跡・雪しぶきは維持
+{
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(!main.includes('snowCap'), 'vehicle snow cap removed');
+  assert.ok(main.includes('createTireTracks') && main.includes('createSnowSpray'),
+    'tire tracks and snow spray kept');
+}
+console.log('nosnowcap1 PASS');

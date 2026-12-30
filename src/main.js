@@ -574,24 +574,8 @@ person.load();
 let walkMode = false;
 let walkSpeed = 0;
 let parkedBike = null; // 徒歩中のバイク駐車位置
-// 車体の雪付着（タンク・シート・テール上の白い塊。積雪量で不透明度が変わる）
-const snowCapMat = new pc.StandardMaterial();
-snowCapMat.diffuse = new pc.Color(0.93, 0.95, 1.0);
-snowCapMat.gloss = 0.35; snowCapMat.opacity = 0; snowCapMat.blendType = pc.BLEND_NORMAL;
-snowCapMat.update();
-const snowCap = new pc.Entity('bike-snow-cap');
-for (const [sx, sy, sz, x, y, z] of [
-  [0.34, 0.07, 0.55, 0, 1.02, -0.18], // タンク上
-  [0.30, 0.06, 0.62, 0, 0.94, 0.38],  // シート〜テール上
-  [0.40, 0.05, 0.30, 0, 0.86, -0.72], // フロントカウル上
-]) {
-  const cap = new pc.Entity();
-  cap.addComponent('render', { type: 'sphere', material: snowCapMat, castShadows: false });
-  cap.setLocalScale(sx, sy, sz); cap.setLocalPosition(x, y, z);
-  snowCap.addChild(cap);
-}
-snowCap.enabled = false;
-body.addChild(snowCap);
+// nosnowcap1（透摩指示「雪の時に車の白いやついらん」）: 車体の雪付着は削除。
+// 路面の積雪・タイヤ跡・雪しぶきは維持。
 const tireTracks = createTireTracks(pc, app);
 const snowSpray = createSnowSpray(pc, app);
 const groundAO = createGroundAO(pc, app);
@@ -1346,9 +1330,6 @@ function applyWetness() { // 雨濡れ+積雪を合成（乾・雪なしは従�
     m.bumpMapFactor = p.bumpFactor;
     m.update();
   }
-  snowCap.enabled = snowCover > 0.04;
-  snowCapMat.opacity = Math.min(0.92, snowCover * 1.1);
-  snowCapMat.update();
 }
 applyWetness();
 
