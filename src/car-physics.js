@@ -5,6 +5,7 @@
 // （0-100を約3.2秒に）、driveGripは駆動力のみに適用（坂・制動を弱めない）、
 // rollDegの半角化を修正。
 import { clamp, damp } from './util.js?v=util1';
+import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
 
 const RAD = 180 / Math.PI;
 const DEG = Math.PI / 180;
@@ -71,6 +72,8 @@ export function createCarPhysics() {
     pitchOffsetDeg: 0, rollOffsetDeg: 0,
   };
   let lateralVelocity = 0;
+  let groundPose = null; // 平滑化済み接地姿勢 {y,pitchDeg,rollDeg}
+  let lastSampleX = 0, lastSampleZ = 0;
   const forward = h => [-Math.sin(h * DEG), -Math.cos(h * DEG)];
   const right = h => [Math.cos(h * DEG), -Math.sin(h * DEG)];
 
@@ -84,6 +87,7 @@ export function createCarPhysics() {
       pitchOffsetDeg: 0, rollOffsetDeg: 0,
     });
     lateralVelocity = 0;
+    groundPose = null;
   }
 
   function syncPosition(x, z, y) {
@@ -108,29 +112,41 @@ export function createCarPhysics() {
     const steps = Math.min(CAR.maxSubsteps, Math.max(1, Math.ceil(totalDt / CAR.maxSubstep)));
     const hdt = totalDt / steps;
 
+    // 接地サンプルは1フレーム1回（4輪+中心+バンパー4隅=9点）。
+    // 旧方式はサブステップ毎に5点で、y=max(中心,前後輪平均) のため
+    // ねじれ地形・凸面で車輪が沈んだ。姿勢面と持ち上げは grounding.js。
     const sampleGround = () => {
       const [fx, fz] = forward(s.heading);
       const [rx, rz] = right(s.heading);
       const sample = (along, side) =>
         ground(s.x + fx * along + rx * side, s.z + fz * along + rz * side, s.y) ||
         { y: s.y, onRoad: false, surface: 'ground' };
-      const fl = sample(CAR.frontAxle, -CAR.halfTrack);
-      const fr = sample(CAR.frontAxle, CAR.halfTrack);
-      const rl = sample(-CAR.rearAxle, -CAR.halfTrack);
-      const rr = sample(-CAR.rearAxle, CAR.halfTrack);
+      const G = CAR_GROUND;
+      const fl = sample(G.frontAxle, -G.halfTrack);
+      const fr = sample(G.frontAxle, G.halfTrack);
+      const rl = sample(-G.rearAxle, -G.halfTrack);
+      const rr = sample(-G.rearAxle, G.halfTrack);
       const center = ground(s.x, s.z, s.y) || { y: s.y, onRoad: false, surface: 'ground' };
-      const yf = (fl.y + fr.y) * 0.5;
-      const yr = (rl.y + rr.y) * 0.5;
-      s.grade = (yf - yr) / CAR.wheelbase;
-      s.pitchDeg = Math.atan(s.grade) * RAD;
-      s.rollDeg = Math.atan2((fr.y + rr.y - fl.y - rl.y) * 0.5, CAR.halfTrack * 2) * RAD;
+      const heights = {
+        fl: fl.y, fr: fr.y, rl: rl.y, rr: rr.y, center: center.y,
+        noseL: sample(G.noseAlong, -G.noseSide).y,
+        noseR: sample(G.noseAlong, G.noseSide).y,
+        tailL: sample(G.tailAlong, -G.noseSide).y,
+        tailR: sample(G.tailAlong, G.noseSide).y,
+      };
+      const target = carGroundTarget(heights);
+      s.grade = target.grade;
+      // テレポート・乗車直後は平滑化せず即時接地
+      const jumped = Math.hypot(s.x - lastSampleX, s.z - lastSampleZ) > 4;
+      groundPose = smoothGroundPose(groundPose, target, heights, totalDt, jumped);
+      lastSampleX = s.x; lastSampleZ = s.z;
+      s.pitchDeg = groundPose.pitchDeg;
+      s.rollDeg = groundPose.rollDeg;
+      s.y = groundPose.y;
       s.onRoad = !!(center.onRoad || fl.onRoad || fr.onRoad || rl.onRoad || rr.onRoad);
       s.surface = center.surface || 'road';
-      s.y = Math.max(center.y, (yf + yr) * 0.5);
     };
-
     for (let i = 0; i < steps; i++) {
-      sampleGround();
       s.gasLevel = damp(s.gasLevel, input.gas ? 1 : 0, input.gas ? CAR.gasRiseRate : CAR.gasFallRate, hdt);
       s.brakeLevel = damp(s.brakeLevel, input.brake ? 1 : 0, input.brake ? CAR.brakeRiseRate : CAR.brakeFallRate, hdt);
       const v = s.speed;
@@ -205,6 +221,8 @@ export function createCarPhysics() {
       s.pitchOffsetDeg = clamp(-longitudinal * 0.18, -3, 3);
       s.rollOffsetDeg = clamp(-yaw * s.speed * 0.25, -4, 4);
     }
+    // 移動後の位置で接地を取る（表示・カメラ用。勾配力は次フレームから反映）
+    sampleGround();
 
     return {
       yawRateDeg: s.yawRate * RAD,

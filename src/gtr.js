@@ -8,6 +8,7 @@
 //   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
 // 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
 import { parseMeshyBike } from './bike.js?v=gapfix2';
+import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
 import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix2';
 import { extractLampFaces, imagePixels, makeLampFace, GTR_LAMP_CRITERIA } from './lamps.js?v=lampface1';
 
@@ -74,8 +75,10 @@ export function createGtr(pc, app, parent) {
     for (const p of steerPivots) p.setLocalEulerAngles(0, pose.steerDeg, 0);
     for (const p of spinPivots) p.setLocalEulerAngles(pose.spinDeg, 0, 0);
   }
-  // 姿勢を更新する。heightAt があれば4輪サンプルで接地・傾きを合わせる
-  function setPose(next, heightAt) {
+  // 接地姿勢の平滑化状態（表示側。物理側と同式 grounding.js）
+  let groundPose = null, lastPoseMs = 0, lastPoseX = 0, lastPoseZ = 0;
+  // 姿勢を更新する。heightAt があれば9点サンプルで接地・傾きを合わせる
+  function setPose(next, heightAt, snap = false) {
     Object.assign(pose, next);
     // 加減速ピッチ・旋回ロール（物理側のオフセット。未指定なら0に戻す）
     pose.pitchOffsetDeg = next.pitchOffsetDeg ?? 0;
@@ -87,15 +90,31 @@ export function createGtr(pc, app, parent) {
       const right = [Math.cos(rad), -Math.sin(rad)];
       const at = (along, side) => heightAt(x + fwd[0] * along + right[0] * side,
         z + fwd[1] * along + right[1] * side, pose.y);
-      const yF = (at(1.483, -0.786) + at(1.483, 0.786)) / 2;
-      const yB = (at(-1.368, -0.786) + at(-1.368, 0.786)) / 2;
-      const yR = (at(1.483, 0.786) + at(-1.368, 0.786)) / 2;
-      const yL = (at(1.483, -0.786) + at(-1.368, -0.786)) / 2;
-      pose.y = Math.max(heightAt(x, z, pose.y), (yF + yB) / 2);
-      const pitch = Math.atan2(yF - yB, 2.851) * 180 / Math.PI;
-      const roll = Math.atan2(yR - yL, 1.572) * 180 / Math.PI;
+      const G = CAR_GROUND;
+      const heights = {
+        fl: at(G.frontAxle, -G.halfTrack), fr: at(G.frontAxle, G.halfTrack),
+        rl: at(-G.rearAxle, -G.halfTrack), rr: at(-G.rearAxle, G.halfTrack),
+        center: heightAt(x, z, pose.y),
+        noseL: at(G.noseAlong, -G.noseSide), noseR: at(G.noseAlong, G.noseSide),
+        tailL: at(G.tailAlong, -G.noseSide), tailR: at(G.tailAlong, G.noseSide),
+      };
+      const now = typeof performance !== 'undefined' ? performance.now() : 0;
+      const dt = Math.min(0.05, Math.max(0, (now - lastPoseMs) / 1000));
+      const jumped = Math.hypot(x - lastPoseX, z - lastPoseZ) > 4 || now - lastPoseMs > 300;
+      groundPose = smoothGroundPose(groundPose, carGroundTarget(heights), heights, dt, snap || jumped);
+      lastPoseMs = now; lastPoseX = x; lastPoseZ = z;
+      pose.y = groundPose.y;
+      pose.pitchDeg = groundPose.pitchDeg;
+      pose.rollDeg = groundPose.rollDeg;
       root.setPosition(x, pose.y, z);
-      root.setEulerAngles(-(pitch + pose.pitchOffsetDeg), headingDeg, roll + pose.rollOffsetDeg);
+      // 回転はヨー→ピッチ→ロールの車体座標系で合成する。
+      // 旧 setEulerAngles(-pitch, heading, roll) は pitch 符号が逆で
+      // 登り坂で鼻が斜面に刺さり、roll も heading 90°付近で効かなかった。
+      // pitchOffsetDeg は加速で負（スクワット=鼻上がり）なので引く。
+      const q = new pc.Quat().setFromEulerAngles(0, headingDeg, 0);
+      q.mul(new pc.Quat().setFromEulerAngles(pose.pitchDeg - pose.pitchOffsetDeg, 0, 0));
+      q.mul(new pc.Quat().setFromEulerAngles(0, 0, pose.rollDeg + pose.rollOffsetDeg));
+      root.setRotation(q);
     } else {
       root.setPosition(x, pose.y, z);
       root.setEulerAngles(0, headingDeg, 0);
@@ -131,7 +150,7 @@ export function createGtr(pc, app, parent) {
   };
   const api = {
     entity: root, variant, model, requestedModel, pose, setPose,
-    place(heightAt) { if (heightAt) setPose({}, heightAt); },
+    place(heightAt) { if (heightAt) setPose({}, heightAt, true); },
     setLights: (level, brake) => setLights(level, brake),
     get lightLevel() { return lampState.level; },
   };

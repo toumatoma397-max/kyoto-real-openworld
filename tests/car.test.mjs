@@ -56,7 +56,8 @@ const run = (car, sec, input, env = { ground: flat }) => {
   const bridge = (x, z) => ({ y: 6, onRoad: true, surface: 'road', bridge: true });
   const carB = createCarPhysics(); carB.reset(0, 0, 6, 0);
   run(carB, 3, { gas: true, steer: 0 }, { ground: bridge });
-  assert(Math.abs(carB.state.y - 6) < 0.01, `bridge y=${carB.state.y}`);
+  // 接地の接触マージン2cm分だけ浮く（grounding.js contactMargin）
+  assert(Math.abs(carB.state.y - 6) < 0.05, `bridge y=${carB.state.y}`);
 }
 // 衝突インパクトで減速する
 {

@@ -71,7 +71,7 @@ for (const c of autumnRs.chunks.values()) {
   assert.equal(c.canopy.colors.length, c.canopy.positions.length / 3 * 4);
 }
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(index.includes('main.js?v=bldg1'), 'bldg1 cache bust');
+assert.ok(index.includes('main.js?v=slopefix2'), 'slopefix2 cache bust');
 console.log('PASS seasonriver', { banks: autumnRs.stats.banks, riverGrass: autumnRs.stats.riverGrass,
   riverStairs: autumnRs.stats.riverStairs, forest: forestRs.stats.forestTrees });
 // 設定パネルが横画面で全項目へ届く（スクロール可能）

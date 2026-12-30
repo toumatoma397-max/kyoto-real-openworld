@@ -15,8 +15,8 @@ import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=lampface1';
-import { createGtr, GTR_PARK } from './gtr.js?v=gtrphysics1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=gtrphysics1';
+import { createGtr, GTR_PARK } from './gtr.js?v=slopefix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=slopefix2';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,

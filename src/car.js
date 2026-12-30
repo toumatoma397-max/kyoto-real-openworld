@@ -2,7 +2,7 @@
 // 車両物理の実体は car-physics.js（ChatGPT作成、統合時に調整）。
 // ここは公開APIの中継と乗り換え状態機械だけを持つ。
 // heading: 度、0=北(-Z)、左旋回で増加。steer入力: 左=+1、右=-1（バイクと同一）。
-import { createCarPhysics, CAR, maxSteerDeg } from './car-physics.js?v=gtrphysics1';
+import { createCarPhysics, CAR, maxSteerDeg } from './car-physics.js?v=slopefix2';
 
 export { createCarPhysics, CAR, maxSteerDeg };
 
