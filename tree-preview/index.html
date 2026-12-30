@@ -25,17 +25,17 @@ button.on{background:#2e7d4f;color:#fff;border-color:#2e7d4f}
 <div class="row" id="ver"><b>比較</b></div>
 <p class="note">ドラッグで回転、ピンチ／ホイールでズーム。白い柱は身長1.7mの目安。
 「修正前」はtreefix1の六角両錐ブロブ（遠距離で菱形）、「修正後」は不規則クラスタで現在のゲームと同じ描画です。
-原寸heroは近距離用のGLBそのまま（冬は落葉モデルが無いため幹枝LODで表示）。altはZIP原寸GLB、realは葉をカードに置き換えた版で、ゲームでは ?tree=alt / ?tree=real で比較できます（季節を夏に）。</p>
+原寸heroは近距離用のGLBそのまま（冬は落葉モデルが無いため幹枝LODで表示）。既定はreal葉カード版（ゲームも全部real）。altはZIP原寸GLB、L0-L3は遠距離の葉カードLOD、比較用に ?tree=alt / ?tree=cluster もあります。</p>
 </div>
 <script>addEventListener('error',e=>{const i=document.getElementById('info');if(i&&i.textContent==='読み込み中…')i.textContent='エラー: '+(e.message||'読み込み失敗');});</script>
 <script type="module">
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { stampTree, createHeroTrees, modelFileFor, TREE_MODELS } from '../src/trees.js?v=treeleaf1';
+import { stampTree, createHeroTrees, modelFileFor, TREE_MODELS, LEAF_CARD_COUNTS } from '../src/trees.js?v=treerealall1';
 import { TREE_LOD_DATA as BEFORE } from './tree-lod-data-before.js?v=treeleaf1';
 import { createAltTrees } from '../src/trees-alt.js?v=alt2';
-import { createFoliageSwap } from '../src/trees-real.js?v=real1';
+import { createFoliageSwap, makeLeafCardMaterial } from '../src/trees-real.js?v=treerealall1';
 const $=id=>document.getElementById(id);
-const state={species:'zelkova',season:'winter',lod:1,snow:true,evergreen:false,before:false};
+const state={species:'zelkova',season:'summer',lod:'real',snow:false,evergreen:false,before:false};
 const app=new pc.Application($('c'),{graphicsDeviceOptions:{antialias:true}});
 app.graphicsDevice.maxPixelRatio=Math.min(devicePixelRatio,2);
 app.scene.ambientLight=new pc.Color(.5,.52,.55);
@@ -76,8 +76,10 @@ async function rebuild(){
   }
   const lod=state.lod==='hero'?0:state.lod;
   const m={positions:[],normals:[],uvs:[],colors:[],indices:[]};
+  const cm={positions:[],normals:[],uvs:[],colors:[],indices:[]};
   const tris=stampTree(m,{x:0,z:0,gy:0,h:7,crownR:2,th:.1,lod,species:state.species,
     evergreen:state.evergreen,season:state.season,snow:state.snow?.8:0,yaw:.4,
+    leafCards:state.before?0:LEAF_CARD_COUNTS[lod],cardMesh:state.before?null:cm,
     lodData:state.before?BEFORE:undefined});
   let maxY=0,maxR=0;
   for(let i=0;i<m.positions.length;i+=3){maxY=Math.max(maxY,m.positions[i+1]);
@@ -86,11 +88,17 @@ async function rebuild(){
   mesh.setPositions(m.positions);mesh.setNormals(m.normals);mesh.setUvs(0,m.uvs);
   mesh.setColors(m.colors,4);mesh.setIndices(m.indices);mesh.update();
   treeEntity=new pc.Entity('tree');
-  treeEntity.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,canopyMat)]});
+  const mis=[new pc.MeshInstance(mesh,canopyMat)];
+  if(cm.indices.length){const cMesh=new pc.Mesh(app.graphicsDevice);
+    cMesh.setPositions(cm.positions);cMesh.setNormals(cm.normals);cMesh.setUvs(0,cm.uvs);
+    cMesh.setColors(cm.colors,4);cMesh.setIndices(cm.indices);cMesh.update();
+    mis.push(new pc.MeshInstance(cMesh,
+      makeLeafCardMaterial(pc,app.graphicsDevice,state.season,state.snow?.8:0)));}
+  treeEntity.addComponent('render',{meshInstances:mis});
   app.root.addChild(treeEntity);
   $('info').textContent=`${spName}・${seName}・L${lod}${state.before?'（修正前）':'（修正後）'}`
     +` ${tris.toLocaleString()}三角形 高さ${maxY.toFixed(1)}m 樹冠半径${maxR.toFixed(1)}m`
-    +(state.snow?' 雪あり':'')+(state.evergreen?' 常緑':'');
+    +(state.snow?' 雪あり':'')+(state.evergreen?' 常緑':'')+(cm.indices.length?' 葉カード':'');
 }
 let yaw=35,pitch=10,dist=15;const ptrs=new Map();let lx=null,ly=null,pinchD=0;
 const canvas=$('c');

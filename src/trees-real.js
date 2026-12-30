@@ -102,6 +102,41 @@ function makeCards(pc, device, source, count) {
 
 export const REAL_CARDS = { near: 650, mid: 260 };
 
+// treerealall1: 結合メッシュ葉カード用アトラス（列=ケヤキ/桜/イチョウ/モミジ/常緑）。
+// 季節ごとに1枚。雪のときは上部に白い葉を混ぜて積雪感を出す（頂点色では
+// テクスチャを明るくできないため素材側で表現）。
+const EVERGREEN_TINT = { spring: ['#2e5c26', '#3f7531', '#548c3c'], summer: ['#274f22', '#35652c', '#477c36'],
+  autumn: ['#2a5524', '#3a6b2e', '#4c7f38'], winter: ['#234a20', '#305e2a', '#406f34'] };
+export function makeLeafCardMaterial(pc, device, season, snow = 0) {
+  const cell = 256, c = document.createElement('canvas');
+  c.width = cell * 5; c.height = cell;
+  const g = c.getContext('2d');
+  const speciesList = ['zelkova', 'cherry', 'ginkgo', 'maple', 'evergreen'];
+  speciesList.forEach((species, ci) => {
+    const rand = rng((ci + 1) * 7919 + season.length * 131);
+    const colors = species === 'evergreen' ? EVERGREEN_TINT[season]
+      : TINT[species][season === 'winter' ? 'summer' : season];
+    const blossom = species === 'cherry' && season === 'spring';
+    for (let i = 0; i < 110; i++) {
+      const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * 104;
+      const x = ci * cell + 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
+      g.save(); g.translate(x, y); g.rotate(rand() * Math.PI * 2);
+      g.fillStyle = snow > 0.25 && rand() < snow * 0.35 ? '#eef3f8'
+        : colors[Math.floor(rand() * colors.length)];
+      drawLeaf(g, species === 'evergreen' ? 'zelkova' : species, blossom, 16 + rand() * 7);
+      g.restore();
+    }
+  });
+  const tex = new pc.Texture(device, { width: c.width, height: c.height, format: pc.PIXELFORMAT_SRGBA8 });
+  tex.setSource(c);
+  const m = new pc.StandardMaterial();
+  m.diffuseMap = tex; m.opacityMap = tex; m.opacityMapChannel = 'a';
+  m.alphaTest = 0.38; m.cull = pc.CULLFACE_NONE;
+  m.vertexColors = true; m.useMetalness = true; m.metalness = 0; m.gloss = 0.15;
+  m.update();
+  return m;
+}
+
 export function createFoliageSwap(pc, app, getSeason) {
   const materials = new Map(), meshes = new Map();
   return (entity, file, tier) => {

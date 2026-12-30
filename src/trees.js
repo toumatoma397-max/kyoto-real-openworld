@@ -10,7 +10,15 @@
 // 減面LOD（tools/tree_lod_pack.py生成、tree-lod-data.js）を結合メッシュへ刻む。
 // 冬の落葉樹は幹・枝のみ（白い三角錐樹冠は出さない。雪は枝上面へ薄く色付け）。
 // treeleaf1: 葉は不規則二十面体クラスタ（六角両錐の菱形回避、重なりで密度）。
+// treerealall1（透摩指示「全部realのやつにしてや」）: 既定は全ての木がreal方式
+// （幹枝はv8形状、葉は葉カード）。近・中はGLB+葉カード（trees-real.js）、
+// それ以外・推定森林・川辺も stampTree の leafCards で葉カードLODを刻む。
+// クラスタ葉は ?tree=cluster 比較用に残す。
 import { TREE_LOD_DATA } from './tree-lod-data.js?v=treeleaf1';
+// 葉カード枚数（LOD別、標準画質）。遠いほど枚数を減らしカードを大きくする。
+export const LEAF_CARD_COUNTS = [180, 90, 42, 20];
+// 葉カードアトラスの列（trees-real.js の makeLeafCardMaterial と共通）
+export const LEAF_CARD_CELLS = { zelkova: 0, cherry: 1, ginkgo: 2, maple: 3, evergreen: 4 };
 export const TREE_MODELS = {
   zelkova: { summer: 'assets/tree-zelkova-summer.glb.gz.b64', autumn: 'assets/tree-zelkova-autumn.glb.gz.b64', height: 6.94, tris: { summer: 14948, autumn: 51208 } },
   cherry: { summer: 'assets/tree-cherry-summer.glb.gz.b64', autumn: 'assets/tree-cherry-autumn.glb.gz.b64', spring: ['assets/tree-cherry-spring.glb.gz.b64.part00', 'assets/tree-cherry-spring.glb.gz.b64.part01'], height: 6.32, tris: { summer: 12868, autumn: 43208, spring: 103558 } },
@@ -229,6 +237,60 @@ export function stampTree(m, o) {
     tris += part.tris;
   };
   if (!o.shrub) stampPart(g.wood, false);
-  stampPart(g.leaf, true);
+  if (o.leafCards && o.cardMesh) tris += stampLeafCards(o, g, { sy, sxz, cos, sin, vary });
+  else stampPart(g.leaf, true);
   return tris;
+}
+
+// real方式の葉カードを結合メッシュ（cardMesh、頂点色+UV）へ刻む。
+// 中心はv8葉形状の頂点から決定的に抜き出すので樹冠シルエットは実モデル由来。
+// 冬の落葉樹（g.leaf=null）はカードなし。常緑は evergreen セルを使う。
+function stampLeafCards(o, g, t) {
+  if (!g.leaf) return 0;
+  const m = o.cardMesh;
+  const count = Math.max(4, Math.round(o.leafCards));
+  const species = o.species || 'zelkova';
+  const cell = o.evergreen ? LEAF_CARD_CELLS.evergreen : (LEAF_CARD_CELLS[species] ?? 0);
+  const u0 = cell / 5 + 0.012, u1 = (cell + 1) / 5 - 0.012;
+  let seed = (Math.abs(Math.round(o.x * 10)) * 374761393 + Math.abs(Math.round(o.z * 10)) * 668265263
+    + Math.round((o.th ?? 0.5) * 1000) * 2246822519) >>> 0;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const pos = g.leaf.pos, nv = pos.length / 3;
+  // 樹冠中心（法線の外向き判定用）
+  let mx = 0, my = 0, mz = 0;
+  for (let i = 0; i < nv; i++) { mx += pos[i * 3] / nv; my += pos[i * 3 + 1] / nv; mz += pos[i * 3 + 2] / nv; }
+  const crownCap = Math.max(0.35, (o.crownR || 1.9) * 0.62);
+  for (let n = 0; n < count; n++) {
+    const v = Math.floor(rand() * nv) * 3;
+    const lx = (pos[v] + (rand() - 0.5) * 0.35) * t.sxz;
+    const ly = (pos[v + 1] + (rand() - 0.5) * 0.35) * t.sy;
+    const lz = (pos[v + 2] + (rand() - 0.5) * 0.35) * t.sxz;
+    const cx = o.x + lx * t.cos + lz * t.sin;
+    const cz = o.z - lx * t.sin + lz * t.cos;
+    const cy = o.gy - 0.08 + ly;
+    // ランダムな直交2軸（板の向きをばらす）
+    let ax = rand() - 0.5, ay = rand() - 0.5, az = rand() - 0.5;
+    let al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+    let bx = rand() - 0.5, by = rand() - 0.5, bz = rand() - 0.5;
+    const dot = ax * bx + ay * by + az * bz;
+    bx -= ax * dot; by -= ay * dot; bz -= az * dot;
+    const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
+    const half = Math.min(crownCap,
+      (0.26 + rand() * 0.13) * Math.sqrt(650 / count) * t.sxz);
+    // 法線は樹冠の外向き＋上寄り（板ごとの明暗ちらつき抑制、雪の上面感）
+    let nx = lx / t.sxz - mx, ny = ly / t.sy - my + 0.8, nz = lz / t.sxz - mz;
+    const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    const wnx = nx * t.cos + nz * t.sin, wnz = -nx * t.sin + nz * t.cos;
+    const shade = Math.min(1.12, (0.82 + rand() * 0.3) * t.vary);
+    const base = m.positions.length / 3;
+    for (const [s, tt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      m.positions.push(cx + (ax * s + bx * tt) * half,
+        cy + (ay * s + by * tt) * half, cz + (az * s + bz * tt) * half);
+      m.normals.push(wnx, ny, wnz);
+      m.uvs.push(s < 0 ? u0 : u1, tt < 0 ? 0.02 : 0.98);
+      m.colors.push(shade, shade, shade, 1);
+    }
+    m.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return count * 2;
 }

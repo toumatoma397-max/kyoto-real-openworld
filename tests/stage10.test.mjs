@@ -50,7 +50,7 @@ for (const m of ['station','landuse','timeweather'])
   assert.ok(main.includes(`${m}.js?v=stage10`), `stage10 cache bust ${m}`);
 // world/roadside はトンネル修正で tunnelfix1（旧 leftlane1/citymod1）
 assert.ok(main.includes('world.js?v=tunnelfix1'), 'tunnelfix1 cache bust world');
-assert.ok(main.includes('roadside.js?v=treeleaf1'), 'treeleaf1 cache bust roadside');
+assert.ok(main.includes('roadside.js?v=treerealall1'), 'treerealall1 cache bust roadside');
 // 夜景: 窓明かり点灯率・決定的、ヘッドライトのペナンブラ、夜の環境光
 for (let style = 0; style < 5; style++) {
   const pat = litWindowPattern(style);

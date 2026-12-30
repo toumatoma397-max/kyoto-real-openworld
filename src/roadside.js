@@ -9,11 +9,11 @@ import { clamp } from './util.js?v=util1';
 import { pointParts, ROADSIDE_DETAIL_DEFAULTS } from './roadside-details.js?v=citymod1';
 import { buildEstimatedRecords } from './estimated-detail.js?v=citymod1';
 import { canopyColor, canopyScale, isEvergreen, leafLitterColor, forestCapFor, normalizeRiverRecord, riversideCapFor, riversideLodFor, riversideColor } from './season.js?v=riverside1';
-import { stampTree, speciesForHash, treeLodFor } from './trees.js?v=treeleaf1';
+import { stampTree, speciesForHash, treeLodFor, LEAF_CARD_COUNTS } from './trees.js?v=treerealall1';
 
 const mesh = () => ({ positions: [], normals: [], uvs: [], indices: [] });
-const KINDS = ['pole', 'canopy', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];
-const COLORED = new Set(['canopy', 'marking', 'signalLamp', 'sign', 'glow', 'detail', 'bank']); // 頂点色で色違いを1描画に統合
+const KINDS = ['pole', 'canopy', 'leafcard', 'trunk', 'lamp', 'signal', 'sign', 'mirrorFrame', 'mirrorFace', 'barrier', 'hedge', 'guard', 'marking', 'sidewalk', 'glow', 'signalLamp', 'bank', 'detail'];
+const COLORED = new Set(['canopy', 'leafcard', 'marking', 'signalLamp', 'sign', 'glow', 'detail', 'bank']); // 頂点色で色違いを1描画に統合
 const hashStr = (s) => { let n = 0; for (const c of String(s)) n = (n * 31 + c.charCodeAt(0)) % 100000; return n; };
 
 function vert(m, x, y, z, nx = 0, ny = 1, nz = 0) {
@@ -124,14 +124,21 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
   };
   const season = options.season || 'summer';
   const snowAmt = Math.min(1, Math.max(0, options.snowAmount || 0));
-  // treeall1: 全ての木をKYOTO TREE v8減面LODで刻む（hero近距離GLBは除く）
+  // treerealall1: 既定は全ての木がreal方式（葉カード）。近・中GLB hero以外も
+  // 実在木・推定森林・川辺の低木/水辺樹木まで葉カードLODで刻む。
+  // ?tree=cluster / alt のときだけ従来クラスタ葉（比較用）。
+  const realLeaves = (options.treeMode || 'real') === 'real';
+  const cardScale = options.quality === 'high' ? 1.3 : options.quality === 'lite' ? 0.7 : 1;
   const stampV8 = (c, x, z, gy, h, crownR, th, extra = {}) => {
     const dist = Math.hypot(x - ccx * 500, z - ccz * 500);
     const lod = Math.min(3, treeLodFor(dist, options.quality || 'standard') + (extra.lodBoost || 0));
     const evergreen = extra.evergreen ?? isEvergreen(th);
     stats.treeTris += stampTree(c.canopy, { x, z, gy, h, crownR, th, lod,
       species: speciesForHash(th), evergreen, season, snow: snowAmt,
+      leafCards: realLeaves ? LEAF_CARD_COUNTS[lod] * cardScale : 0,
+      cardMesh: realLeaves ? c.leafcard : null,
       yaw: (hashStr(`${Math.round(x)},${Math.round(z)}`) % 628) / 100, ...extra });
+    if (realLeaves && !(season === 'winter' && !evergreen)) stats.leafCards += LEAF_CARD_COUNTS[lod] * cardScale;
     stats.v8Trees++; stats.treeLod[lod]++;
   };
   const stats = { dashes: 0, edgeLines: 0, trees: 0, heroTrees: 0, lamps: 0, signals: 0,
@@ -139,7 +146,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
     barriers: 0, skipped: 0, vending: 0, busStops: 0, benches: 0, bollards: 0,
     cycleBarriers: 0, gates: 0, retainingWalls: 0, retainingSkipped: 0,
     estimatedPoles: 0, estimatedWires: 0, estimatedCurbs: 0, estimatedDrainage: 0,
-    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0, riverside: 0, riversideSkipped: 0, v8Trees: 0, treeTris: 0, treeLod: [0, 0, 0, 0] };
+    estimatedGuardrails: 0, estimatedPatches: 0, crosswalks: 0, crosswalkDup: 0, sidewalks: 0, sidewalkSkipped: 0, banks: 0, catenary: 0, riverGrass: 0, riverStairs: 0, forestTrees: 0, leafLitter: 0, riverside: 0, riversideSkipped: 0, v8Trees: 0, treeTris: 0, treeLod: [0, 0, 0, 0], leafCards: 0, signalsHanging: 0, signalPolesOnRoad: 0 };
 
   // ---- 衝突（円柱＋柵/壁/ガードレールの線分） ----
   const circleHash = new Map(), segHash = new Map();

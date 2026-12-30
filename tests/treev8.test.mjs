@@ -124,3 +124,44 @@ console.log('treeleaf1 PASS');
     assert.ok(fs.existsSync(path.join(root, 'assets/tree-alt', f + '.b64')), `${f}.b64 for Pages`);
 }
 console.log('tree-real PASS');
+
+// treerealall1: 全部real（既定real、遠距離も葉カード、冬落葉はカードなし）
+{
+  const { LEAF_CARD_COUNTS, LEAF_CARD_CELLS } = await import('../src/trees.js');
+  assert.deepEqual(LEAF_CARD_COUNTS, [180, 90, 42, 20]);
+  for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+    for (let lod = 0; lod <= 3; lod++) {
+      const m = { positions: [], normals: [], uvs: [], indices: [], colors: [] };
+      const cm = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
+      const tris = stampTree(m, { x: 10, z: 20, gy: 0, h: 7, crownR: 2, th: 0.1,
+        species: 'cherry', season, snow: season === 'winter' ? 0.8 : 0, lod, yaw: 0.4,
+        leafCards: LEAF_CARD_COUNTS[lod], cardMesh: cm });
+      const cards = cm.indices.length / 6;
+      if (season === 'winter') assert.equal(cards, 0, 'winter deciduous no leaf cards');
+      else assert.equal(cards, LEAF_CARD_COUNTS[lod], `${season} L${lod} leaf cards`);
+      assert.ok(cm.positions.every(Number.isFinite));
+      assert.equal(cm.colors.length, cm.positions.length / 3 * 4);
+      // UVは桜セル内
+      for (let i = 0; i < cm.uvs.length; i += 2)
+        assert.ok(cm.uvs[i] >= LEAF_CARD_CELLS.cherry / 5 && cm.uvs[i] <= (LEAF_CARD_CELLS.cherry + 1) / 5);
+      assert.ok(tris > 0);
+    }
+  }
+  // 常緑は冬も葉カード（evergreenセル）
+  const m = { positions: [], normals: [], uvs: [], indices: [], colors: [] };
+  const cm = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
+  stampTree(m, { x: 0, z: 0, gy: 0, h: 7, crownR: 2, th: 0.8, species: null,
+    evergreen: true, season: 'winter', snow: 0.8, lod: 3, leafCards: 20, cardMesh: cm });
+  assert.equal(cm.indices.length / 6, 20, 'winter evergreen leaf cards');
+  assert.ok(cm.uvs[0] >= LEAF_CARD_CELLS.evergreen / 5);
+  const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
+  assert.ok(main.includes("['alt', 'cluster'].includes(TREE_PARAM) ? TREE_PARAM : 'real'"),
+    'default tree mode is real');
+  assert.ok(main.includes('makeLeafCardMaterial'), 'leaf card atlas material');
+  const roadside = fs.readFileSync(path.join(root, 'src/roadside.js'), 'utf8');
+  assert.ok(roadside.includes("'leafcard'") && roadside.includes('LEAF_CARD_COUNTS'),
+    'roadside stamps leaf cards for all trees');
+  const preview = fs.readFileSync(path.join(root, 'tree-preview/index.html'), 'utf8');
+  assert.ok(preview.includes("lod:'real'"), 'preview defaults to real');
+}
+console.log('treerealall1 PASS');

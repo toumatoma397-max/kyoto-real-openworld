@@ -3,10 +3,10 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=treeleaf1';
-import { selectHeroTrees, createHeroTrees } from './trees.js?v=treeleaf1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=treerealall1';
+import { selectHeroTrees, createHeroTrees } from './trees.js?v=treerealall1';
 import { selectAltTrees, createAltTrees } from './trees-alt.js?v=alt2';
-import { createFoliageSwap } from './trees-real.js?v=real1';
+import { createFoliageSwap, makeLeafCardMaterial } from './trees-real.js?v=treerealall1';
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
@@ -210,6 +210,7 @@ const cullNone = (m) => Object.assign(m, { cull: pc.CULLFACE_NONE });
 const ROADSIDE_MATS = {
   pole: mat(0.34, 0.32, 0.3), trunk: mat(0.32, 0.24, 0.17),
   canopy: Object.assign(mat(1, 1, 1), { vertexColors: true }),
+  leafcard: null, // treerealall1: 季節・雪で作る葉カードアトラス素材（addRoadsideで差し替え）
   lamp: mat(0.95, 0.88, 0.62), signal: mat(0.12, 0.12, 0.13), sign: Object.assign(mat(1, 1, 1), { vertexColors: true }),
   mirrorFrame: cullNone(mat(0.95, 0.30, 0.045)), // ChatGPT提案：橙色枠
   mirrorFace: cullNone(mat(0.72, 0.78, 0.82, { metalness: 0.85, gloss: 0.9 })), // 銀色鏡面
@@ -239,19 +240,31 @@ try { showForest = localStorage.getItem('kr-forest') === 'on'; } catch { /* 既�
 let showRiverside = false;
 try { showRiverside = localStorage.getItem('kr-riverside') === 'on'; } catch { /* 既定OFF */ }
 let lastLandSample = null, lastBuildArgs = null;
-// ?tree=alt 別版GLB / ?tree=real 葉カード版（src/trees-alt.js・trees-real.js）
-const TREE_MODE = new URLSearchParams(location.search).get('tree');
+// treerealall1（透摩指示「全部realのやつにしてや」）: 既定は全部real
+// （近・中GLB+葉カード、その他・森林・川辺も葉カードLOD）。
+// 比較用: ?tree=alt 原寸GLB / ?tree=cluster 従来クラスタ葉+hero。
+const TREE_PARAM = new URLSearchParams(location.search).get('tree');
+const TREE_MODE = ['alt', 'cluster'].includes(TREE_PARAM) ? TREE_PARAM : 'real';
 const TREE_ALT = TREE_MODE === 'alt' || TREE_MODE === 'real';
 const heroTrees = TREE_ALT ? createAltTrees(pc, app,
   TREE_MODE === 'real' ? createFoliageSwap(pc, app, () => seasonNow) : null) : createHeroTrees(pc, app);
+const leafCardMats = new Map();
+function leafCardMaterial() {
+  const snow = Math.max(snowCover, seasonNow === 'winter' && weatherPreset === 'snow' ? 0.7 : 0);
+  const key = `${seasonNow}_${snow > 0.25 ? 'snow' : 'dry'}`;
+  if (!leafCardMats.has(key))
+    leafCardMats.set(key, makeLeafCardMaterial(pc, app.graphicsDevice, seasonNow, snow));
+  return leafCardMats.get(key);
+}
 function addRoadside(objects, useHero = true) {
   for (const e of roadsideEntities) destroyMeshEntity(e);
   roadsideEntities = [];
   lastRoadsideObjects = objects;
   // 近距離の実在木だけKYOTO TREE v8モデルへ差し替え（失敗時は既存樹冠で描き直す）
   const heroSel = useHero && world ? (TREE_ALT ? selectAltTrees : selectHeroTrees)(objects.points, world.center, seasonNow, mode, world) : [];
+  ROADSIDE_MATS.leafcard = leafCardMaterial();
   currentRoadside = buildRoadside(world, objects, { showEstimated, season: seasonNow,
-    showForest, showRiverside, landSample: lastLandSample, quality: mode,
+    showForest, showRiverside, landSample: lastLandSample, quality: mode, treeMode: TREE_MODE,
     heroKeys: new Set(heroSel.map((t) => t.key)),
     snowAmount: Math.max(snowCover, seasonNow === 'winter' && weatherPreset === 'snow' ? 0.7 : 0) });
   if (heroSel.length) heroTrees.set(heroSel, (x, z) => world.tri(x, z))
