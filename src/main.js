@@ -3,7 +3,7 @@
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
 import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
-import { buildRoadside, createRoadsideLoader } from './roadside.js?v=treerealall1';
+import { buildRoadside, createRoadsideLoader } from './roadside.js?v=signalhang1';
 import { selectHeroTrees, createHeroTrees } from './trees.js?v=treerealall1';
 import { selectAltTrees, createAltTrees } from './trees-alt.js?v=alt2';
 import { createFoliageSwap, makeLeafCardMaterial } from './trees-real.js?v=treerealall1';

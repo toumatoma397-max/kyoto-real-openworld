@@ -65,8 +65,11 @@ assert.ok(krs.stats.signals > 30, 'real signals in Kyoto');
 // treeall1: 全木v8減面LOD化で京都駅roadsideは約19万三角形（透摩指示「全部にして」）。
 // 描画回数は不変（結合メッシュ）。実機FPSで再判定する。
 assert.ok(krs.stats.tris < 210000, 'kyoto triangle budget');
-assert.ok(krs.stats.draws <= 9 * 17, 'kyoto draw budget');
+assert.ok(krs.stats.draws <= 9 * 18, 'kyoto draw budget'); // treerealall1: leafcard kind追加
 assert.ok(krs.stats.maxChunkTris < 95000, 'kyoto per-chunk triangle budget');
 assert.ok(Date.now() - t0 < 2000, 'build time sane');
 
+// signalhang1: 道路中央の信号は吊り下げ式、支柱は車道上に立たない
+assert.ok(krs.stats.signalsHanging > 30, 'hanging signals in Kyoto');
+assert.equal(krs.stats.signalPolesOnRoad, 0, 'no signal pole on carriageway');
 console.log('PASS roadside');

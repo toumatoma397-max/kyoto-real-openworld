@@ -215,7 +215,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
       const dx = s.bx - s.ax, dz = s.bz - s.az, len2 = dx * dx + dz * dz || 1;
       const t = clamp(((x - s.ax) * dx + (z - s.az) * dz) / len2, 0, 1);
       const px = s.ax + dx * t, pz = s.az + dz * t, d = Math.hypot(x - px, z - pz);
-      if (!best || d < best.d) best = { d, px, pz, dx: dx / Math.sqrt(len2), dz: dz / Math.sqrt(len2) };
+      if (!best || d < best.d) best = { d, px, pz, dx: dx / Math.sqrt(len2), dz: dz / Math.sqrt(len2), w: s.w };
     }
     return best && best.d <= 70 ? best : null;
   }
@@ -297,26 +297,72 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
       addCircle(p.x, p.z, 0.16);
       stats.lamps++;
     } else if (p.code === 4) { // 信号
+      // signalhang1（透摩指摘「道路の真ん中に刺さってる信号機は多分吊るされてる
+      // タイプ」）: OSMノードが車道上（中心線から道路半幅以内）なら支柱を
+      // 真ん中に刺さず、両側歩道側の支柱＋ワイヤー吊り下げ式にする（推定配置、
+      // 灯器位置はノード実位置の上空）。歩道側ノードは従来の支柱＋アーム式。
       const near = nearestRoadSeg(p.x, p.z);
       let ax = 1, az = 0, rdx = 0, rdz = 1;
       if (near) {
         rdx = near.dx; rdz = near.dz;
         if (near.d > 0.5) { ax = (near.px - p.x) / near.d; az = (near.pz - p.z) / near.d; }
       }
-      const yaw = Math.atan2(-az, ax);
-      prism(c.pole, p.x, p.z, gy - 0.2, gy + 5.6, 0.13, 0.1, 5);
-      box(c.pole, p.x + ax * 1.6, gy + 5.5, p.z + az * 1.6, 3.3, 0.11, 0.11, yaw);
-      const hx = p.x + ax * 2.9, hz = p.z + az * 2.9;
       const boxYaw = Math.atan2(-rdz, rdx) + Math.PI / 2; // 灯器の長軸は車線方向と直交
-      box(c.signal, hx, gy + 5.05, hz, 1.05, 0.38, 0.3, boxYaw);
-      for (const s of [1, -1]) for (let i = -1; i <= 1; i++) {
-        const lx = hx - rdz * i * 0.32 + rdx * s * 0.17;
-        const lz = hz + rdx * i * 0.32 + rdz * s * 0.17;
-        // 灯色: 青(i=-1)・黄(0)・赤(1)。点灯サイクルは未実装で全灯色付き
-        c.signalLamp.curColor = [[0.1, 0.85, 0.4, 1], [1, 0.72, 0.12, 1], [0.95, 0.14, 0.1, 1]][i + 1];
-        box(c.signalLamp, lx, gy + 5.05, lz, 0.2, 0.2, 0.05, boxYaw);
+      const drawHead = (hx, hz, hy) => {
+        box(c.signal, hx, hy, hz, 1.05, 0.38, 0.3, boxYaw);
+        for (const s of [1, -1]) for (let i = -1; i <= 1; i++) {
+          const lx = hx - rdz * i * 0.32 + rdx * s * 0.17;
+          const lz = hz + rdx * i * 0.32 + rdz * s * 0.17;
+          // 灯色: 青(i=-1)・黄(0)・赤(1)。点灯サイクルは未実装で全灯色付き
+          c.signalLamp.curColor = [[0.1, 0.85, 0.4, 1], [1, 0.72, 0.12, 1], [0.95, 0.14, 0.1, 1]][i + 1];
+          box(c.signalLamp, lx, hy, lz, 0.2, 0.2, 0.05, boxYaw);
+        }
+      };
+      const onCarriageway = (x, z) => {
+        const r = world.roadAt(x, z, world.tri(x, z));
+        return r && r.surface !== 'roadLight'; // 歩道・小径は支柱位置として可
+      };
+      const onRoad = near && near.d < near.w / 2 - 0.3;
+      if (onRoad) {
+        // 吊り下げ式: 道路直交方向の両端（車道外）へ支柱、ワイヤーを張る
+        const pxn = -rdz, pzn = rdx; // 道路直交（左手系の向きは問わない）
+        const poles = [];
+        for (const side of [1, -1]) {
+          // 交差点では直交側が交差道路の上になるため、道路方向へずらした
+          // 候補も含め車道外・建物外の最寄りを選ぶ（角の歩道側へ寄せる）
+          let qx = near.px + pxn * side * (near.w / 2 + 0.8);
+          let qz = near.pz + pzn * side * (near.w / 2 + 0.8), bestScore = 1e9;
+          for (let off = near.w / 2 + 0.8; off <= near.w / 2 + 14; off += 0.9)
+            for (const along of [0, 2.5, -2.5, 5, -5, 8, -8, 12, -12, 16, -16, 20, -20, 26, -26]) {
+              const tx = near.px + pxn * side * off + rdx * along;
+              const tz = near.pz + pzn * side * off + rdz * along;
+              const ty = world.tri(tx, tz);
+              if (onCarriageway(tx, tz)) continue;
+              if (world.collisionAt(tx, tz, ty, 0.3)?.kind === 'building') continue;
+              const score = off + Math.abs(along) * 0.6;
+              if (score < bestScore) { bestScore = score; qx = tx; qz = tz; }
+            }
+          const qy = world.tri(qx, qz);
+          prism(c.pole, qx, qz, qy - 0.2, gy + 6.1, 0.13, 0.1, 5);
+          if (onCarriageway(qx, qz)) stats.signalPolesOnRoad++;
+          addCircle(qx, qz, 0.18);
+          poles.push([qx, qz]);
+        }
+        // ワイヤー（両支柱間、わずかに垂れる2区間）と吊り金具
+        const midY = gy + 5.85;
+        beam(c.pole, [poles[0][0], gy + 6.05, poles[0][1]], [p.x, midY, p.z], 0.035);
+        beam(c.pole, [p.x, midY, p.z], [poles[1][0], gy + 6.05, poles[1][1]], 0.035);
+        beam(c.pole, [p.x, midY, p.z], [p.x, gy + 5.28, p.z], 0.05);
+        drawHead(p.x, p.z, gy + 5.05);
+        stats.signalsHanging++;
+      } else {
+        const yaw = Math.atan2(-az, ax);
+        prism(c.pole, p.x, p.z, gy - 0.2, gy + 5.6, 0.13, 0.1, 5);
+        if (onCarriageway(p.x, p.z)) stats.signalPolesOnRoad++;
+        box(c.pole, p.x + ax * 1.6, gy + 5.5, p.z + az * 1.6, 3.3, 0.11, 0.11, yaw);
+        drawHead(p.x + ax * 2.9, p.z + az * 2.9, gy + 5.05);
+        addCircle(p.x, p.z, 0.18);
       }
-      addCircle(p.x, p.z, 0.18);
       stats.signals++;
     } else if (p.code === 5) { // 標識（PLATEAU都市設備の実位置）
       const near = nearestRoadSeg(p.x, p.z);
