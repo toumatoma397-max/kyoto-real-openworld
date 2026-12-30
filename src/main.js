@@ -10,6 +10,7 @@ import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
 import { buildBuildings } from './buildings.js?v=stage10';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
+import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnel1';
 import { createBike } from './bike.js?v=gapfix2';
 import { createGtr, GTR_PARK } from './gtr.js?v=gapfix2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=rideswitch1'; // GT-R運転物理・乗り換え
@@ -155,6 +156,7 @@ const MATS = {
   bridgeRail: Object.assign(mat(0.62, 0.65, 0.68, { metalness: 0.6, gloss: 0.55 }), { cull: pc.CULLFACE_NONE }), // 欄干
   bridgeWood: Object.assign(mat(0.55, 0.48, 0.40), { cull: pc.CULLFACE_NONE }), // 渡月橋の桁側面（木桁風、色推定）
   bridgeRailWood: Object.assign(mat(0.60, 0.48, 0.32), { cull: pc.CULLFACE_NONE }), // 渡月橋の高欄（檜材風、色推定）
+  tunnelRoad: mat(0.16, 0.16, 0.17, { gloss: 0.15 }), // トンネル内路面（暗い舗装）
 };
 
 let world = null;
@@ -242,9 +244,9 @@ function refreshHorizon(center) {
   horizonEntity = addMesh(buildHorizon(horizonData, center.cx * CHUNK, center.cz * CHUNK),
     horizonMat, 'horizon');
 }
-function buildWindow(tiles, center, landSample = null) {
+function buildWindow(tiles, center, landSample = null, tunnels = []) {
   disposeWindow();
-  world = buildWorld(tiles, center, landSample);
+  world = buildWorld(tiles, center, landSample, { tunnels });
   refreshHorizon(center);
   minimap?.markDirty();
   const addChunks = (chunks, mats, castShadows = false) => {
@@ -294,6 +296,17 @@ function buildWindow(tiles, center, landSample = null) {
     if (sign) windowEntities.push(sign);
   }
   addLandmarks();
+  const tunnelShell = buildTunnelShell(world);
+  if (tunnelShell) {
+    const tm = {
+      tunnelShell: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }),
+      tunnelLight: Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE, useLighting: false }),
+    };
+    for (const [kind, data] of Object.entries(tunnelShell.kinds)) {
+      const e = addMesh(data, tm[kind], kind);
+      if (e) windowEntities.push(e);
+    }
+  }
   // 標示は即時、実位置オブジェクトは読み込み後に差し替える
   addRoadside({ points: [], lines: [] });
   const token = ++roadsideToken;
@@ -358,12 +371,14 @@ let loadingTile = null;
 let coreTiles = null;
 
 // 区画データと土地利用を並行読み込み（土地利用が失敗しても走れる）
+const tunnelLoader = createTunnelLoader();
 async function loadTilesAndLand(cx, cz, tilesPromise) {
-  const [tiles, land] = await Promise.all([
+  const [tiles, land, tunnels] = await Promise.all([
     tilesPromise,
     landuseLoader.getWindow(cx, cz).catch(() => null),
+    tunnelLoader.getWindow(cx, cz).catch(() => []), // 読めなくても従来どおり走れる
   ]);
-  return { tiles, land };
+  return { tiles, land, tunnels };
 }
 
 async function loadWorld() {
@@ -378,7 +393,7 @@ async function loadWorld() {
     }));
     const loaded = await loadTilesAndLand(0, 0, corePromise);
     coreTiles = loaded.tiles;
-    buildWindow(coreTiles, centerTile, loaded.land);
+    buildWindow(coreTiles, centerTile, loaded.land, loaded.tunnels);
     // 遠景の山並みは裏で読んで、届いたら現在の窓の外側へ足す
     horizonLoader.load().then((data) => {
       horizonData = data;
@@ -420,12 +435,12 @@ function maybeRecenter(cx, cz) {
   const load = loadTilesAndLand(cx, cz, (cx === 0 && cz === 0 && coreTiles)
     ? Promise.resolve(coreTiles)
     : city.getWindow(cx, cz));
-  load.then(({ tiles, land }) => {
+  load.then(({ tiles, land, tunnels }) => {
     loadingTile = null;
     const px = Math.round(pos.x / CHUNK), pz = Math.round(pos.z / CHUNK);
     if (Math.abs(px - cx) > 1 || Math.abs(pz - cz) > 1) return; // 通り過ぎていたら次フレームで再判定
     centerTile = { cx, cz };
-    buildWindow(tiles, centerTile, land);
+    buildWindow(tiles, centerTile, land, tunnels);
     pos.y = world.heightAt(pos.x, pos.z, pos.y);
   }).catch((err) => {
     loadingTile = null;
@@ -891,10 +906,10 @@ async function warpToStation(st) {
     const cx = Math.round(st.x / CHUNK), cz = Math.round(st.z / CHUNK);
     if (!city.has(cx, cz)) throw new Error(`${st.name}はマップ範囲外です`);
     loadingTile = { cx, cz }; // 読み込み中の区画切替と競合させない
-    const { tiles, land } = await loadTilesAndLand(cx, cz,
+    const { tiles, land, tunnels } = await loadTilesAndLand(cx, cz,
       (cx === 0 && cz === 0 && coreTiles) ? Promise.resolve(coreTiles) : city.getWindow(cx, cz));
     centerTile = { cx, cz };
-    buildWindow(tiles, centerTile, land);
+    buildWindow(tiles, centerTile, land, tunnels);
     const r = world.nearestRoad(st.x, st.z, heading);
     if (r) { pos.set(r.x, r.y, r.z); heading = r.headingDeg; }
     else pos.set(st.x, world.heightAt(st.x, st.z), st.z);

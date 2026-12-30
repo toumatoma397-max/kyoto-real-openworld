@@ -549,7 +549,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
       [cx + dx * len / 2 + px, y1, cz + dz * len / 2 + pz]);
   };
   for (const l of world.lines) {
-    if (l.kind !== 'road' || l.passage || l.w < 5.5) continue;
+    if (l.kind !== 'road' || l.passage || l.tunnel || l.w < 5.5) continue;
     const isMotorway = l.highway === 'motorway';
     const yellow = l.w >= 10 && !isMotorway;
     const period = l.w >= 10 ? 12 : 9, dashLen = l.w >= 10 ? 4 : 3;
@@ -596,7 +596,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
   {
     const ends = new Map();
     for (const l of world.lines) {
-      if (l.kind !== 'road' || l.passage || l.w < 5.5 || l.bridge) continue;
+      if (l.kind !== 'road' || l.passage || l.tunnel || l.w < 5.5 || l.bridge) continue;
       for (const end of [0, 1]) {
         const i = end === 0 ? 0 : l.p.length - 1, j = end === 0 ? 1 : l.p.length - 2;
         if (!l.p[j]) continue;
@@ -663,7 +663,7 @@ export function buildRoadside(world, objects = { points: [], lines: [] }, option
   }
   // ---- 歩道＋縁石（幹線道路の両側。実道路中心線・幅員から生成） ----
   for (const l of world.lines) {
-    if (l.kind !== 'road' || l.passage || l.bridge || l.w < 9.5) continue;
+    if (l.kind !== 'road' || l.passage || l.tunnel || l.bridge || l.w < 9.5) continue;
     if (!['primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link'].includes(l.highway)) continue;
     for (let k = 1; k < l.p.length; k++) {
       const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];

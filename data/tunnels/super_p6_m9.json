@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/164338570","highway":"trunk","name":"国道477号","ref":"477","layer":-1,"pts":[[16381.1,-20659.1],[16496.8,-20667.0]],"len":115.9,"estimated":{"cls":"A","clearance":5.2,"coverMedian":28.7,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

@@ -41,7 +41,7 @@ export function buildEstimatedRecords(world, inWin, groundY) {
     patches = [], markings = [];
   let poleSeq = 0;
   for (const l of world.lines) {
-    if (l.kind !== 'road' || l.passage || l.bridge) continue;
+    if (l.kind !== 'road' || l.passage || l.tunnel || l.bridge) continue;
     // 電柱: 幅7m以上の道路の片側（左側）に40m間隔。電線は隣接柱間。
     if (l.w >= 7) {
       let acc = 13, prevPole = null;

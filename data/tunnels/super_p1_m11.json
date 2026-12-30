@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/39157420","highway":"trunk","name":"深見トンネル","ref":"162","layer":-1,"pts":[[5456.9,-25903.7],[4562.8,-26332.7]],"len":991.8,"estimated":{"cls":"A","clearance":5.2,"coverMedian":62.1,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

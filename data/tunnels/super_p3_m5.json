@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/35000367","highway":"trunk","name":"笠トンネル","ref":"162","layer":-1,"pts":[[7672.7,-10818.3],[6671.6,-11479.6]],"len":1199.8,"estimated":{"cls":"A","clearance":5.2,"coverMedian":91.8,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

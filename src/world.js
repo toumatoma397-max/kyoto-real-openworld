@@ -85,7 +85,7 @@ function nearestRingEdge(x, z, rings) {
   return { dist: bestDist, px: bestPx, pz: bestPz, ax: bestAx, az: bestAz, bx: bestBx, bz: bestBz };
 }
 
-export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) {
+export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, opts = {}) {
   // 3x3区画の窓。中心区画(center)を指定すれば亀岡市全域のどこでも同じ処理で組める
   const MIN_X = center.cx * CHUNK - 750, MIN_Z = center.cz * CHUNK - 750;
   const LIMIT = { minX: MIN_X + 10, maxX: MIN_X + 1490, minZ: MIN_Z + 10, maxZ: MIN_Z + 1490 };
@@ -194,6 +194,53 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     }
     if (!bridge) y = y.map((v, k) => applyFlat(p[k][0], p[k][1], v)); // 駅前は平らに
     lines.push({ id: f.id, kind, w, p, y, bridge, layer, passage, highway: tg.highway || null, sub: tg.waterway || tg.railway || null });
+  }
+  // 2a) トンネル（分離データ data/tunnels/、実中心線・坑口）。
+  // 路面は道路網へ入れるが地形整地・capYの対象外（山を削って溝にしない）。
+  // 縦断は坑口高さ（取付道路端点、無ければDEM）の距離比例。B/C類型（浅い覆蓋・
+  // アンダーパス）は地表面-内空高を上限に路面を沈める推定縦断（坑口で滑らかに接続）。
+  for (const t of opts.tunnels || []) {
+    const xs = t.pts.map((p) => p[0]), zs = t.pts.map((p) => p[1]);
+    if (Math.max(...xs) < MIN_X - 60 || Math.min(...xs) > MIN_X + 1560 ||
+        Math.max(...zs) < MIN_Z - 60 || Math.min(...zs) > MIN_Z + 1560) continue;
+    const p = [t.pts[0]];
+    for (let k = 1; k < t.pts.length; k++) {
+      const [ax, az] = t.pts[k - 1], [bx, bz] = t.pts[k];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / SP));
+      for (let s2 = 1; s2 <= n; s2++) p.push([ax + (bx - ax) * s2 / n, az + (bz - az) * s2 / n]);
+    }
+    const cum = [0];
+    for (let k = 1; k < p.length; k++) cum.push(cum[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]));
+    const total = cum[cum.length - 1] || 1;
+    const portalY = (pt) => {
+      let best = null;
+      for (const l of lines) {
+        if (l.kind !== 'road' || l.tunnel) continue;
+        for (const end of [0, 1]) {
+          const q = end ? l.p[l.p.length - 1] : l.p[0];
+          const d = Math.hypot(q[0] - pt[0], q[1] - pt[1]);
+          if (d < 3 && (!best || d < best.d)) best = { d, y: end ? l.y[l.y.length - 1] : l.y[0] };
+        }
+      }
+      return best ? best.y : tri(raw, pt[0], pt[1]);
+    };
+    const yA = portalY(p[0]), yB = portalY(p[p.length - 1]);
+    const cls = t.estimated?.cls || 'C', clearance = t.estimated?.clearance || 4.5;
+    let y = p.map(([x, z], k) => {
+      const lin = yA + (yB - yA) * cum[k] / total;
+      if (cls === 'A') return lin;
+      const dPortal = Math.min(cum[k], total - cum[k]);
+      const f0 = clamp(dPortal / 25, 0, 1), f = f0 * f0 * (3 - 2 * f0);
+      const cap = tri(raw, x, z) - (clearance + 0.5);
+      return Math.max(lin - 6, Math.min(lin, lin * (1 - f) + cap * f));
+    });
+    for (let iter = 0; iter < 8; iter++) { // 沈み込みの角を均す（端点固定）
+      const prev = y.slice();
+      for (let k = 1; k < y.length - 1; k++) y[k] += 0.35 * ((prev[k - 1] + prev[k + 1]) / 2 - prev[k]);
+    }
+    lines.push({ id: t.id, kind: 'road', w: ROAD_W[t.highway] || 5, p, y, bridge: false,
+      layer: t.layer ?? -1, passage: false, tunnel: true, tunnelCls: cls, clearance,
+      portals: t.portals || [true, true], highway: t.highway, sub: null, length: total });
   }
   // 2b) 橋面プロファイル是正（2026-12-30 実機「サンガに向かう橋落ちてまんで」）。
   // 橋が複数のwayに分割されていると、分割点のDEMは橋下（川底・地面）の高さのため、
@@ -343,7 +390,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
   const wMax = new Float32Array(N * N); // 整地の効き具合は合計でなく最大重みで決める
   const capY = new Float32Array(N * N).fill(Infinity); // 路面を地形が突き抜けない上限
   for (const l of lines) {
-    if (l.kind === 'water') continue; // 川は整地しない（岸が削れて道が浮くため）
+    if (l.kind === 'water' || l.tunnel) continue; // 川は整地しない。トンネルは山を削らない
     const hw = l.w / 2, core = hw + 1, R = l.bridge ? hw + CELL : hw + 7;
     l.p.forEach(([x, z], k) => {
       for (let j = Math.max(0, Math.ceil((z - R - MIN_Z) / CELL)); j <= Math.min(N - 1, Math.floor((z + R - MIN_Z) / CELL)); j++)
@@ -391,7 +438,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
   const chunks = new Map();
   const get = (cx, cz) => {
     const key = `${cx},${cz}`;
-    if (!chunks.has(key)) chunks.set(key, { road: mesh(), roadLight: mesh(), roadDirt: mesh(), rail: mesh(), sleeper: mesh(), steel: mesh(), water: mesh(), terrain: mesh(), skirt: mesh(), bridge: mesh(), bridgeRail: mesh(), bridgeWood: mesh(), bridgeRailWood: mesh() });
+    if (!chunks.has(key)) chunks.set(key, { road: mesh(), roadLight: mesh(), roadDirt: mesh(), rail: mesh(), sleeper: mesh(), steel: mesh(), water: mesh(), terrain: mesh(), skirt: mesh(), bridge: mesh(), bridgeRail: mesh(), bridgeWood: mesh(), bridgeRailWood: mesh(), tunnelRoad: mesh() });
     return chunks.get(key);
   };
   function mesh() { return { positions: [], normals: [], uvs: [], colors: [], indices: [] }; }
@@ -435,7 +482,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     const off = l.kind === 'water' ? 0.05 : l.kind === 'rail' ? LIFT + 0.03 : lightRoad ? LIFT - 0.03 : LIFT;
     const hw = l.w / 2;
     // 路面の種類分け（歩道・小径は明るい舗装、農道は土）。衝突は共通
-    const drawKind = l.kind !== 'road' ? l.kind
+    const drawKind = l.tunnel ? 'tunnelRoad' : l.kind !== 'road' ? l.kind
       : l.highway === 'track' ? 'roadDirt'
       : ['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'living_street'].includes(l.highway) ? 'roadLight'
       : 'road';
@@ -496,7 +543,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
         waterSegs++;
         continue;
       }
-      if (!l.bridge) for (const sg of [1, -1]) { // 浮いた路肩は側面の壁で塞ぐ
+      if (!l.bridge && !l.tunnel) for (const sg of [1, -1]) { // 浮いた路肩は側面の壁で塞ぐ
         const e0x = ax + sg * sx, e0z = az + sg * sz, e1x = bx + sg * tx, e1z = bz + sg * tz;
         const g0 = tri(grid, e0x, e0z), g1 = tri(grid, e1x, e1z);
         if (y0 - g0 < 0.2 && y1 - g1 < 0.2) continue;
@@ -536,7 +583,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
           [ax + sx * 0.92, y0 - depth, az + sz * 0.92], [bx + tx * 0.92, y1 - depth, bz + tz * 0.92],
           [ax - sx * 0.92, y0 - depth, az - sz * 0.92], [bx - tx * 0.92, y1 - depth, bz - tz * 0.92], [0, -1, 0]);
       }
-      const seg = { id: l.id, ax, az, bx, bz, y0, y1, hw, bridge: l.bridge, layer: l.layer, passage: l.passage, surface: drawKind, q0x, q0z, q1x, q1z, q2x, q2z, q3x, q3z };
+      const seg = { id: l.id, ax, az, bx, bz, y0, y1, hw, bridge: l.bridge, layer: l.layer, passage: l.passage, tunnel: !!l.tunnel, surface: drawKind, q0x, q0z, q1x, q1z, q2x, q2z, q3x, q3z };
       const minX = Math.min(ax - hw, bx - hw, q0x, q1x, q2x, q3x);
       const maxX = Math.max(ax + hw, bx + hw, q0x, q1x, q2x, q3x);
       const minZ = Math.min(az - hw, bz - hw, q0z, q1z, q2z, q3z);
@@ -636,7 +683,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     let pick = null, stepUp = null, pickCap = null, stepCap = null;
     const considerY = (y, s, capsule) => {
       if (y === null || y > ref + 0.6) return; // 頭上の面には吸着しない
-      const cand = { y, id: s.id, bridge: s.bridge, layer: s.layer, passage: s.passage,
+      const cand = { y, id: s.id, bridge: s.bridge, layer: s.layer, passage: s.passage, tunnel: s.tunnel,
         surface: s.surface || 'road', hw: s.hw, ax: s.ax, az: s.az, bx: s.bx, bz: s.bz };
       if (y <= ref + 0.35) {
         if (capsule) { if (!pickCap || y > pickCap.y) pickCap = cand; }
@@ -678,8 +725,8 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     let worst = null;
     const consider = (hit) => { if (!worst || hit.depth > worst.depth) worst = hit; };
 
-    // 1) 建物（building_passageの道路上のみ通過可）
-    if (!(road && road.passage)) {
+    // 1) 建物（building_passage・トンネル路面の上は通過可）
+    if (!(road && (road.passage || road.tunnel))) {
       const checkedB = new Set();
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const list = buildingHash.get(`${i},${j}`);
@@ -715,7 +762,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
         const lim = s.hw + radius;
         if (c.dist >= lim) continue;
         const railY = s.y0 + (s.y1 - s.y0) * c.t;
-        if (road && (road.bridge || road.layer !== 0 || Math.abs(road.y - railY) > 0.8)) continue;
+        if (road && (road.bridge || road.tunnel || road.layer !== 0 || Math.abs(road.y - railY) > 0.8)) continue;
         let nx, nz;
         if (c.dist > 1e-6) { nx = (x - c.px) / c.dist; nz = (z - c.pz) / c.dist; }
         else [nx, nz] = segPerpNormal(s.ax, s.az, s.bx, s.bz);
@@ -774,8 +821,8 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
         const moveDist = Math.hypot(px - cx, pz - cz);
         if (ok && moveDist <= Math.hypot(stepX, stepZ) + col.depth + 0.05) {
           const slideRoad = roadAt(px, pz, cy);
-          // 高い橋の側面から落ちるのを防ぐ
-          if (lastRoad && lastRoad.bridge && lastRoad.y - tri(grid, cx, cz) > 0.5 && !slideRoad) break;
+          // 高い橋の側面・トンネル内壁から落ちるのを防ぐ
+          if (lastRoad && ((lastRoad.bridge && lastRoad.y - tri(grid, cx, cz) > 0.5) || lastRoad.tunnel) && !slideRoad) break;
           cx = px; cz = pz; lastRoad = slideRoad;
           cy = lastRoad ? lastRoad.y : tri(grid, cx, cz);
           const vn = stepX * col.nx + stepZ * col.nz;
@@ -786,12 +833,12 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
         continue;
       }
       const candRoad = roadAt(candX, candZ, cy);
-      if (lastRoad && lastRoad.bridge && lastRoad.y - tri(grid, cx, cz) > 0.5 && !candRoad) {
+      if (lastRoad && ((lastRoad.bridge && lastRoad.y - tri(grid, cx, cz) > 0.5) || lastRoad.tunnel) && !candRoad) {
         const c = closestOnSeg(candX, candZ, lastRoad.ax, lastRoad.az, lastRoad.bx, lastRoad.bz);
         let nx, nz;
         if (c.dist > 1e-6) { nx = (c.px - candX) / c.dist; nz = (c.pz - candZ) / c.dist; }
         else [nx, nz] = segPerpNormal(lastRoad.ax, lastRoad.az, lastRoad.bx, lastRoad.bz);
-        hit = { kind: 'bridge_edge', id: lastRoad.id, nx, nz, depth: 0, dist: c.dist };
+        hit = { kind: lastRoad.tunnel ? 'tunnel_wall' : 'bridge_edge', id: lastRoad.id, nx, nz, depth: 0, dist: c.dist };
         break;
       }
       cx = candX; cz = candZ; lastRoad = candRoad;
@@ -808,13 +855,13 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     const fx = -Math.sin(rad), fz = -Math.cos(rad); // 現在の進行方向
     const cands = [];
     for (const l of lines) {
-      if (l.kind !== 'road' || l.w < 3.5 || l.passage) continue;
+      if (l.kind !== 'road' || l.w < 3.5 || l.passage || (l.tunnel && l.length > 150)) continue;
       for (let k = 1; k < l.p.length; k++) {
         const [ax, az] = l.p[k - 1], [bx, bz] = l.p[k];
         const cx = Math.round((ax + bx) / 2 / CHUNK), cz = Math.round((az + bz) / 2 / CHUNK);
         if (Math.abs(cx - center.cx) > 1 || Math.abs(cz - center.cz) > 1) continue; // 描画中の窓の外は対象外
         const c = closestOnSeg(x, z, ax, az, bx, bz);
-        const score = c.dist + (l.bridge ? 30 : 0) + (l.layer ? 15 : 0);
+        const score = c.dist + (l.bridge ? 30 : 0) + (l.tunnel ? 25 : 0) + (l.layer ? 15 : 0);
         cands.push({ score, dist: c.dist, x: c.px, z: c.pz, ax, az, bx, bz, id: l.id, w: l.w, y: l.y[k - 1] + (l.y[k] - l.y[k - 1]) * c.t + LIFT });
       }
     }
@@ -836,6 +883,6 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null) 
     return null;
   }
 
-  const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers };
+  const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length };
   return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats };
 }

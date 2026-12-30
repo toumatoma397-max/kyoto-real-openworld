@@ -767,3 +767,16 @@ data/landmarks.json 分離、tools/fetch_landmarks.py）、寸法は公表値優
 京都駅・清水本堂・二の丸御殿群・サンガ精密化・渡月橋意匠は
 docs/CLAUDE_LANDMARKS_INSTRUCTION_2026-12-30.txt へ分離。平等院・天橋立は範囲外。
 公開URL ?v=landmark1、実機確認待ち。
+
+## tunnel1（2026-12-30）トンネル（山岳+アンダーパス）
+調査 docs/TUNNEL_CROSSING_RESEARCH_2026-12-30.md §1.5 のT1中心+短いアンダーパス。
+車道トンネル223本（A山岳34/B浅い覆蓋10/Cアンダーパス179、歩道・地下通路・
+proposed・busway・access制限は除外し件数記録）を data/tunnels/ 分離データ化
+（tools/fetch_tunnels.py、中心線・坑口・名前はOSM実データ、分類・内空高・土被りは
+DEM推定としてestimated分離）。world.jsは路面を道路網へ入れるが地形整地・capY対象外
+（山を削らない）、縦断は坑口高さ距離比例、B/Cは地表面-内空高上限へ沈める推定縦断。
+建物/線路/水路衝突はトンネル路面で免除、側壁はtunnel_wallで横抜け防止、
+nearestRoadは長いトンネルを候補外。src/tunnel.jsがアーチ/箱型内壁・坑口フレーム・
+翼壁・天井照明帯（発光素材、実ライト追加なし）を窓内のみ生成。標示・推定配置は
+トンネル内へ入れない。公開URL ?v=tunnel1、実機確認待ち（坑口の隙間、内壁の暗さ、
+アンダーパスの沈み込み勾配、FPS）。
