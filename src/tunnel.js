@@ -150,10 +150,44 @@ export function buildTunnelShell(world) {
           shade(shoulderC, f));
       }
     }
+    // 監査路・外側線・長大トンネルの非常口表示と換気ファン（すべて推定配置）
+    const long = total >= 800, mark = [0.62, 0.62, 0.58];
+    for (let i = 1; i < pts.length; i++) {
+      if (!inWin(pts[i].x, pts[i].z)) continue;
+      const f = depthShade((pts[i].d + pts[i - 1].d) / 2);
+      for (const s of [-1, 1]) {
+        const strip = (o0, h0, o1, h1, color) => quad(kinds.tunnelShell,
+          vertAt(i - 1, [s * o0, h0]), vertAt(i, [s * o0, h0]), vertAt(i, [s * o1, h1]), vertAt(i - 1, [s * o1, h1]), color);
+        strip(hw - 0.45, 0.02, hw - 0.45, 0.24, shade([0.4, 0.4, 0.38], f)); // 監査路の段
+        strip(hw - 0.45, 0.24, hw - 0.02, 0.24, shade([0.3, 0.3, 0.29], f));
+        strip(roadHw - 0.25, 0.115, roadHw - 0.1, 0.115, shade(mark, f)); // 外側線
+      }
+    }
+    if (long) {
+      const every = (step, offset, draw) => {
+        for (let i = 1; i < pts.length; i++) {
+          const n = Math.floor((pts[i].d - offset) / step);
+          if (n > Math.floor((pts[i - 1].d - offset) / step) && n >= 0 && pts[i].d < total - 40 && inWin(pts[i].x, pts[i].z)) draw(i);
+        }
+      };
+      every(200, 100, (i) => { // 左側通行: 進行方向左の壁の緑色表示（両方向）
+        for (const s of [-1, 1]) quad(kinds.tunnelLight,
+          vertAt(i - 1, [s * (hw - 0.04), 1.55]), vertAt(i, [s * (hw - 0.04), 1.55]),
+          vertAt(i, [s * (hw - 0.04), 2.05]), vertAt(i - 1, [s * (hw - 0.04), 2.05]), [0.08, 0.6, 0.25]);
+        stats.exits = (stats.exits || 0) + 1;
+      });
+      every(150, 75, (i) => {
+        const f = frameAt(i), p = pts[i];
+        for (const s of [-1, 1]) box(p.x + f.px * s * 1.3, p.y + clear - 0.45, p.z + f.pz * s * 1.3, 2.2, 0.5, 0.5, f.yaw, [0.22, 0.23, 0.24]);
+        stats.fans = (stats.fans || 0) + 1;
+      });
+    }
     // 照明帯（天井の器具箱+発光面。面は天井から20cm離してチカチカ回避）
     for (let i = 1; i < pts.length; i++) {
       const midD = (pts[i].d + pts[i - 1].d) / 2;
-      if (midD % 15 > 5) continue;
+      // 坑口から60mは密に(入口の明るさの緩和・推定)、奥は15m間隔
+      const nearPortal = Math.min(midD, total - midD) < 60;
+      if (!nearPortal && midD % 15 > 5) continue;
       if (!inWin(pts[i].x, pts[i].z)) continue;
       const f = frameAt(i);
       const c = (p, off, h) => [p.x + f.px * off, p.y + h, p.z + f.pz * off];

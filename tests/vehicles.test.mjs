@@ -70,6 +70,6 @@ assert(main.includes('kr-car-model') && main.includes('kr-bike-model'), 'selecti
 assert(main.includes('carModels.get(id)'), 'lazy car load');
 assert(main.includes("if (id === 'zx6r' && !zx6rBike)"), 'lazy bike load');
 assert(main.includes('VEHICLE_CREDITS'), 'credits in settings');
-assert(index.includes('main.js?v=whitefix1'), 'cache bust');
+assert(index.includes('main.js?v=bridge3'), 'cache bust');
 assert(index.includes('3Dモデル各作者（CC BY 4.0）'), 'credit line (garage1 shortened, CC BY kept)');
 console.log('vehicles ok');

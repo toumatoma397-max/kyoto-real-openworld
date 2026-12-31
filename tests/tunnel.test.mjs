@@ -83,7 +83,7 @@ async function windowAt(cx, cz) {
   }
   const main = fs.readFileSync('src/main.js', 'utf8');
   assert.ok(main.includes('depthBias: -2'), 'marking depthBias');
-  assert.ok(main.includes('tunnel.js?v=tunnelfix1'), 'tunnelfix1 cache bust');
+  assert.ok(main.includes('tunnel.js?v=bridge3'), 'tunnelfix1 cache bust');
   const roadside = fs.readFileSync('src/roadside.js', 'utf8');
   assert.ok(roadside.includes('x0 + tx') && roadside.includes('x1 - tx'),
     'retaining wall faces offset (no coplanar double quad)');

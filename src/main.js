@@ -2,7 +2,7 @@
 // 段階0〜1の土台: 500m区画 3x3読み込み / バイク走行 / 画質切替
 // 地形・道路・建物の実データは段階1で区画データとして投入する（ここでは捏造しない）
 import * as pc from '../vendor/playcanvas.min.mjs';
-import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=tunnelfix1';
+import { buildWorld, CHUNK, BIKE_RADIUS } from './world.js?v=bridge3';
 import { buildRoadside, createRoadsideLoader } from './roadside.js?v=signalhang1';
 import { selectHeroTrees, createHeroTrees } from './trees.js?v=treerealall1';
 import { selectAltTrees, createAltTrees } from './trees-alt.js?v=alt2';
@@ -14,7 +14,7 @@ import { buildBuildings } from './buildings.js?v=kawara1';
 import { buildFacilities, createFacilityLoader } from './facility.js?v=kawara1';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
-import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
+import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=vehicles1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,

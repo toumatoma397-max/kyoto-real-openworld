@@ -1,4 +1,5 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
+import { buildFamousBridges, famousOf } from './famousbridges.js?v=bridge3';
 import { buildBridges, bridgeChains } from './bridges.js?v=bridge2';
 import { STATION_SKIP, stationSolids } from './station.js?v=stage10';
 import { clamp } from './util.js?v=util1';
@@ -617,7 +618,8 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
       if (l.bridge && l.kind === 'road') {
         // 橋桁（側面+下面）と欄干。橋面高さは変えない
         const chunkB = get(cx, cz);
-        const woodBridge = String(l.id).split('#')[0] === 'way/28640677'; // 渡月橋
+        const famous = famousOf(l.id); // 個別意匠の橋は欄干を famousbridges.js が描く
+        const woodBridge = famous?.name === 'togetsu';
         const girderMesh = woodBridge ? chunkB.bridgeWood : chunkB.bridge;
         const railMesh = woodBridge ? chunkB.bridgeRailWood : chunkB.bridgeRail;
         const depth = l._girderDepth ?? 0.8;
@@ -630,6 +632,7 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
           const e1x = bx + sg * tx * 0.92, e1z = bz + sg * tz * 0.92;
           const lenS = Math.hypot(sx, sz) || 1, nx = sg * sx / lenS, nz = sg * sz / lenS;
           quad2(girderMesh, [e0x, y0, e0z], [e1x, y1, e1z], [e0x, y0 - depth, e0z], [e1x, y1 - depth, e1z], [nx, 0, nz]);
+          if (famous) continue;
           // 欄干: 上桟+中桟+支柱（外向き面、両面素材）
           const r0x = ax + sg * sx * 0.97, r0z = az + sg * sz * 0.97;
           const r1x = bx + sg * tx * 0.97, r1z = bz + sg * tz * 0.97;
@@ -679,6 +682,13 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     },
   });
   bridgePiers = bridgeStats.piers + bridgeStats.railPiers;
+  const famousStats = buildFamousBridges({
+    lines, vert, lift: LIFT, ground: (x, z) => tri(grid, x, z),
+    chunkOf: (x, z) => {
+      const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK);
+      return (Math.abs(cx - center.cx) <= 1 && Math.abs(cz - center.cz) <= 1) ? get(cx, cz) : null;
+    },
+  });
   // 描画四角形(q0,q2,q1 / q1,q2,q3)と同一の三角形補間＋カーブ継ぎ目用カプセル判定
   function roadAt(x, z, prevY) {
     // 改訂（路面埋没防止）: 描画四角形と同一データの候補から、
@@ -915,6 +925,6 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     return null;
   }
 
-  const stats = { railBridgePiers: bridgeStats.railPiers, railGirders: bridgeStats.railGirders, buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length, crossings: crossingHash.size };
+  const stats = { famousBridges: famousStats, railBridgePiers: bridgeStats.railPiers, railGirders: bridgeStats.railGirders, buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length, crossings: crossingHash.size };
   return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats, inCrossing, setCrossingColliders: (list) => { crossingColliders = list || []; }, setPointColliders };
 }
