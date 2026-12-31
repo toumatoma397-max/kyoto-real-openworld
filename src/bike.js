@@ -367,6 +367,7 @@ export function createBike(pc, app, leanParent, root) {
       img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     })),
   ]).then(([buffer, img]) => {
+    if (!legacy.sprung.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
     const { parts } = fixParts(parseMeshyBike(buffer), BIKE_LAYOUT);
     const texture = new pc.Texture(app.graphicsDevice, {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,

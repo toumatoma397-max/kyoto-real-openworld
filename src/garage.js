@@ -1,19 +1,53 @@
 // GTA風「駐車場から引き出す」車両ガレージ (garage1、透摩提案)。
-// 場所は実在のワールドタワー駐車場 (OSM amenity=parking、亀岡駅南
-// x約-30..80 / z約69..135 の敷地ポリゴン内、建物・道路を避けた区画)。
-// 区画割り・並べ方・名札は推定 (実区画データは無い)。
+// 場所は実在のワールドタワー駐車場 (OSM way/577842336、amenity=parking、
+// parking=surface、亀岡駅南)。garagefix1で透摩指示「実際にある駐車場に
+// してせめて」により、敷地外形はOSM実ポリゴンそのまま、区画列は
+// 敷地長辺 (北側道路沿い、東へ約11度南へ傾く) に平行に並べ直した。
+// 実データ: 敷地ポリゴン・位置・北側道路/西側クニッテルフェルト通り/
+// 南・東の建物との関係。推定: 区画割り・並べ方・名札・入口の正確な位置
+// (OSMに出入口ノードは無いため北西角の道路接続部に置いた)。
 // 全車両を原寸モデルで常時並べると約270万面になるため、遠くは
 // シルエット+名札、近づいた車両だけ実モデルへ差し替える (main.js側)。
 // 駐車場固定ではなく、設定選択+どこでも呼び出しも併用する (透摩指摘)。
+import earcut from '../vendor/earcut.mjs';
+
+// OSM way/577842336 の実ポリゴン (EPSG:6674原点=亀岡駅南口、m)
+export const GARAGE_POLYGON = [
+  [-16.5, 72.3], [-11.0, 69.4], [42.7, 76.4], [79.7, 86.7],
+  [57.5, 114.3], [52.1, 111.9], [47.8, 112.4], [29.9, 134.7], [-30.1, 127.2],
+];
+// 敷地長辺の傾き (東向きから南へ)。区画列・通路はこれに平行
+export const GARAGE_AXIS_DEG = 11;
+const AXIS = GARAGE_AXIS_DEG * Math.PI / 180;
+// 通路中心線上の基準点。区画はここから軸回転して配置する
+export const GARAGE_CENTER = { x: 25, z: 94 };
+const rot = (dx, dz) => ({
+  x: GARAGE_CENTER.x + dx * Math.cos(AXIS) - dz * Math.sin(AXIS),
+  z: GARAGE_CENTER.z + dx * Math.sin(AXIS) + dz * Math.cos(AXIS),
+});
 
 export const GARAGE_LOT = {
   name: 'ワールドタワー駐車場',
-  // 入口 (西側の通路、東向き)。ワープ着地点
-  entrance: { x: 0, z: 94, headingDeg: -90 },
-  // アスファルト区画 (描画用)。北の道路 z約73、南の建物 z117以南を避ける
-  slab: { x0: -2, x1: 52, z0: 79, z1: 109 },
+  osmWay: 577842336,
+  polygon: GARAGE_POLYGON,
+  // 入口 (西側、通路の延長上。正確な位置は推定)。ワープ着地点
+  entrance: { x: -4, z: 87.6, headingDeg: -90 - GARAGE_AXIS_DEG },
+  // 旧矩形スラブ (互換用。描画は実ポリゴン)
+  slab: { x0: -30, x1: 80, z0: 69, z1: 135 },
   aisleZ: 94,
 };
+
+// 点が実ポリゴン内か (テスト・区画配置確認用)
+export function inGarageLot(x, z) {
+  let inside = false;
+  const pts = GARAGE_POLYGON;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
 
 // 車13種+バイク2種。idは vehicles.js の CAR_OPTIONS / BIKE_OPTIONS と一致
 // (tests/garage.test.mjs で照合)。北列は南向き (通路へ頭出し)、
@@ -24,22 +58,31 @@ const CAR_IDS = [
 ];
 const BIKE_IDS = ['meshy', 'zx6r'];
 
+// 区画配置 (推定): 通路を挟んで北列7台・南列6台、東端にバイク2台。
+// 敷地長辺に平行 (軸回転)。北列は南向き (通路へ頭出し)、南列は北向き。
 export const GARAGE_BAYS = [
   ...CAR_IDS.slice(0, 7).map((id, i) => ({
-    id, kind: 'car', x: 5 + i * 6, z: 84.5, headingDeg: 180, row: 'north',
+    id, kind: 'car', ...rot(-20 + i * 6, -9.5),
+    headingDeg: 180 - GARAGE_AXIS_DEG, row: 'north',
   })),
   ...CAR_IDS.slice(7).map((id, i) => ({
-    id, kind: 'car', x: 5 + i * 6, z: 103.5, headingDeg: 0, row: 'south',
+    id, kind: 'car', ...rot(-20 + i * 6, 9.5),
+    headingDeg: -GARAGE_AXIS_DEG, row: 'south',
   })),
   ...BIKE_IDS.map((id, i) => ({
-    id, kind: 'bike', x: 47.5, z: 89 + i * 10, headingDeg: 90, row: 'east',
+    id, kind: 'bike', ...rot(23.5, -5 + i * 10),
+    headingDeg: 90 - GARAGE_AXIS_DEG, row: 'east',
   })),
 ];
 
 export const bayFor = (id) => GARAGE_BAYS.find((b) => b.id === id) || null;
 
-// 近づいた区画 (引き出しプロンプト用)。dist以内で最も近いもの
-export function nearestBay(x, z, maxDist = 4.2) {
+// 近づいた区画 (引き出しプロンプト用)。dist以内で最も近いもの。
+// garagefix1: 旧4.2mは区画中心までの距離で、通路側の区画前面に立っても
+// 届かず「右側が引き出せない」状態だった (透摩報告)。通路から前面に
+// 近づいた位置 (中心から約5-7m) でも出るよう7.5mへ。通路中央 (9.5m)
+// では出ず、隣区画とは近い方が選ばれる。
+export function nearestBay(x, z, maxDist = 7.5) {
   let best = null;
   for (const b of GARAGE_BAYS) {
     const d = Math.hypot(x - b.x, z - b.z);
@@ -123,14 +166,36 @@ export function buildGarage(pc, app, labels, heightAt) {
     return e;
   };
   const groundY = (x, z) => (heightAt ? heightAt(x, z) : 0);
-  const { slab } = GARAGE_LOT;
-  const cy = groundY((slab.x0 + slab.x1) / 2, (slab.z0 + slab.z1) / 2);
-  // アスファルト盤 (既存の駐車場地面色の上に重ねて区画を読みやすくする)
-  const slabEnt = box(root, mats.asphalt, slab.x1 - slab.x0, 0.06, slab.z1 - slab.z0,
-    (slab.x0 + slab.x1) / 2, cy + 0.03, (slab.z0 + slab.z1) / 2);
-  // 通路の中央線 (赤アクセント)
-  const accentEnt = box(root, mats.accent, slab.x1 - slab.x0 - 4, 0.02, 0.18,
-    (slab.x0 + slab.x1) / 2, cy + 0.075, GARAGE_LOT.aisleZ);
+  // アスファルトは実ポリゴン形 (OSM way/577842336)。矩形スラブは置かない
+  const flat = GARAGE_POLYGON.flat();
+  const tris = earcut(flat);
+  const slabMesh = new pc.Mesh(app.graphicsDevice);
+  const slabIndices = [];
+  for (let i = 0; i < tris.length; i += 3) {
+    const [a, b, c] = [tris[i], tris[i + 1], tris[i + 2]];
+    const cross = (flat[b * 2 + 1] - flat[a * 2 + 1]) * (flat[c * 2] - flat[a * 2])
+      - (flat[b * 2] - flat[a * 2]) * (flat[c * 2 + 1] - flat[a * 2 + 1]);
+    slabIndices.push(a, ...(cross >= 0 ? [b, c] : [c, b]));
+  }
+  const setSlabY = (fn) => {
+    const pos = [];
+    for (const [x, z] of GARAGE_POLYGON) pos.push(x, fn(x, z) + 0.09, z);
+    slabMesh.setPositions(pos);
+    slabMesh.setNormals(GARAGE_POLYGON.flatMap(() => [0, 1, 0]));
+    slabMesh.setUvs(0, GARAGE_POLYGON.flatMap(([x, z]) => [x / 4, z / 4]));
+    slabMesh.setIndices(slabIndices);
+    slabMesh.update();
+  };
+  setSlabY(groundY);
+  const slabEnt = new pc.Entity('garage-lot-polygon');
+  slabEnt.addComponent('render', {
+    meshInstances: [new pc.MeshInstance(slabMesh, mats.asphalt)], castShadows: false,
+  });
+  root.addChild(slabEnt);
+  // 通路の中央線 (赤アクセント、敷地長辺に平行)
+  const cy = groundY(GARAGE_CENTER.x, GARAGE_CENTER.z);
+  const accentEnt = box(root, mats.accent, 56, 0.02, 0.18,
+    GARAGE_CENTER.x, cy + 0.11, GARAGE_CENTER.z, -GARAGE_AXIS_DEG);
 
   const silhouettes = new Map();
   for (const bay of GARAGE_BAYS) {
@@ -185,13 +250,14 @@ export function buildGarage(pc, app, labels, heightAt) {
     const plate = new pc.Entity(`garage-plate-${bay.id}`);
     plate.addComponent('render', { type: 'plane', material: pm, castShadows: false });
     plate.setLocalScale(2.6, 1, 0.49);
-    // 区画の奥に置き、通路側へ向ける (ワールド座標でlookAt)
-    const back = bay.row === 'north' ? -1 : bay.row === 'south' ? 1 : 0;
-    const px = bay.row === 'east' ? bay.x + 1.7 : bay.x;
-    const pz = bay.row === 'east' ? bay.z : bay.z + back * (bl / 2 + 0.35);
+    // 区画の奥 (車両後方) に置き、通路側 (車両前方) へ向ける
+    const hr = bay.headingDeg * Math.PI / 180;
+    const fx = -Math.sin(hr), fz = -Math.cos(hr); // 車両前方
+    const px = bay.x - fx * (bl / 2 + 0.35);
+    const pz = bay.z - fz * (bl / 2 + 0.35);
     plate.setPosition(px, y + 1.72, pz);
     root.addChild(plate);
-    plate.lookAt(bay.row === 'east' ? px - 10 : px, y + 1.72, GARAGE_LOT.aisleZ);
+    plate.lookAt(px + fx * 10, y + 1.72, pz + fz * 10);
     plate.rotateLocal(90, 0, 0); // planeを立てて通路へ向ける
     plate._bay = bay; plate._px = px; plate._pz = pz;
   }
@@ -205,13 +271,14 @@ export function buildGarage(pc, app, labels, heightAt) {
   });
   sm.update();
   const ey = groundY(GARAGE_LOT.entrance.x, GARAGE_LOT.entrance.z);
-  const signPole = box(root, mats.pole, 0.09, 2.6, 0.09, GARAGE_LOT.entrance.x - 1, ey + 1.3, GARAGE_LOT.aisleZ - 4);
+  const signPole = box(root, mats.pole, 0.09, 2.6, 0.09,
+    GARAGE_LOT.entrance.x - 2, ey + 1.3, GARAGE_LOT.entrance.z - 2);
   const sign = new pc.Entity('garage-sign');
   sign.addComponent('render', { type: 'plane', material: sm, castShadows: false });
   sign.setLocalScale(3.4, 1, 0.64);
-  sign.setPosition(GARAGE_LOT.entrance.x - 1, ey + 2.9, GARAGE_LOT.aisleZ - 4);
+  sign.setPosition(GARAGE_LOT.entrance.x - 2, ey + 2.9, GARAGE_LOT.entrance.z - 2);
   root.addChild(sign);
-  sign.lookAt(GARAGE_LOT.entrance.x - 11, ey + 2.9, GARAGE_LOT.aisleZ - 4);
+  sign.lookAt(GARAGE_LOT.entrance.x - 12, ey + 2.9, GARAGE_LOT.entrance.z - 4);
   sign.rotateLocal(90, 0, 0);
 
   return {
@@ -223,13 +290,12 @@ export function buildGarage(pc, app, labels, heightAt) {
     },
     // 地形読み込み後に接地し直す (起動時はworld未読込のため)
     reground(heightAtFn) {
-      const { slab } = GARAGE_LOT;
-      const cy2 = heightAtFn((slab.x0 + slab.x1) / 2, (slab.z0 + slab.z1) / 2);
-      slabEnt.setPosition((slab.x0 + slab.x1) / 2, cy2 + 0.03, (slab.z0 + slab.z1) / 2);
-      accentEnt.setPosition((slab.x0 + slab.x1) / 2, cy2 + 0.075, GARAGE_LOT.aisleZ);
-      const ey2 = heightAtFn(GARAGE_LOT.entrance.x, GARAGE_LOT.aisleZ - 4);
-      signPole.setPosition(GARAGE_LOT.entrance.x - 1, ey2 + 1.3, GARAGE_LOT.aisleZ - 4);
-      sign.setPosition(GARAGE_LOT.entrance.x - 1, ey2 + 2.9, GARAGE_LOT.aisleZ - 4);
+      setSlabY(heightAtFn);
+      accentEnt.setPosition(GARAGE_CENTER.x,
+        heightAtFn(GARAGE_CENTER.x, GARAGE_CENTER.z) + 0.11, GARAGE_CENTER.z);
+      const ey2 = heightAtFn(GARAGE_LOT.entrance.x - 2, GARAGE_LOT.entrance.z - 2);
+      signPole.setPosition(GARAGE_LOT.entrance.x - 2, ey2 + 1.3, GARAGE_LOT.entrance.z - 2);
+      sign.setPosition(GARAGE_LOT.entrance.x - 2, ey2 + 2.9, GARAGE_LOT.entrance.z - 2);
       for (const bay of GARAGE_BAYS) {
         const g = root.findByName(`garage-bay-${bay.id}`);
         if (g) g.setPosition(bay.x, heightAtFn(bay.x, bay.z), bay.z);

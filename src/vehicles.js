@@ -5,8 +5,8 @@
 // main.js の乗り換え制御をそのまま使える。バイクAPIは bike.js と同じ形。
 import { VEHICLE_DATA } from './vehicle-data.js?v=vehicles1';
 import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
-import { GTR_PARK } from './gtr.js?v=ciasny2';
-import { STEER_AXIS, STEER_PIVOT, WHEEL_R } from './bike.js?v=vehicles1';
+import { GTR_PARK } from './gtr.js?v=garagefix1';
+import { STEER_AXIS, STEER_PIVOT, WHEEL_R } from './bike.js?v=garagefix1';
 
 export { VEHICLE_DATA };
 const byId = Object.fromEntries(VEHICLE_DATA.map((v) => [v.id, v]));
@@ -188,6 +188,15 @@ function buildP1Materials(pc, emissiveMats) {
   return mats;
 }
 
+// 素材の透明分類: blend=ガラス等の半透明 / cutout=テクスチャalpha切り抜き
+// (BLEND・MASKでも色alpha=1なら不透明として描く) / opaque=不透明
+export function classifyAlpha(m) {
+  if (m.alpha === 'MASK') return 'cutout';
+  if (m.alpha === 'BLEND' || m.color[3] < 0.99)
+    return m.color[3] >= 0.99 ? 'cutout' : 'blend';
+  return 'opaque';
+}
+
 // 素材をPlayCanvas素材へ。発光素材はライト点灯で増光できるよう保持する
 function buildMaterials(pc, app, header, images, vehicleId) {
   const textures = images.map((img) => {
@@ -215,11 +224,17 @@ function buildMaterials(pc, app, header, images, vehicleId) {
       mat.emissive = new pc.Color(...m.emissive);
       emissiveMats.push({ mat, base: m.emissive });
     }
-    if (m.alpha === 'BLEND' || m.color[3] < 0.99) {
+    // garagefix1: BLENDでも色alpha=1の素材 (Huracán lambert15/16SG等、
+    // ボディ178k面) を半透明扱いにすると depthWrite=false で描画順序が
+    // 崩れ、ボディが透けて見える。テクスチャalphaの切り抜き (cutout)
+    // として不透明+alphaTestで描く。ガラス (色alpha<1) だけ半透明。
+    const alphaKind = classifyAlpha(m);
+    if (alphaKind === 'blend') {
       mat.opacity = Math.max(0.08, m.color[3]);
       mat.blendType = pc.BLEND_NORMAL;
       mat.depthWrite = false;
-    } else if (m.alpha === 'MASK') {
+    } else if (alphaKind === 'cutout') {
+      if (m.tex >= 0) { mat.opacityMap = textures[m.tex]; mat.opacityMapChannel = 'a'; }
       mat.alphaTest = 0.5;
     }
     mat.update();
@@ -336,6 +351,7 @@ export function createCarModel(pc, app, parent, id) {
     shadow.setLocalPosition(0, 0.02, 0);
     root.addChild(shadow);
     loadVehicle(spec).then(({ header, parts: rawParts, images }) => {
+      if (!root.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
       const built = buildMaterials(pc, app, header, images, id);
       emissiveMats = built.emissiveMats;
       const p1Mats = id === 'mclarenp1' ? buildP1Materials(pc, emissiveMats) : null;
@@ -435,6 +451,7 @@ export function createZx6rBike(pc, app, leanParent, root) {
   };
   if (typeof fetch !== 'undefined') {
     loadVehicle(spec).then(({ header, parts, images }) => {
+      if (!sprung.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
       const built = buildMaterials(pc, app, header, images, 'zx6r');
       emissiveMats = built.emissiveMats;
       const matOf = (p) => (p.mat >= 0 ? built.mats[p.mat] : built.fallback);

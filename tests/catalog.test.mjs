@@ -1,7 +1,8 @@
 // catalog1: ChatGPT「車両選択方法」計画の3Dガレージ＋カタログ方式
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { formatSpecs, nextIndex } from '../src/catalog.js';
+import { formatSpecs, nextIndex, disposePreviewEntity, isSharedPrimitive } from '../src/catalog.js';
+import { classifyAlpha } from '../src/vehicles.js';
 import { CAR_OPTIONS, BIKE_OPTIONS } from '../src/vehicles.js';
 import { VEHICLE_SPECS, BIKE_SPECS } from '../src/vehicle-specs.js';
 
@@ -50,5 +51,32 @@ assert.ok(main.includes("localStorage.setItem('kr-bike-model', id)"), 'last bike
 assert.ok(main.includes('駐車場へ行く（車両を引き出す）'), 'garage retained');
 assert.ok(main.includes('選択中の車を呼び出す') && main.includes('選択中のバイクを呼び出す'), 'summon retained');
 assert.ok(main.includes('クレジット（出典一覧）'), 'credits retained');
-assert.ok(index.includes('main.js?v=bridge3'), 'cache bust');
+assert.ok(index.includes('main.js?v=garagefix1'), 'cache bust');
+// garagefix1: 共有プリミティブメッシュ (接地影plane等) は破棄しない
+{
+  const destroyed = [];
+  const mesh = (name) => ({ name, destroy: () => destroyed.push(name) });
+  const mat = (name) => ({ name, diffuseMap: { destroy: () => destroyed.push(name + 'Tex') },
+    destroy: () => destroyed.push(name) });
+  const ent = (type, m, mt, children = []) => ({
+    children, render: { type, meshInstances: [{ mesh: m, material: mt }] },
+    destroy: () => destroyed.push('root'),
+  });
+  const shadow = ent('plane', mesh('sharedPlane'), mat('shadowMat'));
+  const body = ent('asset', mesh('bodyMesh'), mat('bodyMat'));
+  const holder = { children: [shadow, body], render: null, destroy: () => destroyed.push('holder') };
+  assert.ok(isSharedPrimitive(shadow) && !isSharedPrimitive(body), 'primitive detection');
+  disposePreviewEntity(holder);
+  assert.ok(!destroyed.includes('sharedPlane'), 'shared plane mesh kept');
+  assert.ok(destroyed.includes('bodyMesh'), 'own mesh destroyed');
+  assert.ok(destroyed.includes('shadowMat') && destroyed.includes('bodyMat'), 'own materials destroyed');
+  assert.ok(main.includes('PRIMITIVE_RENDER_TYPES'), 'main destroyMeshEntity guard');
+  for (const f of ['../src/vehicles.js', '../src/gtr.js', '../src/bike.js'])
+    assert.ok(read(f).includes('破棄済みプレビューへ部品を足さない'), `${f} async guard`);
+}
+// garagefix1: Huracán等のBLEND+色alpha=1は切り抜き (透け防止)、ガラスは半透明
+assert.equal(classifyAlpha({ alpha: 'BLEND', color: [1, 1, 1, 1] }), 'cutout');
+assert.equal(classifyAlpha({ alpha: 'BLEND', color: [0, 0, 0, 0.5] }), 'blend');
+assert.equal(classifyAlpha({ alpha: 'MASK', color: [1, 1, 1, 1] }), 'cutout');
+assert.equal(classifyAlpha({ alpha: 'OPAQUE', color: [1, 1, 1, 1] }), 'opaque');
 console.log('catalog ok');

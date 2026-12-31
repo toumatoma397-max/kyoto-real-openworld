@@ -1,6 +1,7 @@
 // garage1: GTA風駐車場引き出し + どこでも呼び出し + クレジット一覧
 import {
-  GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose,
+  GARAGE_LOT, GARAGE_BAYS, GARAGE_POLYGON, bayFor, nearestBay, displayBays,
+  summonPose, inGarageLot,
 } from '../src/garage.js';
 import { CREDIT_GROUPS, CREDIT_LINE } from '../src/credits.js';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS } from '../src/vehicles.js';
@@ -20,10 +21,17 @@ assert.deepEqual(
   GARAGE_BAYS.filter((b) => b.kind === 'bike').map((b) => b.id).sort(),
   BIKE_OPTIONS.map((o) => o.id).sort());
 assert.equal(new Set(GARAGE_BAYS.map((b) => b.id)).size, 15);
-// 区画は敷地内・重ならない (中心間隔4m以上)
+// 区画は実ポリゴン内・重ならない (中心間隔4m以上)
+assert.equal(GARAGE_LOT.osmWay, 577842336, 'real OSM parking way');
+assert.equal(GARAGE_POLYGON.length, 9, 'real polygon points');
 for (const b of GARAGE_BAYS) {
-  assert(b.x > GARAGE_LOT.slab.x0 && b.x < GARAGE_LOT.slab.x1, `${b.id} x in slab`);
-  assert(b.z > GARAGE_LOT.slab.z0 && b.z < GARAGE_LOT.slab.z1, `${b.id} z in slab`);
+  assert(inGarageLot(b.x, b.z), `${b.id} center in real lot`);
+  const h = b.headingDeg * Math.PI / 180;
+  const f = [-Math.sin(h), -Math.cos(h)], r = [Math.cos(h), -Math.sin(h)];
+  const L = b.kind === 'car' ? 2.6 : 1.3, W = b.kind === 'car' ? 1.3 : 0.7;
+  for (const [a, s2] of [[L, W], [L, -W], [-L, W], [-L, -W]])
+    assert(inGarageLot(b.x + f[0] * a + r[0] * s2, b.z + f[1] * a + r[1] * s2),
+      `${b.id} corner in real lot`);
   for (const o of GARAGE_BAYS) {
     if (o !== b) assert(Math.hypot(b.x - o.x, b.z - o.z) >= 4, `${b.id}/${o.id} spacing`);
   }
@@ -37,6 +45,12 @@ const nsx = bayFor('nsx');
 assert.equal(nearestBay(nsx.x + 1, nsx.z + 2).id, 'nsx');
 assert.equal(nearestBay(0, 0), null);
 assert.equal(nearestBay(nsx.x, nsx.z - 10), null);
+// garagefix1: 全区画、通路側の前面 (中心から前方5m) で引き出し対象になる
+for (const b of GARAGE_BAYS) {
+  const h = b.headingDeg * Math.PI / 180;
+  const fx = b.x - Math.sin(h) * 5, fz = b.z - Math.cos(h) * 5;
+  assert.equal(nearestBay(fx, fz)?.id, b.id, `${b.id} pullable from aisle front`);
+}
 
 // 実モデル表示は近い順に上限まで・使用中は空 (全車原寸同時表示を避ける)
 const disp = displayBays(20, 94, { maxDist: 34, maxCount: 3, outIds: ['gtr-ciasny', 'meshy'] });
@@ -62,7 +76,7 @@ assert(main.includes("switchBike(id, { summon: true })"), 'catalog bike summon')
 assert(main.includes('車両選択'), 'settings list retained');
 assert(main.includes('displayBays'), 'display LOD');
 assert(index.includes('id="garageWarp"') && index.includes('id="summonVehicle"'), 'HUD buttons');
-assert(index.includes('main.js?v=bridge3'), 'cache bust');
+assert(index.includes('main.js?v=garagefix1'), 'cache bust');
 
 // クレジット: 設定画面に一覧、最下部は短縮しつつCC BY維持
 assert(main.includes('クレジット（出典一覧）'), 'credits section');

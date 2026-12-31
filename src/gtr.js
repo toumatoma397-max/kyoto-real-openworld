@@ -7,7 +7,7 @@
 // 部品順 (KMB3): body, trim, steer_FL, steer_FR,
 //   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
 // 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
-import { parseMeshyBike } from './bike.js?v=gapfix2';
+import { parseMeshyBike } from './bike.js?v=garagefix1';
 import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
 import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix2';
 import { extractLampFaces, imagePixels, makeLampFace, GTR_LAMP_CRITERIA } from './lamps.js?v=lampface1';
@@ -219,6 +219,7 @@ export function createGtr(pc, app, parent, opts = {}) {
       img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     })),
   ]).then(([buffer, img]) => {
+    if (!root.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
     // Ciasny版のタイヤは元から閉じた形状なので裏打ち芯 (meshfix) は入れない
     const { parts } = spec.skipLiner
       ? { parts: parseMeshyBike(buffer) }

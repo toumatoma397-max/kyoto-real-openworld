@@ -24,6 +24,40 @@ export function nextIndex(index, delta, length) {
   return ((index + delta) % length + length) % length;
 }
 
+// garagefix1: PlayCanvasのプリミティブメッシュ (plane/box/cylinder等) は
+// デバイス・種類ごとに共有キャッシュされ、接地影のplaneは実車・名札・
+// 看板など全planeと同一メッシュ。プレビュー破棄で共有メッシュまで
+// destroyするとindexBufferが空になり、以後のplane描画が毎フレーム
+// "Cannot read properties of undefined (reading 'impl')" で落ちて
+// 画面が灰色+舞台床だけになる (2026-12-31透摩報告・ヘッドレス再現済み)。
+// 破棄してよいのは車両固有メッシュ (meshInstances直接指定) だけ。
+export const PRIMITIVE_RENDER_TYPES = new Set(
+  ['plane', 'box', 'cylinder', 'sphere', 'cone', 'capsule']);
+export const isSharedPrimitive = (entity) =>
+  PRIMITIVE_RENDER_TYPES.has(entity?.render?.type);
+
+export function disposePreviewEntity(root) {
+  if (!root) return;
+  const stack = [root];
+  const mats = new Set(), texs = new Set(), meshes = new Set();
+  while (stack.length) {
+    const e = stack.pop();
+    for (const c of e.children || []) stack.push(c);
+    for (const mi of e.render?.meshInstances || []) {
+      if (!isSharedPrimitive(e) && mi.mesh) meshes.add(mi.mesh);
+      if (mi.material) mats.add(mi.material);
+    }
+  }
+  for (const mesh of meshes) mesh.destroy();
+  for (const m of mats) {
+    for (const k of ['diffuseMap', 'emissiveMap', 'opacityMap', 'normalMap'])
+      if (m[k]) texs.add(m[k]);
+    m.destroy();
+  }
+  for (const t of texs) t.destroy();
+  root.destroy();
+}
+
 const FAV_KEY = 'kr-vehicle-favorites';
 function loadFavorites() {
   try {
@@ -68,26 +102,7 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     stage.addChild(ring);
   }
 
-  function disposeEntity(root) {
-    if (!root) return;
-    const stack = [root];
-    const mats = new Set(), texs = new Set();
-    while (stack.length) {
-      const e = stack.pop();
-      for (const c of e.children || []) stack.push(c);
-      for (const mi of e.render?.meshInstances || []) {
-        mi.mesh?.destroy();
-        if (mi.material) mats.add(mi.material);
-      }
-    }
-    for (const m of mats) {
-      for (const k of ['diffuseMap', 'emissiveMap', 'opacityMap', 'normalMap'])
-        if (m[k]) texs.add(m[k]);
-      m.destroy();
-    }
-    for (const t of texs) t.destroy();
-    root.destroy();
-  }
+  const disposeEntity = disposePreviewEntity;
 
   function clearPreview() {
     if (!previewHolder) return;

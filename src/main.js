@@ -16,21 +16,21 @@ import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
-import { createBike } from './bike.js?v=vehicles1';
+import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=vehsp1';
-import { createGtr, GTR_PARK } from './gtr.js?v=ciasny2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=garagefix1';
+import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehsp1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
-import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=garage1';
+import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=garagefix1';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
-import { createVehicleCatalog } from './catalog.js?v=catalog1';
+import { createVehicleCatalog } from './catalog.js?v=garagefix1';
 import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=vehsp1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
@@ -228,9 +228,15 @@ function addMesh(data, material, name, castShadows = false, ownMaterial = false)
 // Entity破棄だけではMeshのGPUバッファが残るため、窓切替で明示解放する
 // （長時間走行でメモリを圧迫し、iPhoneで落ちる/発熱する経路の対策）。
 const destroyedOwn = new WeakSet(); // signBand等、複数chunkで共有する素材の二重破棄防止
+// garagefix1: プリミティブ (plane/box等) のメッシュは全エンティティ共有
+// キャッシュなので破棄禁止 (catalog.js disposePreviewEntity と同じ防御)。
+// 共有メッシュを壊すと以後の描画が impl 参照で毎フレーム落ちる。
+const PRIMITIVE_RENDER_TYPES = new Set(
+  ['plane', 'box', 'cylinder', 'sphere', 'cone', 'capsule']);
 function destroyMeshEntity(e) {
   if (!e) return;
-  for (const mi of e.render?.meshInstances || []) mi.mesh?.destroy();
+  if (!PRIMITIVE_RENDER_TYPES.has(e.render?.type))
+    for (const mi of e.render?.meshInstances || []) mi.mesh?.destroy();
   for (const r of [e._ownMaterial, e._ownTexture])
     if (r && !destroyedOwn.has(r)) { destroyedOwn.add(r); r.destroy(); }
   e.destroy();
@@ -749,8 +755,9 @@ function updateGarage(dt) {
   }) : [];
   const showIds = new Set(show.map((b) => b.id));
   for (const bay of GARAGE_BAYS) {
-    const isOut = outIds.includes(bay.id);
-    garage.setSilhouetteVisible(bay.id, !isOut && !showIds.has(bay.id));
+    // 選択中車両の区画もシルエットは出す (空区画に見えて引き出せないと
+    // 誤解されるため。実モデル表示だけ重複読み込み回避で外す)
+    garage.setSilhouetteVisible(bay.id, !showIds.has(bay.id));
     let disp = garageModels.get(bay.id);
     if (showIds.has(bay.id) && !disp) {
       disp = createGarageDisplay(bay);
@@ -1184,6 +1191,10 @@ const vehicleCatalog = createVehicleCatalog({
         : id === 'gtr-meshy' ? createGtr(pc, app, holder, { model: 'meshy' })
         : createCarModel(pc, app, holder, id);
       m.setPose({ x: 0, y: 0, z: 0, headingDeg: 0, steerDeg: 0, spinDeg: 0 }, null, true);
+      // setPoseはワールド座標指定のため、舞台 (z=10000) の子として
+      // ローカル原点へ戻す (garagefix1: プレビュー車が舞台に出なかった)
+      m.entity.setLocalPosition(0, 0, 0);
+      m.entity.setLocalEulerAngles(0, 0, 0);
       m.setLights(0.7, false);
       return m;
     }
@@ -1464,10 +1475,8 @@ function boardFromGarage(bay) {
   updateRideButton(true);
   return true;
 }
-const garageBayNear = () => {
-  const b = nearestBay(pos.x, pos.z);
-  return b && b.id !== carId && b.id !== bikeId ? b : null; // 使用中の区画は空
-};
+const garageBayNear = () => nearestBay(pos.x, pos.z);
+// 選択中車両の区画からも引き出せる (その車両がここへ出てくる)
 // 駐車場へワープ (駅ワープと同じく区画を読み込んでから着地)
 async function warpToGarage() {
   if (warping) return;
@@ -2036,7 +2045,10 @@ app.on('update', (dt) => {
   }
 });
 
-loadWorld();
+loadWorld().then(() => {
+  const at = new URLSearchParams(location.search).get('at');
+  if (at) { const [x, z] = at.split(',').map(Number); if (Number.isFinite(x) && Number.isFinite(z)) warpToStation({ name: 'verify', x, z }); }
+});
 camera.setPosition(camPos);
 camera.lookAt(0, 1, 2);
 app.start();
