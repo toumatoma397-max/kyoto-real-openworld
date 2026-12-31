@@ -5,8 +5,9 @@ OPEN WORLD LIFE UPDATE Phase 4。基準版 phase3（commit 802ef1f）、
 
 ## vehadd1 の扱い
 
-開始時・push直前に list_commits で確認。リモート最新は phase3
-（802ef1f）で、追加28台 vehadd1 は未公開のままだった。そのため
+開始時はリモート最新 phase3（802ef1f）。phase4 push 直前の確認では
+vehadd1 のアセットのみ公開済み（6264dae "vehadd1 assets batch 1"）
+で、車両コードは未公開だった。そのため
 Phase 3 と同様、vehadd1 専用ファイル（vehicles.js / vehicle-data.js /
 vehicle-specs.js / vehicle-registry.js / garage.js 等）は公開に含めず、
 共有ファイル main.js / data-migration.js は import の版数

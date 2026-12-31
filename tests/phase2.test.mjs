@@ -142,7 +142,7 @@ for (const needle of ['refreshGarageOccupants', 'garage.setOccupants',
   'setCurrentVehicle(bay.uid)', 'currentGarageBays'])
   assert.ok(main.includes(needle), `main ${needle}`);
 assert.ok(garageSrc.includes('setOccupants'), 'garage occupants api');
-assert.ok(index.includes('main.js?v=phase4'), 'cache bust phase2');
+assert.ok(index.includes('main.js?v=phase5'), 'cache bust phase2');
 assert.ok(main.includes("from './season.js?v=particlefix2'"),
   'particlefix2 retained');
 console.log('phase2.test.mjs OK');

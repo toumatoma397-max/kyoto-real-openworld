@@ -18,8 +18,8 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=phase4';
-import * as VEHICLES_NS from './vehicles.js?v=phase4';
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=phase5';
+import * as VEHICLES_NS from './vehicles.js?v=phase5';
 // KMB4バイク一般化 (分担B契約): createKmbBike(pc,app,leanParent,root,id) /
 // isKmbBike(id)。未着地の間は zx6r 専用実装へフォールバックし、
 // 名前付きimport欠落でモジュール全体が落ちないよう namespace 経由で取る。
@@ -27,12 +27,12 @@ const createKmbBike = VEHICLES_NS.createKmbBike
   || ((pc_, app_, lean, root, id) => createZx6rBike(pc_, app_, lean, root));
 const isKmbBike = VEHICLES_NS.isKmbBike || ((id) => id === 'zx6r');
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=phase4';
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=phase5';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
-import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=phase4';
+import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=phase5';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
 import { createGarageUI } from './garage/garage-ui.js?v=phase4';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
@@ -45,9 +45,13 @@ import { createCustomUI } from './custom/custom-ui.js?v=phase4';
 import { applyCustomVisual } from './custom/custom-apply.js?v=phase4';
 import { tuneCarParams, tuneBikeParams, exhaustAudioScale, customSummary }
   from './custom/custom-catalog.js?v=phase4';
+import { nearestFacilities, nearestFacilityText, bearingLabel }
+  from './player/facility-info.js?v=phase5';
+import { createActionPanel } from './player/action-panel.js?v=phase5';
+import { createPhotoMode } from './player/photo-mode.js?v=phase5';
 import { canUseVehicle, accessDeniedMessage, firstOwnedModel }
   from './vehicles/vehicle-access.js?v=phase3';
-import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=phase4';
+import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=phase5';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -55,7 +59,7 @@ import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
-import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=phase4';
+import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=phase5';
 import { createExhaust } from './exhaust.js?v=exhaust1';
 import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=phase4';
 import { urbanFactor, nearestWaterDistance } from './ambient.js?v=ambient1';
@@ -504,6 +508,7 @@ function addKawaramachi(w, points) {
   if (leaf) windowEntities.push(leaf);
 }
 const facilityLoader = createFacilityLoader();
+let lastFacilityData = null; // Phase 5: 近くの施設表示用
 let facilityEntities = [], facilityToken = 0;
 function addFacilities() {
   for (const e of facilityEntities) destroyMeshEntity(e);
@@ -512,6 +517,7 @@ function addFacilities() {
   const token = ++facilityToken, w = world;
   facilityLoader.getWindow(w.center.cx, w.center.cz).then((data) => {
     if (token !== facilityToken || world !== w) return;
+    lastFacilityData = data; // Phase 5
     const built = buildFacilities(w, data, { quality: mode, skipIds: kawaraPlan?.facilitySkipIds });
     addKawaramachi(w, data.points);
     const e = addMesh(built.kinds.facility,
@@ -2166,6 +2172,115 @@ bigmap = createBigMap({
   onClose: () => {},
 });
 if (destination) setDestination(destination);
+
+// ---- Phase 5 プレイヤー行動 ----
+// 近くの実在施設HUD (施設データは既存 facilityLoader のもの)
+const facilityHud = document.createElement('div');
+facilityHud.id = 'facilityHud';
+facilityHud.style.cssText = 'position:fixed;z-index:15;'
+  + 'top:calc(env(safe-area-inset-top) + 244px);'
+  + 'left:calc(env(safe-area-inset-left) + 12px);max-width:52vw;'
+  + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'
+  + 'background:#000a;color:#fff;font-size:12px;padding:5px 11px;'
+  + 'border-radius:999px;pointer-events:none;display:none';
+document.body.appendChild(facilityHud);
+function updateFacilityHud() {
+  const text = nearestFacilityText(lastFacilityData, pos.x, pos.z, heading);
+  facilityHud.textContent = text;
+  facilityHud.style.display = text ? 'block' : 'none';
+}
+// 周辺・目的地パネル: 施設/駅/駐車場/駐車中車両を目的地にできる。
+// 目的地は既存の全体マップ・目的地HUDと統合する。
+const actionPanel = createActionPanel({
+  getView() {
+    const parked = [];
+    if (!inCar() && gtr.entity.enabled) {
+      const c = ride.state.carPark;
+      parked.push({ kind: 'car', label: carLabel(carId), x: c.x, z: c.z,
+        dist: Math.hypot(c.x - pos.x, c.z - pos.z),
+        bearing: bearingLabel(c.x - pos.x, c.z - pos.z, heading) });
+    }
+    if (walkMode && parkedBike) {
+      parked.push({ kind: 'bike',
+        label: BIKE_OPTIONS.find((o) => o.id === bikeId)?.label || 'バイク',
+        x: parkedBike.x, z: parkedBike.z,
+        dist: Math.hypot(parkedBike.x - pos.x, parkedBike.z - pos.z),
+        bearing: bearingLabel(parkedBike.x - pos.x, parkedBike.z - pos.z, heading) });
+    }
+    return {
+      modeLabel: walkMode ? '徒歩' : inCar() ? `${carLabel(carId)}運転中` : 'バイク運転中',
+      parked,
+      facilities: nearestFacilities(lastFacilityData, pos.x, pos.z,
+        { maxDist: 400, limit: 12, headingDeg: heading }),
+      stations: STATIONS.map((st) => ({ ...st,
+        dist: Math.hypot(st.x - pos.x, st.z - pos.z) }))
+        .sort((a, b) => a.dist - b.dist),
+      destination: destination ? { ...destination,
+        dist: Math.hypot(destination.x - pos.x, destination.z - pos.z) } : null,
+    };
+  },
+  onFacilityDestination: (f) => setDestination({ x: f.x, z: f.z, label: f.name }),
+  onStationDestination: (st) => setDestination({ x: st.x, z: st.z, label: st.name }),
+  onGarageDestination: () => setDestination({
+    x: GARAGE_LOT.entrance.x, z: GARAGE_LOT.entrance.z, label: '車両駐車場' }),
+  onParkedDestination: (p) => setDestination({ x: p.x, z: p.z, label: p.label }),
+  onClearDestination: () => setDestination(null),
+  onWarpGarage: () => warpToGarage(),
+  onOpenGarage: () => garageUI.open(),
+  onOpenCatalog: () => vehicleCatalog.open(),
+  onOpenMap: () => bigmap?.open(pos, heading, destination),
+  onSummonCar: () => summonCar(),
+  onSummonBike: () => summonBike(),
+});
+document.getElementById('actionBtn')?.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); actionPanel.open();
+});
+// フォトモード: 一時停止+自由カメラ。時間・天候は一時変更で、
+// 終了時に元の設定へ戻す (端末保存は書き換えない)。
+let photoSavedPresets = null;
+const photoMode = createPhotoMode({
+  getTarget: () => pos,
+  getTimeLabel: () => TIME_LABELS[timePreset],
+  getWeatherLabel: () => WEATHER_LABELS[weatherPreset],
+  onTimeCycle() {
+    timePreset = nextPreset(TIME_PRESETS, timePreset);
+    refreshTimeWeather();
+  },
+  onWeatherCycle() {
+    weatherPreset = nextPreset(WEATHER_PRESETS, weatherPreset);
+    engineAudio.setRain(rainIntensityForWeather(weatherPreset));
+    refreshTimeWeather();
+  },
+  onEnter() {
+    photoSavedPresets = { timePreset, weatherPreset };
+    engineAudio.update(0, false); // 一時停止中はエンジン音を止める
+  },
+  onExit() {
+    if (photoSavedPresets) {
+      timePreset = photoSavedPresets.timePreset;
+      weatherPreset = photoSavedPresets.weatherPreset;
+      photoSavedPresets = null;
+      timeBtn.textContent = `時間：${TIME_LABELS[timePreset]}`;
+      weatherBtn.textContent = `天候：${WEATHER_LABELS[weatherPreset]}`;
+      engineAudio.setRain(rainIntensityForWeather(weatherPreset));
+      refreshTimeWeather();
+    }
+    snapCameraBehind(inCar() ? 9.8 : 5.76, inCar() ? 2.9 : 1.935);
+  },
+  capture: async () => {
+    try {
+      app.render(); // 直後の描画結果を同期的に画像化する
+      // toBlob は非同期で描画バッファが消えるため toDataURL を使う
+      const dataUrl = canvas.toDataURL('image/png');
+      const blob = await (await fetch(dataUrl)).blob();
+      return blob.size > 0 ? blob : null;
+    } catch { return null; }
+  },
+});
+document.getElementById('photoBtn')?.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  photoMode.open(heading + 180);
+});
 // ---- 濡れ路面 ----
 let wetness = weatherPreset === 'rain' ? 0.6 : 0, wetApplied = -1;
 let snowCover = weatherPreset === 'snow' ? 0.55 : 0, snowApplied = -1;
@@ -2194,6 +2309,15 @@ app.on('update', (dt) => {
   dt = Math.min(dt, 0.05);
   if (!world) return;
   if (pendingOwnedSummon) { pendingOwnedSummon = false; summonCar(); }
+  if (photoMode.isOpen) { // フォトモード: 一時停止+自由カメラ
+    applyTimeWeather(rawDt);
+    photoMode.updateCamera(camera);
+    return;
+  }
+  if (actionPanel.isOpen) { // 周辺・目的地パネル表示中は走行入力停止
+    applyTimeWeather(rawDt);
+    return;
+  }
   if (bigmap?.isOpen()) { // マップ表示中は走行入力停止
     applyTimeWeather(rawDt);
     return;
@@ -2383,11 +2507,11 @@ app.on('update', (dt) => {
       const b = destinationBearing(pos, heading, destination);
       const arrow = Math.abs(b.bearingDeg) < 20 ? '⬆' : b.bearingDeg > 160 || b.bearingDeg < -160 ? '⬇'
         : b.bearingDeg > 0 ? '➡' : '⬅';
-      destHud.textContent = `${arrow} 目的地まで${formatDistance(b.dist)}（直線）`;
+      destHud.textContent = `${arrow} ${destination.label || '目的地'}まで${formatDistance(b.dist)}（直線）`;
     }
   }
   placeTimer += rawDt;
-  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); }
+  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); updateFacilityHud(); }
 
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする

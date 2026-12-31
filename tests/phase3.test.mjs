@@ -136,5 +136,5 @@ for (const needle of ['本当に購入する？', '本当に売却する？', '�
   '最後の1台は売却できません', '購入しました。そのまま乗車できます',
   'カタログ内ショップ'])
   assert.ok(catalog.includes(needle), `catalog ${needle}`);
-assert.ok(index.includes('main.js?v=phase4'), 'cache bust phase3');
+assert.ok(index.includes('main.js?v=phase5'), 'cache bust phase3');
 console.log('phase3.test.mjs OK');
