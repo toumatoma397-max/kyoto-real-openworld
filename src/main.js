@@ -29,15 +29,15 @@ const isKmbBike = VEHICLES_NS.isKmbBike || ((id) => id === 'zx6r');
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehadd1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
-import { createPerson } from './person.js?v=person1';
-import { createNpcSystem } from './npc.js?v=npc1';
+import { createPerson } from './person.js?v=walkfix1';
+import { createNpcSystem } from './npc.js?v=walkfix1';
 import { stickVector, walkSpeedForStick, stepStickSpeed, turnTowardDeg } from './walk-stick.js?v=walkstick1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=vehadd1';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
 import { createGarageUI } from './garage/garage-ui.js?v=phase4';
-import { CREDIT_GROUPS } from './credits.js?v=npc1';
+import { CREDIT_GROUPS } from './credits.js?v=walkfix1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
@@ -1079,6 +1079,7 @@ const walkStickEl = document.getElementById('walkStick');
 const walkKnobEl = document.getElementById('walkKnob');
 const walkStick = { active: false, pointerId: null, x: 0, y: 0, mag: 0, angleDeg: 0 };
 let lastCamHeading = 0; // レバーの画面方向をワールド方向へ変換する基準（前フレームのカメラ向き）
+let walkCamHeading = null; // 徒歩カメラ向き (車両用より速く追従し人物を画面内に保つ)
 function resetWalkStick() {
   walkStick.active = false; walkStick.pointerId = null;
   walkStick.x = 0; walkStick.y = 0; walkStick.mag = 0; walkStick.angleDeg = 0;
@@ -1112,6 +1113,8 @@ function syncWalkControls() {
   if (walkControlsShown === walkMode) return;
   walkControlsShown = walkMode;
   walkStickEl.style.display = walkMode ? 'block' : 'none';
+  // 徒歩中は車両用速度・ギア表示を隠す (レバーと重なり24km/h等が出ていた)
+  document.getElementById('hud').style.display = walkMode ? 'none' : 'block';
   document.getElementById('padL').style.display = walkMode ? 'none' : 'flex';
   document.getElementById('padR').style.display = walkMode ? 'none' : 'flex';
   if (!walkMode) resetWalkStick();
@@ -2687,28 +2690,40 @@ app.on('update', (dt) => {
   if (!inCar() && !walkMode) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   orbit.update(rawDt, speed, performance.now() / 1000);
   const orb = orbit.state;
-  lastCamHeading = sf.camHeading;
-  const camRad = (sf.camHeading + orb.yaw) * pc.math.DEG_TO_RAD;
+  // 徒歩は専用三人称カメラ (walkfix1)。車両用チェイスカメラは注視点が
+  // 約5m前方で向き追従も遅く、旋回時に人物が画面外へ出て一人称風に
+  // 見えていた。徒歩は人物の胸元を注視し、向きは速く追従させる。
+  if (walkMode) {
+    if (walkCamHeading === null) walkCamHeading = heading;
+    const dhW = ((heading - walkCamHeading + 540) % 360) - 180;
+    walkCamHeading += dhW * (1 - Math.exp(-10 * dt));
+    camera.camera.fov = 62;
+  } else walkCamHeading = null;
+  const camHeading = walkMode ? walkCamHeading : sf.camHeading;
+  lastCamHeading = camHeading;
+  const camRad = (camHeading + orb.yaw) * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
   const camRight = new pc.Vec3(-camFwd.z, 0, camFwd.x);
   // GT-Rは車体が大きい分、カメラを後ろ・高くする（三人称のみ。運転席カメラなし）
-  const camDist = orbitDistance(sf.dist, orb.distScale) * (inCar() ? 1.45 : 1) + (inCar() ? 1.4 : 0);
-  const camHeight = Math.max(0.6, sf.height + (inCar() ? 0.95 : 0)
+  const camDist = walkMode ? orbitDistance(4.6, orb.distScale)
+    : orbitDistance(sf.dist, orb.distScale) * (inCar() ? 1.45 : 1) + (inCar() ? 1.4 : 0);
+  const camHeight = Math.max(0.6, (walkMode ? 2.45 : sf.height + (inCar() ? 0.95 : 0))
     + Math.sin(orb.pitch * pc.math.DEG_TO_RAD) * camDist * 0.7);
   const want = pos.clone().sub(camFwd.clone().scale(camDist * Math.cos(orb.pitch * pc.math.DEG_TO_RAD * 0.6)))
-    .add(camRight.scale(orb.active ? 0 : sf.sideOffset)) // コーナー外側へ少し膨らむ
-    .add(new pc.Vec3(sf.shakeX, camHeight + sf.shakeY, 0));
-  camPos.lerp(camPos, want, 1 - Math.pow(0.0005, dt));
+    .add(camRight.scale(orb.active || walkMode ? 0 : sf.sideOffset)) // コーナー外側へ少し膨らむ
+    .add(new pc.Vec3(walkMode ? 0 : sf.shakeX, camHeight + (walkMode ? 0 : sf.shakeY), 0));
+  camPos.lerp(camPos, want, 1 - Math.pow(walkMode ? 0.00005 : 0.0005, dt));
   camPos.y = Math.max(camPos.y, world.heightAt(camPos.x, camPos.z, pos.y) + 1.0);
   camera.setPosition(camPos);
   // 注視点も勾配に沿わせる（登りで路面の先が下に逃げて平らに見えるのを防ぐ）
   const lookBlend = Math.max(0, Math.cos(orb.yaw * pc.math.DEG_TO_RAD)); // 横・前視点ではバイク中心を見る
-  const lookAheadEff = sf.lookAhead * lookBlend;
-  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * lookAheadEff + (inCar() ? 1.35 : 1);
-  const rollRad = sf.rollDeg * pc.math.DEG_TO_RAD;
+  const lookAheadEff = (walkMode ? 0.7 : sf.lookAhead) * lookBlend;
+  const lookY = pos.y + Math.tan(pitchDeg * pc.math.DEG_TO_RAD) * lookAheadEff
+    + (walkMode ? 1.25 : inCar() ? 1.35 : 1);
+  const rollRad = (walkMode ? 0 : sf.rollDeg) * pc.math.DEG_TO_RAD;
   // upベクトルを進行方向まわりに倒してロールさせる
   const upX = -Math.cos(camRad) * Math.sin(rollRad), upZ = Math.sin(camRad) * Math.sin(rollRad);
-  const lookRad = heading * pc.math.DEG_TO_RAD;
+  const lookRad = (walkMode ? camHeading : heading) * pc.math.DEG_TO_RAD;
   camera.lookAt(pos.x - Math.sin(lookRad) * lookAheadEff, lookY,
     pos.z - Math.cos(lookRad) * lookAheadEff, upX, Math.cos(rollRad), upZ);
   // 季節の舞い（桜・紅葉・枯れ葉）と水面の流れ

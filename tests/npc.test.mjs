@@ -35,10 +35,10 @@ assert.ok(walker.z < -1, '北へ進む');
 // 統合確認
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(main.includes("from './npc.js?v=npc1'"), 'npc import');
+assert.ok(main.includes("from './npc.js?v=walkfix1'"), 'npc import');
 assert.ok(main.includes('npcSystem.update'), 'npc update接続');
 assert.ok(!main.includes('photo-mode'), '写真機能を復活させていない');
-assert.ok(index.includes('main.js?v=npc1'), 'cache bust');
+assert.ok(index.includes('main.js?v=walkfix1'), 'cache bust');
 const credits = fs.readFileSync(new URL('../src/credits.js', import.meta.url), 'utf8');
-assert.ok(credits.includes('Rocketbox') && credits.includes('Cool Man'), 'NPCクレジット');
+assert.ok(credits.includes('Rocketbox') && credits.includes('Cool Man') && credits.includes('Vinish'), 'NPCクレジット');
 console.log('npc.test.mjs OK');

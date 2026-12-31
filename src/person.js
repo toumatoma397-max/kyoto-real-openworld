@@ -2,6 +2,9 @@
 // 乗車姿勢（CCDでグリップ/ステップへ手足合わせ）・徒歩アニメ・ヘルメット。
 // フィッティングページは人物が+Z向き、本編バイクは-Zが前。乗車時は
 // 人物ルートをY180度回してバイクbodyの子にし、目標座標はアンカー変換で合わせる。
+// 接地オフセット: モデル原点は足裏(y≈0)だが、歩行/疾走アニメで腰が沈み
+// 足が路面へ食い込むため、徒歩表示だけ少し持ち上げる (walkfix1)
+export const PERSON_GROUND_OFFSET = 0.04;
 export const PERSON = {
   tris: 57290,
   credit: '"Street Runner" by vinish.dev (CC BY 4.0)',
@@ -173,7 +176,8 @@ export function createPerson(pc, app) {
     // 徒歩時: 位置・向き・アニメ更新
     updateWalk(x, y, z, headingDeg, speed) {
       if (!root || mode !== 'walk') return;
-      root.setPosition(x, y, z);
+      root.enabled = true;
+      root.setPosition(x, y + PERSON_GROUND_OFFSET, z);
       // 人物モデルは+Z向き。heading 0=北(-Z)なので180度足す
       root.setEulerAngles(0, headingDeg + 180, 0);
       const name = walkAnimForSpeed(speed);

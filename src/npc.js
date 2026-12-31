@@ -9,21 +9,48 @@ import {
   shopFor, stepToward, HIRE_COST, HIRE_INCOME, HIRE_INTERVAL_SEC,
 } from './npc-core.js?v=npc1';
 
+// Vinish Casual People/People/Premium (CC BY 4.0) 女性含む22体を各1体、
+// 既存3種と合わせてプール36体。Premiumはテクスチャ512pxへ縮小済み。
 const MODELS = [
-  { id: 'rocket', count: 16, files: ['fitting/rocketbox-male-adult-10.glb.gz.b64'],
+  { id: 'man-in-hoodie', count: 1, files: ['fitting/npc-man-in-hoodie.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-in-summer-dress', count: 1, files: ['fitting/npc-woman-in-summer-dress.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'man-in-shorts-and-cap', count: 1, files: ['fitting/npc-man-in-shorts-and-cap.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-in-denim-jacket', count: 1, files: ['fitting/npc-woman-in-denim-jacket.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'man-in-flannel-shirt', count: 1, files: ['fitting/npc-man-in-flannel-shirt.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-in-oversized-sweater', count: 1, files: ['fitting/npc-woman-in-oversized-sweater.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'older-man-in-cardigan', count: 1, files: ['fitting/npc-older-man-in-cardigan.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-in-puffer-jacket', count: 1, files: ['fitting/npc-woman-in-puffer-jacket.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'man-with-backpack', count: 1, files: ['fitting/npc-man-with-backpack.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-in-dungarees', count: 1, files: ['fitting/npc-woman-in-dungarees.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'man-in-polo-shirt', count: 1, files: ['fitting/npc-man-in-polo-shirt.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-in-tracksuit', count: 1, files: ['fitting/npc-woman-in-tracksuit.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'casual-man', count: 1, files: ['fitting/npc-casual-man.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'casual-woman', count: 1, files: ['fitting/npc-casual-woman.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'business-man', count: 1, files: ['fitting/npc-business-man.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'business-woman', count: 1, files: ['fitting/npc-business-woman.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'construction-worker', count: 1, files: ['fitting/npc-construction-worker.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'soldier', count: 1, files: ['fitting/npc-soldier.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'doctor', count: 1, files: ['fitting/npc-doctor.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'runner-woman', count: 1, files: ['fitting/npc-runner-woman.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'man-casual', count: 1, files: ['fitting/npc-man-casual.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'woman-casual', count: 1, files: ['fitting/npc-woman-casual.glb.gz.b64'], idle: 'Idle', walk: 'Walk', tintMats: [] },
+  { id: 'rocket', count: 6, files: ['fitting/rocketbox-male-adult-10.glb.gz.b64'],
     idle: 'Idle', walk: 'Walk', tintMats: ['body'] },
-  { id: 'mint', count: 8, files: ['fitting/mint-realistic-male-runfix.glb.gz.b64'],
+  { id: 'mint', count: 4, files: ['fitting/mint-realistic-male-runfix.glb.gz.b64'],
     idle: 'idle-subtle', walk: 'walk', tintMats: [] },
-  { id: 'cool', count: 8, files: ['fitting/cool-man.glb.gz.b64'],
+  { id: 'cool', count: 4, files: ['fitting/cool-man.glb.gz.b64'],
     idle: 'Idle', walk: 'walking', tintMats: ['outfit_top', 'outfit_bottom'] },
 ];
+// 接地オフセット: 3モデルとも原点は足裏(y≈0)。歩行アニメの沈み込みで
+// 足が路面へ埋まらないよう少し持ち上げる (walkfix1)
+const NPC_GROUND_OFFSET = 0.03;
 const TINTS = [[1, 1, 1], [0.75, 0.85, 1.1], [1.1, 0.85, 0.75], [0.8, 1.05, 0.85],
   [1.05, 1.0, 0.7], [0.9, 0.8, 1.1], [1.1, 0.75, 0.85], [0.85, 0.95, 0.95]];
 const LS_KEY = 'kr-npc-state-v1';
 
 async function loadGlb(pc, app, model) {
   const parts = await Promise.all(model.files.map((f) =>
-    fetch(f + '?v=npc1').then((r) => { if (!r.ok) throw new Error(f); return r.text(); })));
+    fetch(f + '?v=walkfix1').then((r) => { if (!r.ok) throw new Error(f); return r.text(); })));
   const bin = atob(parts.join('').replace(/\s/g, ''));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -51,16 +78,17 @@ export function createNpcSystem(pc, app, cb) {
   talkBtn.textContent = '話す';
   talkBtn.style.cssText = 'position:fixed;z-index:26;right:calc(env(safe-area-inset-right) + 18px);'
     + 'bottom:calc(env(safe-area-inset-bottom) + 150px);background:rgba(20,90,160,.92);color:#fff;'
-    + 'border:0;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:700;display:none';
+    + 'border:0;border-radius:999px;padding:9px 18px;font-size:14px;font-weight:700;display:none';
   document.body.appendChild(talkBtn);
   const panel = document.createElement('div');
   panel.style.cssText = 'position:fixed;z-index:40;left:50%;transform:translateX(-50%);'
-    + 'bottom:calc(env(safe-area-inset-bottom) + 18px);width:min(520px,92vw);'
-    + 'background:rgba(12,16,24,.94);color:#fff;border-radius:16px;padding:14px 16px;display:none;'
-    + 'box-shadow:0 8px 32px #000a;font-size:15px;line-height:1.55';
+    + 'bottom:calc(env(safe-area-inset-bottom) + 12px);width:min(380px,92vw);'
+    + 'max-height:46dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;'
+    + 'background:rgba(12,16,24,.94);color:#fff;border-radius:14px;padding:10px 12px;display:none;'
+    + 'box-shadow:0 8px 32px #000a;font-size:13px;line-height:1.45';
   document.body.appendChild(panel);
-  const btnCss = 'display:block;width:100%;text-align:left;margin-top:8px;padding:11px 14px;'
-    + 'border:0;border-radius:10px;background:#26334a;color:#fff;font-size:15px';
+  const btnCss = 'display:block;width:100%;text-align:left;margin-top:6px;padding:8px 11px;'
+    + 'border:0;border-radius:9px;background:#26334a;color:#fff;font-size:13px';
   let panelNpc = null, panelHour = 12, panelAnchors = [];
 
   function closePanel() { panel.style.display = 'none'; panelNpc = null; }
@@ -142,7 +170,7 @@ export function createNpcSystem(pc, app, cb) {
 
   // ---- モデル読み込みとプール生成 ----
   async function load() {
-    for (const model of MODELS) {
+    await Promise.all(MODELS.map(async (model) => {
       try {
         const asset = await loadGlb(pc, app, model);
         for (let i = 0; i < model.count; i++) {
@@ -169,17 +197,23 @@ export function createNpcSystem(pc, app, cb) {
               mi.castShadow = false;
             });
           });
-          root.enabled = false;
-          app.root.addChild(root);
+          // ホルダーで包む: Rocketboxはルート(Bip01)自体にy=0.895の
+          // オフセットがあり、rootへ直接setPositionすると上書きされて
+          // 腰まで地面に埋まる。位置はホルダー、モデル原点は保持する。
+          const holder = new pc.Entity('npc-holder-' + model.id + '-' + i);
+          holder.addChild(root);
+          holder.enabled = false;
+          app.root.addChild(holder);
           npcs.push({
-            root, model, seed: 0, name: '', category: 'citizen', role: '',
+            root: holder, animRoot: root, model, seed: 0, name: '', category: 'citizen', role: '',
             facilityName: '', x: 0, z: 0, y: 0, heading: 0, tx: 0, tz: 0,
             speed: 1.25, state: 'idle', wait: 0, anchor: null, anim: '',
             ringA: 0, ringR: 10, active: false,
           });
         }
       } catch (e) { console.error('npc model load failed', model.id, e); }
-    }
+      loaded = npcs.length > 0;
+    }));
     loaded = npcs.length > 0;
   }
   load();
@@ -287,15 +321,15 @@ export function createNpcSystem(pc, app, cb) {
         if (res.arrived) { npc.state = 'idle'; npc.wait = 1.5 + Math.random() * 5; }
       }
       npc.y = ctx.world.heightAt(npc.x, npc.z, npc.y || ctx.y);
-      npc.root.setPosition(npc.x, npc.y, npc.z);
+      npc.root.setPosition(npc.x, npc.y + NPC_GROUND_OFFSET, npc.z);
       npc.root.setEulerAngles(0, npc.heading + 180, 0); // モデル+Z向き
       const anim = speed > 0.15 ? npc.model.walk : npc.model.idle;
       if (npc.anim !== anim) {
         npc.anim = anim;
-        npc.root.anim?.baseLayer.transition(anim, 0.25);
+        npc.animRoot.anim?.baseLayer.transition(anim, 0.25);
       }
       // 中距離はアニメ更新を間引く (LOD)
-      if (npc.root.anim) npc.root.anim.enabled = lod === 'near' || frame % 3 === 0;
+      if (npc.animRoot.anim) npc.animRoot.anim.enabled = lod === 'near' || frame % 3 === 0;
       if (ctx.walkMode && d < nearestD) { nearest = npc; nearestD = d; }
     });
     talkTarget = nearest;

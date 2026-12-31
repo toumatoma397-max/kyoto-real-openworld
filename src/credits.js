@@ -22,6 +22,7 @@ export const CREDIT_GROUPS = [
     lines: [
       '人物: "Street Runner" by vinish.dev（CC BY 4.0）',
       'NPC: Microsoft Rocketbox（MIT）／Mint Realistic Male（CC0）／"Cool Man" by ardhanaputra（CC BY 4.0）',
+      'NPC: Vinish Casual People／People／Premium Casual by vinish.dev（CC BY 4.0）',
       '近距離の木: KYOTO TREE FINAL v8（ChatGPT生成）',
     ],
   },

@@ -206,7 +206,7 @@ assert.equal(repeatRate(100), 0.15, 'repeat floor');
 }
 
 // main統合: タブ・チャレンジHUD・報酬通知・版数
-assert.ok(index.includes('main.js?v=npc1'), 'cache bust phase7');
+assert.ok(index.includes('main.js?v=walkfix1'), 'cache bust phase7');
 assert.ok(main.includes("from './economy/challenge-ui.js?v=phase7'"));
 assert.ok(main.includes('extraTabs'), 'economy tabs');
 assert.ok(main.includes('巡り・チャレンジ'), 'challenge tab');

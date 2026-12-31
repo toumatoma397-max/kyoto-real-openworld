@@ -34,7 +34,7 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 assert.ok(index.includes('id="walkStick"') && index.includes('id="walkKnob"'), 'stick DOM');
 assert.ok(index.includes('id="menuBtn"'), 'menu button');
 assert.ok(index.includes('#roadBtns.open{display:flex}'), 'menu panel toggle CSS');
-assert.ok(index.includes('main.js?v=npc1'), 'cache bust');
+assert.ok(index.includes('main.js?v=walkfix1'), 'cache bust');
 assert.ok(main.includes("from './walk-stick.js?v=walkstick1'"), 'stick module import');
 assert.ok(main.includes('syncWalkControls()'), 'stick visibility sync');
 assert.ok(!main.includes('stepWalkSpeed'), 'old button walk removed');
