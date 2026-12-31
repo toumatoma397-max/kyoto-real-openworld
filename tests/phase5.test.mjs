@@ -52,7 +52,7 @@ assert.equal(bearingLabel(0, -100, 180), '後方');
 }
 
 // main統合: 施設HUD・行動パネル・フォトモード・目的地統合・版数
-assert.ok(index.includes('main.js?v=openworldlife1'), 'cache bust phase5');
+assert.ok(index.includes('main.js?v=npc1'), 'cache bust phase5');
 assert.ok(index.includes('id="actionBtn"'), 'action button');
 assert.ok(!index.includes('id="photoBtn"'), 'photo button removed');
 assert.ok(main.includes("from './player/facility-info.js?v=phase5'"));

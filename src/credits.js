@@ -21,6 +21,7 @@ export const CREDIT_GROUPS = [
     title: '人物・木',
     lines: [
       '人物: "Street Runner" by vinish.dev（CC BY 4.0）',
+      'NPC: Microsoft Rocketbox（MIT）／Mint Realistic Male（CC0）／"Cool Man" by ardhanaputra（CC BY 4.0）',
       '近距離の木: KYOTO TREE FINAL v8（ChatGPT生成）',
     ],
   },

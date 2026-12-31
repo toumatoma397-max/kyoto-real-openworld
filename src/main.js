@@ -30,13 +30,14 @@ import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配�
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehadd1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson } from './person.js?v=person1';
+import { createNpcSystem } from './npc.js?v=npc1';
 import { stickVector, walkSpeedForStick, stepStickSpeed, turnTowardDeg } from './walk-stick.js?v=walkstick1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=vehadd1';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
 import { createGarageUI } from './garage/garage-ui.js?v=phase4';
-import { CREDIT_GROUPS } from './credits.js?v=walkstick1';
+import { CREDIT_GROUPS } from './credits.js?v=npc1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
@@ -844,6 +845,15 @@ const person = createPerson(pc, app);
 person.anchor.setLocalEulerAngles(0, 180, 0); // 人物+Z向き→バイク-Z前へ
 body.addChild(person.anchor);
 person.load();
+// NPC (npc1): medium/real/full交流。実在施設・駅アンカー周辺に配置。
+const npcSystem = createNpcSystem(pc, app, {
+  earn: (amount, o) => gameState?.earn(amount, o),
+  spend: (amount, o) => gameState?.spend(amount, o),
+  toast: (msg) => showToast(msg),
+  setDestination: (d) => setDestination(d),
+  openCatalog: () => vehicleCatalog.open(),
+  refresh: () => { refreshPlayerUI(); gameState?.saveNow(); },
+});
 let walkMode = false;
 let walkSpeed = 0;
 let parkedBike = null; // 徒歩中のバイク駐車位置
@@ -2401,6 +2411,10 @@ app.on('update', (dt) => {
   dt = Math.min(dt, 0.05);
   if (!world) return;
   if (pendingOwnedSummon) { pendingOwnedSummon = false; summonCar(); }
+  if (npcSystem.panelOpen) { // NPC会話中は走行入力停止
+    applyTimeWeather(rawDt);
+    return;
+  }
   if (actionPanel.isOpen) { // 周辺・目的地パネル表示中は走行入力停止
     applyTimeWeather(rawDt);
     return;
@@ -2699,6 +2713,15 @@ app.on('update', (dt) => {
     pos.z - Math.cos(lookRad) * lookAheadEff, upX, Math.cos(rollRad), upZ);
   // 季節の舞い（桜・紅葉・枯れ葉）と水面の流れ
   heroTrees.update(rawDt, weatherPreset);
+  npcSystem.update(dt, {
+    x: pos.x, z: pos.z, y: pos.y, walkMode,
+    hour: twTarget?.hour ?? 12, quality: mode, world,
+    anchors: [
+      ...nearestFacilities(lastFacilityData, pos.x, pos.z, { maxDist: 220, limit: 24 }),
+      ...STATIONS.filter((st) => Math.hypot(st.x - pos.x, st.z - pos.z) < 220)
+        .map((st) => ({ name: st.name, cat: 'station', kind: 'station', x: st.x, z: st.z })),
+    ],
+  });
   seasonParticles.update(rawDt, { kind: particleKindFor(seasonNow), cap: particleCapFor(mode),
     x: pos.x, y: pos.y, z: pos.z, camera, weather: weatherPreset });
   MATS.water.diffuseMapOffset = new pc.Vec2(0, (performance.now() / 1000 * 0.035) % 1);
