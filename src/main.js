@@ -195,7 +195,28 @@ function addMesh(data, material, name, castShadows = false, ownMaterial = false)
   mesh.setPositions(data.positions);
   mesh.setNormals(data.normals);
   mesh.setUvs(0, data.uvs);
-  if (data.colors?.length) mesh.setColors(data.colors, 4);
+  if (data.colors?.length) {
+    let colors = data.colors;
+    // PlayCanvas 2.x は `vertexColors` を読まない（素材が真っ白になる）。diffuseVertexColor で有効にする。
+    // エンジンは頂点色を sRGB として読むので、指定色はそのまま渡す。地形と遠景だけは
+    // landuse.js が事前にリニア化(^2.2)しているので戻し、地形は模様テクスチャの暗さも補う。
+    // 地形は暗い緑に寄りすぎるため、明るさ補正を強め(1.6倍)＋25%灰色寄せ（2026-12-31調整）。
+    if (material.vertexColors) {
+      if (!material.diffuseVertexColor) { material.diffuseVertexColor = true; material.update(); }
+      const terrain = material === terrainMat, linear = terrain || material === horizonMat;
+      if (linear) colors = Float32Array.from(data.colors, (v, i) => {
+        if (i % 4 === 3) return v;
+        let c = Math.pow(v, 1 / 2.2) * (terrain ? 1.6 : 1);
+        if (terrain) {
+          const j = i - (i % 4);
+          const lum = (Math.pow(data.colors[j], 1 / 2.2) + Math.pow(data.colors[j + 1], 1 / 2.2) + Math.pow(data.colors[j + 2], 1 / 2.2)) / 3 * 1.6;
+          c = c * 0.75 + lum * 0.25;
+        }
+        return Math.min(1, c);
+      });
+    }
+    mesh.setColors(colors, 4);
+  }
   mesh.setIndices(data.indices);
   mesh.update();
   const e = new pc.Entity(name);
