@@ -8,13 +8,14 @@ const run = (car, sec, input, env = { ground: flat }) => {
   for (let i = 0; i < steps; i++) car.update(1 / 60, input, env);
 };
 
-// 加速: GT-Rらしい発進（0-100約3.2秒）、最高速約47m/sで頭打ち
+// 加速: GT-Rらしい発進（0-100約3.2秒）、最高速58m/s（約209km/h）で頭打ち
 {
   const car = createCarPhysics(); car.reset(0, 0, 0, 0);
   run(car, 1, { gas: true, steer: 0 });
   assert(car.state.speed > 3 && car.state.speed < 9, `1s speed ${car.state.speed}`);
   run(car, 30, { gas: true, steer: 0 });
-  assert(car.state.speed <= CAR.topSpeed && car.state.speed > 40, `top ${car.state.speed}`);
+  assert.equal(CAR.topSpeed, 58, 'GT-R top speed cap');
+  assert(car.state.speed <= CAR.topSpeed && car.state.speed > 57, `top ${car.state.speed}`);
   assert(car.state.z < -500, `moved north ${car.state.z}`); // heading0 = 北(-Z)
   assert(car.state.spinDeg < -360, 'wheels spin forward');
 }
