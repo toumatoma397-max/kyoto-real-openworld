@@ -8,7 +8,7 @@
 //   tire_FL, rim_FL, tire_FR, rim_FR, tire_RL, rim_RL, tire_RR, rim_RR
 // 座標はゲーム座標 (前方-Z, 左-X, 接地面y=0)。車輪/操舵部品は車軸中心が原点。
 import { parseMeshyBike } from './bike.js?v=garagefix1';
-import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
+import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=carphys2';
 import { fixParts, GTR_LAYOUT } from './meshfix.js?v=gapfix2';
 import { extractLampFaces, imagePixels, makeLampFace, GTR_LAMP_CRITERIA } from './lamps.js?v=lampface1';
 
@@ -86,6 +86,7 @@ export function createGtr(pc, app, parent, opts = {}) {
     // 加減速ピッチ・旋回ロール（物理側のオフセット。未指定なら0に戻す）
     pose.pitchOffsetDeg = next.pitchOffsetDeg ?? 0;
     pose.rollOffsetDeg = next.rollOffsetDeg ?? 0;
+    pose.heaveM = next.heaveM ?? 0; // carphys2: サスペンション沈み込み
     const { x, z, headingDeg } = pose;
     if (heightAt) {
       const rad = headingDeg * Math.PI / 180;
@@ -109,7 +110,7 @@ export function createGtr(pc, app, parent, opts = {}) {
       pose.y = groundPose.y;
       pose.pitchDeg = groundPose.pitchDeg;
       pose.rollDeg = groundPose.rollDeg;
-      root.setPosition(x, pose.y, z);
+      root.setPosition(x, pose.y + pose.heaveM, z);
       // 回転はヨー→ピッチ→ロールの車体座標系で合成する。
       // 旧 setEulerAngles(-pitch, heading, roll) は pitch 符号が逆で
       // 登り坂で鼻が斜面に刺さり、roll も heading 90°付近で効かなかった。

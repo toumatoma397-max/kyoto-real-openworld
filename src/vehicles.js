@@ -4,7 +4,7 @@
 // 車の姿勢APIは gtr.js と同じ形 (entity/pose/setPose/place/setLights) で、
 // main.js の乗り換え制御をそのまま使える。バイクAPIは bike.js と同じ形。
 import { VEHICLE_DATA } from './vehicle-data.js?v=vehicles1';
-import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
+import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=carphys2';
 import { GTR_PARK } from './gtr.js?v=garagefix1';
 import { STEER_AXIS, STEER_PIVOT, WHEEL_R } from './bike.js?v=garagefix1';
 
@@ -304,6 +304,7 @@ export function createCarModel(pc, app, parent, id) {
     Object.assign(pose, next);
     pose.pitchOffsetDeg = next.pitchOffsetDeg ?? 0;
     pose.rollOffsetDeg = next.rollOffsetDeg ?? 0;
+    pose.heaveM = next.heaveM ?? 0; // carphys2: サスペンション沈み込み
     const { x, z, headingDeg } = pose;
     if (heightAt) {
       const rad = headingDeg * Math.PI / 180;
@@ -327,7 +328,7 @@ export function createCarModel(pc, app, parent, id) {
       pose.y = groundPose.y;
       pose.pitchDeg = groundPose.pitchDeg;
       pose.rollDeg = groundPose.rollDeg;
-      root.setPosition(x, pose.y, z);
+      root.setPosition(x, pose.y + pose.heaveM, z);
       const q = new pc.Quat().setFromEulerAngles(0, headingDeg, 0);
       q.mul(new pc.Quat().setFromEulerAngles(pose.pitchDeg - pose.pitchOffsetDeg, 0, 0));
       q.mul(new pc.Quat().setFromEulerAngles(0, 0, pose.rollDeg + pose.rollOffsetDeg));

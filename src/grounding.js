@@ -77,10 +77,12 @@ export function smoothGroundPose(prev, target, heights, dt, snap = false) {
   if (snap || !prev || !Number.isFinite(prev.y)) {
     return { y: target.y, pitchDeg: target.pitchDeg, rollDeg: target.rollDeg };
   }
-  const pitchDeg = damp(prev.pitchDeg, target.pitchDeg, 14, dt);
-  const rollDeg = damp(prev.rollDeg, target.rollDeg, 14, dt);
+  // carphys2: 凹凸・段差への追従を少し柔らかく（旧14/18）。
+  // 沈み込みは requiredY の持ち上げで補償されるため腹は擦らない。
+  const pitchDeg = damp(prev.pitchDeg, target.pitchDeg, 10, dt);
+  const rollDeg = damp(prev.rollDeg, target.rollDeg, 10, dt);
   const requiredY = carGroundTarget(heights, { pitchDeg, rollDeg }).y;
-  const rate = target.y > prev.y ? 18 : 14;
+  const rate = target.y > prev.y ? 13 : 10;
   const y = Math.max(requiredY, damp(prev.y, target.y, rate, dt));
   return { y, pitchDeg, rollDeg };
 }

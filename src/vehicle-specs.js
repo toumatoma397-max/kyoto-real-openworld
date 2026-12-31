@@ -57,6 +57,26 @@ const AWD_FRONT = {
   gallardo: [0.30, 0.50], huracan: [0.30, 0.50], audir8: [0.30, 0.50],
 };
 
+// サスペンションの硬さ（carphys2）。横G限界 lat を硬さの代理指標にし、
+// 柔らかい旧車（Mustang lat6.5）は大きく・ゆっくり揺れ、硬い現代車
+// （P1 lat10.5）は小さく・速く収まる。gain=加速度1m/s^2あたりの
+// 姿勢角[deg]、omega=固有角周波数[rad/s]、zeta=減衰比（1未満で
+// わずかに行き過ぎて戻る）。推定値であり実車計測ではない。
+export function suspensionParams(spec) {
+  const t = clamp((spec.lat - 6.5) / 4, 0, 1);
+  return {
+    suspPitchGain: 0.30 - 0.14 * t,
+    suspRollGain: 0.42 - 0.18 * t,
+    suspPitchOmega: 7.2 + 3.6 * t,
+    suspRollOmega: 6.4 + 3.4 * t,
+    suspZeta: 0.78 + 0.14 * t,
+    suspHeaveGain: 0.0045 - 0.002 * t, // 合成加速度あたりの沈み込み[m]
+    // 重くホイールベースが長い車ほどステア応答を少し重くする
+    steerOmegaScale: clamp(Math.sqrt(2.780 / spec.wheelbase) *
+      Math.pow(1500 / spec.mass, 0.15), 0.8, 1.15),
+  };
+}
+
 // 実車スペック→car-physicsパラメータ。GT-R R35の現行値を基準に、
 // パワーウェイトレシオで加速性能を換算する（0-100実測で較正済み）。
 export function deriveCarParams(id) {
@@ -64,7 +84,7 @@ export function deriveCarParams(id) {
   // GT-R R35は既存物理（CAR定数）のまま。実車値との差（ホイールベース
   // 2.851対2.780等）は既存の接地・衝突と一体のため触らない
   if (id === 'gtr-ciasny' || id === 'gtr-meshy' || !VEHICLE_SPECS[id]) {
-    return { specId: id, spec, drive: 'AWD', tractionAccel: 11.5 };
+    return { specId: id, spec, drive: 'AWD', tractionAccel: 11.5, ...suspensionParams(spec) };
   }
   const traits = DRIVE_TRAITS[spec.drive] || DRIVE_TRAITS.AWD;
   const pwRatio = (spec.ps / spec.mass) / (530 / 1740); // GT-R比
@@ -96,6 +116,7 @@ export function deriveCarParams(id) {
     // 高速域で空気抵抗が効きすぎないよう最高速に合わせて弱める
     dragK: 0.00045 * Math.pow(47 / topMs, 2),
     drive: spec.drive,
+    ...suspensionParams(spec),
   };
 }
 

@@ -6,8 +6,8 @@
 // 最高速は車種別実データ物理（vehsp1）で他車と同じ58m/s（約209km/h）
 // キャップに統一し、空気抵抗もその速度域に合わせて換算した。
 import { clamp, damp } from './util.js?v=util1';
-import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
-import { deriveCarParams } from './vehicle-specs.js?v=vehsp1';
+import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=carphys2';
+import { deriveCarParams } from './vehicle-specs.js?v=carphys2';
 
 const RAD = 180 / Math.PI;
 const DEG = Math.PI / 180;
@@ -54,6 +54,13 @@ export const CAR = Object.freeze({
   alightMaxSpeed: 1.5,
   maxSubstep: 1 / 120,
   maxSubsteps: 6,
+  // carphys2: サスペンション（バネ・ダンパー）とステア2次応答。
+  // 既定値はGT-R相当（vehicle-specs.js suspensionParams と同式）。
+  suspPitchGain: 0.2125, suspRollGain: 0.3075,
+  suspPitchOmega: 9.45, suspRollOmega: 8.525, suspZeta: 0.8675,
+  suspHeaveGain: 0.00325,
+  steerOmegaLow: 10, steerOmegaHigh: 6, steerOmegaScale: 1,
+  steerMaxRateLow: 95, steerMaxRateHigh: 38, // 舵角速度上限[deg/s]
 });
 
 export function maxSteerDeg(speed, params = CAR) {
@@ -75,9 +82,15 @@ export function createCarPhysics(spec) {
     slipAngleDeg: 0, yawRate: 0,
     frontTorqueRatio: P.frontDriveMin,
     loadFrontRatio: P.staticFrontLoad,
-    pitchOffsetDeg: 0, rollOffsetDeg: 0,
+    pitchOffsetDeg: 0, rollOffsetDeg: 0, heaveM: 0,
   };
   let lateralVelocity = 0;
+  // サスペンション/ステアの2次系の速度状態（carphys2）
+  let pitchVel = 0, rollVel = 0, heaveVel = 0, steerVel = 0;
+  const spring = (x, v, target, omega, zeta, dt) => {
+    const nv = v + (omega * omega * (target - x) - 2 * zeta * omega * v) * dt;
+    return [x + nv * dt, nv];
+  };
   let groundPose = null; // 平滑化済み接地姿勢 {y,pitchDeg,rollDeg}
   let lastSampleX = 0, lastSampleZ = 0;
   const forward = h => [-Math.sin(h * DEG), -Math.cos(h * DEG)];
@@ -90,9 +103,10 @@ export function createCarPhysics(spec) {
       grade: 0, pitchDeg: 0, rollDeg: 0, slipAngleDeg: 0, yawRate: 0,
       frontTorqueRatio: P.frontDriveMin,
       loadFrontRatio: P.staticFrontLoad,
-      pitchOffsetDeg: 0, rollOffsetDeg: 0,
+      pitchOffsetDeg: 0, rollOffsetDeg: 0, heaveM: 0,
     });
     lateralVelocity = 0;
+    pitchVel = 0; rollVel = 0; heaveVel = 0; steerVel = 0;
     groundPose = null;
   }
 
@@ -109,6 +123,9 @@ export function createCarPhysics(spec) {
     s.slipAngleDeg *= f;
     if (Math.abs(s.speed) < 0.3) s.speed = 0;
     if (f < 0.5) s.gasLevel = 0;
+    // 衝突で車体が揺れる（carphys2）。強い衝突ほど大きく跳ねる
+    pitchVel += (1 - f) * 6;
+    heaveVel += (1 - f) * 0.25;
   }
 
   function update(dt, input = {}, env = {}) {
@@ -195,9 +212,19 @@ export function createCarPhysics(spec) {
 
       const steerInput = clamp(input.steer || 0, -1, 1);
       const steerTarget = steerInput * maxSteerDeg(s.speed, P);
-      const steerRate = steerInput === 0 ? P.steerReturnRate : P.steerRate;
       const highSpeedCalm = 1 / (1 + Math.abs(s.speed) * 0.018);
-      s.steerDeg = damp(s.steerDeg, steerTarget, steerRate * highSpeedCalm, hdt);
+      // carphys2: ステアはバネ・ダンパー2次応答＋舵角速度上限。
+      // 立ち上がり/戻りに適度な遅れを持ち、高速では穏やかに、
+      // 中立へ戻す時は少し速く収まる（手放しで素直に戻る感触）。
+      const speedT = clamp(Math.abs(s.speed) / 30, 0, 1);
+      let steerOmega = (P.steerOmegaLow + (P.steerOmegaHigh - P.steerOmegaLow) * speedT) *
+        (P.steerOmegaScale ?? 1);
+      if (steerInput === 0) steerOmega *= 1.3;
+      const maxSteerRate = P.steerMaxRateLow +
+        (P.steerMaxRateHigh - P.steerMaxRateLow) * speedT;
+      [s.steerDeg, steerVel] = spring(s.steerDeg, steerVel, steerTarget,
+        steerOmega, 0.95, hdt);
+      steerVel = clamp(steerVel, -maxSteerRate, maxSteerRate);
 
       const speedAbs = Math.abs(s.speed);
       const steerRad = s.steerDeg * DEG;
@@ -205,13 +232,29 @@ export function createCarPhysics(spec) {
       const axleGrip = P.latAccelMax * gripScale;
       const lateralDemand = Math.abs(kinematicYaw * s.speed);
       const combinedUse = Math.abs(longitudinal) / Math.max(P.brakeDecel, 1);
+      // carphys2: 前後Gとの合成は摩擦円らしく滑らかに効かせる
       const lateralLimit = axleGrip *
-        clamp(1 - combinedUse * combinedUse * 0.28, 0.55, 1);
+        clamp(Math.sqrt(Math.max(0.36, 1 - (combinedUse * 0.55) ** 2)), 0.6, 1);
       const excess = Math.max(0, lateralDemand - lateralLimit);
-      const slipTarget = clamp(
-        Math.sign(kinematicYaw) * (excess * 0.85 + (lateralDemand > lateralLimit ? 1.2 : 0)),
-        -P.slipAngleLimit, P.slipAngleLimit);
-      s.slipAngleDeg = damp(s.slipAngleDeg, slipTarget, excess > 0 ? P.slipBuildRate : P.slipRecoverRate, hdt);
+      // carphys2: 限界の85%手前から粘り始め、超えても飽和曲線で
+      // 徐々に滑る（旧: 限界到達で+1.2deg跳ねて線形に増えた）。
+      // 低速では滑らせず素直に曲げる。
+      const demandRatio = lateralDemand / Math.max(lateralLimit, 0.1);
+      const over = Math.max(0, demandRatio - 0.85);
+      const slipTarget = Math.sign(kinematicYaw) * P.slipAngleLimit *
+        (over / (over + 0.55)) * clamp(speedAbs / 6, 0, 1);
+      let slipRate;
+      if (excess > 0) {
+        // 滑り出し直後はゆっくり、深く超えたら速く育つ
+        slipRate = P.slipBuildRate * (0.55 + 0.45 * Math.min(1, over));
+      } else {
+        slipRate = P.slipRecoverRate;
+        // カウンターを当てたら立て直しが速い
+        if (steerInput !== 0 && Math.sign(steerInput) !== Math.sign(s.slipAngleDeg)) {
+          slipRate *= 1.6;
+        }
+      }
+      s.slipAngleDeg = damp(s.slipAngleDeg, slipTarget, slipRate, hdt);
 
       const stability = s.slipAngleDeg * DEG * P.stabilityGain;
       let yaw = kinematicYaw - stability * highSpeedCalm;
@@ -226,8 +269,21 @@ export function createCarPhysics(spec) {
       s.x += (fx * s.speed + rx * lateralVelocity) * hdt;
       s.z += (fz * s.speed + rz * lateralVelocity) * hdt;
       s.spinDeg -= (s.speed * hdt / P.wheelRadius) * RAD;
-      s.pitchOffsetDeg = clamp(-longitudinal * 0.18, -3, 3);
-      s.rollOffsetDeg = clamp(-yaw * s.speed * 0.25, -4, 4);
+      // carphys2: 姿勢は加速度への即時比例をやめ、バネ・ダンパーで
+      // 遅れて沈み、わずかに行き過ぎて戻る。ピッチは坂の重力分を
+      // 除いた慣性加速度で決める（登坂定常で鼻が上がり続けない）。
+      const inertialAcc = longitudinal - gradeAcc;
+      const latAcc = yaw * s.speed;
+      const pitchTarget = clamp(-inertialAcc * P.suspPitchGain, -3.2, 3.2);
+      const rollTarget = clamp(-latAcc * P.suspRollGain, -4.5, 4.5);
+      const heaveTarget = -clamp(
+        Math.hypot(inertialAcc, latAcc) * P.suspHeaveGain, 0, 0.035);
+      [s.pitchOffsetDeg, pitchVel] = spring(s.pitchOffsetDeg, pitchVel,
+        pitchTarget, P.suspPitchOmega, P.suspZeta, hdt);
+      [s.rollOffsetDeg, rollVel] = spring(s.rollOffsetDeg, rollVel,
+        rollTarget, P.suspRollOmega, P.suspZeta, hdt);
+      [s.heaveM, heaveVel] = spring(s.heaveM, heaveVel,
+        heaveTarget, P.suspPitchOmega, P.suspZeta, hdt);
     }
     // 移動後の位置で接地を取る（表示・カメラ用。勾配力は次フレームから反映）
     sampleGround();
@@ -240,6 +296,7 @@ export function createCarPhysics(spec) {
       rollDeg: s.rollDeg,
       pitchOffsetDeg: s.pitchOffsetDeg,
       rollOffsetDeg: s.rollOffsetDeg,
+      heaveM: s.heaveM,
       grounded: true,
       airborne: false,
     };

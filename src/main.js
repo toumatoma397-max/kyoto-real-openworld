@@ -20,7 +20,7 @@ import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
   carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=bikefix2';
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehsp1';
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=carphys2';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
@@ -31,7 +31,7 @@ import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
 import { createVehicleCatalog } from './catalog.js?v=garagefix1';
-import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=vehsp1';
+import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=carphys2';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -1882,7 +1882,8 @@ app.on('update', (dt) => {
     // GT-R姿勢: 接地傾き・前輪操舵・車輪回転を連動。バイクは駐車位置に残す
     gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading,
       steerDeg: carPhys.state.steerDeg, spinDeg: carPhys.state.spinDeg,
-      pitchOffsetDeg: carPhys.state.pitchOffsetDeg, rollOffsetDeg: carPhys.state.rollOffsetDeg },
+      pitchOffsetDeg: carPhys.state.pitchOffsetDeg, rollOffsetDeg: carPhys.state.rollOffsetDeg,
+      heaveM: carPhys.state.heaveM },
       (x, z, refY) => world.heightAt(x, z, refY));
     pos.y = gtr.pose.y;
     carPhys.syncPosition(pos.x, pos.z, pos.y);
