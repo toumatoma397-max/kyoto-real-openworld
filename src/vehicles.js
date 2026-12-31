@@ -197,8 +197,34 @@ export function classifyAlpha(m) {
   return 'opaque';
 }
 
+// 発光の扱い (bikefix2、透摩報告「バイク白く発光してます」):
+// ZX-6Rは全4素材 (Mesh/Engine/Panels/Decal、計335,509面=車体全部) が
+// emissiveFactor=[1,1,1] で、元GLBでは emissiveTexture と組になって
+// いた。KMB4変換で発光テクスチャは落ち、係数だけ残ったため、白い
+// 平坦発光が車体全体に乗り、昼でも夜 (setLights増光) でも白く光って
+// いた。Ferrari 348「Parts」(73%) も同種。ライト素材は車体比で小さい
+// ので、面積比が大きい素材の発光はボディ用とみなして無効化し、小さい
+// 素材 (ヘッド/テールランプ等) の発光だけ残す。
+export const LAMP_EMISSIVE_MAX_SHARE = 0.05;
+export function effectiveEmissive(m, triShare) {
+  if (!m.emissive?.some((c) => c > 0.01)) return [0, 0, 0];
+  // 小面積でも、テクスチャ付きBLEND素材の白発光は発光テクスチャ落ちの
+  // 残り（ZX-6R Decal等）なので無効。無地のライト素材は残す。
+  const droppedEmissiveTex = m.tex >= 0 && m.alpha === 'BLEND'
+    && m.emissive.every((c) => c >= 0.99);
+  return triShare > LAMP_EMISSIVE_MAX_SHARE || droppedEmissiveTex
+    ? [0, 0, 0] : m.emissive;
+}
+
 // 素材をPlayCanvas素材へ。発光素材はライト点灯で増光できるよう保持する
 function buildMaterials(pc, app, header, images, vehicleId) {
+  const triByMat = header.mats.map(() => 0);
+  let triTotal = 0;
+  for (const p of header.parts) {
+    const tris = p.ni / 3;
+    triTotal += tris;
+    if (p.m >= 0) triByMat[p.m] += tris;
+  }
   const textures = images.map((img) => {
     const t = new pc.Texture(app.graphicsDevice, {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
@@ -209,7 +235,7 @@ function buildMaterials(pc, app, header, images, vehicleId) {
   });
   const emissiveMats = [];
   const paintOverride = MATERIAL_PAINT[vehicleId] || {};
-  const mats = header.mats.map((m) => {
+  const mats = header.mats.map((m, mi) => {
     const ov = paintOverride[m.name];
     const mat = new pc.StandardMaterial();
     mat.useMetalness = true;
@@ -220,9 +246,10 @@ function buildMaterials(pc, app, header, images, vehicleId) {
     mat.gloss = Math.max(0.08, 1 - (ov ? ov.rough : m.rough));
     mat.cull = pc.CULLFACE_NONE; // 裏面も描く (車体に隠れた面の透け防止)
     mat.twoSidedLighting = true;
-    if (m.emissive.some((c) => c > 0.01)) {
-      mat.emissive = new pc.Color(...m.emissive);
-      emissiveMats.push({ mat, base: m.emissive });
+    const emissive = effectiveEmissive(m, triTotal ? triByMat[mi] / triTotal : 0);
+    if (emissive.some((c) => c > 0.01)) {
+      mat.emissive = new pc.Color(...emissive);
+      emissiveMats.push({ mat, base: emissive });
     }
     // garagefix1: BLENDでも色alpha=1の素材 (Huracán lambert15/16SG等、
     // ボディ178k面) を半透明扱いにすると depthWrite=false で描画順序が

@@ -25,12 +25,17 @@ assert.equal(snowFrictionScale(0), 1);
 assert.ok(snowFrictionScale(1) < 0.65);
 console.log('PASS snow');
 
-// nosnowcap1: 車体の雪付着（白い塊）は削除、路面積雪・タイヤ跡・雪しぶきは維持
+// nosnowcap1: 車体の雪付着は削除。bikefix2: タイヤ跡・雪煙も仕様ごと削除
+// （白い帯）。降雪・路面積雪・雪摩擦・接地AOは維持。
 {
   const { readFileSync } = await import('node:fs');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const snow = readFileSync(new URL('../src/snow.js', import.meta.url), 'utf8');
   assert.ok(!main.includes('snowCap'), 'vehicle snow cap removed');
-  assert.ok(main.includes('createTireTracks') && main.includes('createSnowSpray'),
-    'tire tracks and snow spray kept');
+  assert.ok(!main.includes('TireTracks') && !main.includes('SnowSpray')
+    && !snow.includes('createTireTracks') && !snow.includes('createSnowSpray'),
+    'tire tracks and snow spray deleted');
+  assert.ok(main.includes('createGroundAO') && main.includes('snowFrictionScale'),
+    'ground AO and snow friction kept');
 }
-console.log('nosnowcap1 PASS');
+console.log('nosnowcap1+bikefix2 PASS');

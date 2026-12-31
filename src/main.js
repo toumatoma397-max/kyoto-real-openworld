@@ -18,13 +18,13 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=garagefix1';
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=bikefix2';
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehsp1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
-  createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
+  createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=garagefix1';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
@@ -684,10 +684,8 @@ person.load();
 let walkMode = false;
 let walkSpeed = 0;
 let parkedBike = null; // 徒歩中のバイク駐車位置
-// nosnowcap1（透摩指示「雪の時に車の白いやついらん」）: 車体の雪付着は削除。
-// 路面の積雪・タイヤ跡・雪しぶきは維持。
-const tireTracks = createTireTracks(pc, app);
-const snowSpray = createSnowSpray(pc, app);
+// nosnowcap1: 車体の雪付着は削除。bikefix2（透摩指示「この仕様いらん
+// から削除」）: タイヤ跡・雪煙も仕様ごと削除。降雪・路面積雪・摩擦は維持。
 const groundAO = createGroundAO(pc, app);
 let carId = resolveCarId(new URLSearchParams(location.search),
   (() => { try { return localStorage.getItem('kr-car-model'); } catch { return null; } })());
@@ -1965,22 +1963,7 @@ app.on('update', (dt) => {
       !inCar() && (input.brake || app.keyboard.isPressed(pc.KEY_S) || app.keyboard.isPressed(pc.KEY_DOWN)));
   }
   updateMultiplayer(rawDt);
-  { // 雪: タイヤ跡・雪煙・AO接地影・カラーグレーディング（露出微調整）
-    const nowSec = performance.now() / 1000;
-    if (snowCover > 0.25 && !walkMode && Math.abs(speed) > 0.8) {
-      const groundAt = (x, z) => world.heightAt(x, z, pos.y);
-      if (inCar()) {
-        tireTracks.add(pos.x, pos.z, heading, 0.11, -0.8, groundAt, nowSec);
-        tireTracks.add(pos.x, pos.z, heading, 0.11, 0.8, groundAt, nowSec);
-      } else {
-        tireTracks.add(pos.x, pos.z, heading, 0.08, 0, groundAt, nowSec);
-      }
-    }
-    tireTracks.update(nowSec);
-    snowSpray.update(rawDt, {
-      active: snowCover > 0.2 && !walkMode,
-      x: pos.x, y: pos.y, z: pos.z, headingDeg: heading, speed, camera,
-    });
+  { // 雪: AO接地影・カラーグレーディング（露出微調整）。タイヤ跡・雪煙は削除済み
     groundAO.update(pos.x, pos.y, pos.z, heading,
       inCar() ? 5.2 : walkMode ? 1.1 : 2.6,
       inCar() ? 2.6 : walkMode ? 1.1 : 1.5,

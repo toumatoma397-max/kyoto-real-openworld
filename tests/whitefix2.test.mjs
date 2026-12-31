@@ -16,14 +16,14 @@ assert.ok(main.includes('material.diffuseVertexColor = true'), 'diffuse vertex c
 // whitefix1の地形明るさは変えない
 assert.ok(main.includes('* (terrain ? 1.6 : 1)'), 'terrain brightness kept');
 assert.ok(main.includes('c = c * 0.75 + lum * 0.25'), 'terrain grey shift kept');
-// 街灯glow・雪跡/雪煙の頂点アルファ
+// 街灯glowの頂点アルファ（雪跡/雪煙はbikefix2で仕様ごと削除）
 assert.ok(main.includes("opacityVertexColorChannel: 'a'"), 'glow vertex alpha');
-assert.equal((snow.match(/opacityVertexColor = true/g) || []).length, 2,
-  'snow tracks/spray vertex alpha');
+assert.ok(!snow.includes('createTireTracks') && !snow.includes('createSnowSpray'),
+  'snow tracks/spray deleted in bikefix2');
 // 葉カード素材は明示的に頂点色
 assert.ok(treesReal.includes('m.diffuseVertexColor = true'), 'leaf card vertex color');
 // 頂点色を使う主要素材が diffuse 白 + vertexColors の組になっていること
 for (const kind of ['canopy', 'sign', 'marking', 'signalLamp', 'bank', 'detail'])
   assert.ok(new RegExp(`${kind}:.*vertexColors: true`).test(main), `${kind} vertexColors`);
-assert.ok(index.includes('main.js?v=whitefix2'), 'cache bust');
+assert.ok(index.includes('main.js?v=bikefix2'), 'cache bust');
 console.log('whitefix2 ok');
