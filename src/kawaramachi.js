@@ -80,7 +80,7 @@ function facing(e, near) {
   return null;
 }
 
-function edgesOf(ring) {
+export function edgesOf(ring) {
   const r = signed(ring) > 0 ? ring : [...ring].reverse();
   const out = [];
   r.forEach(([ax, az], i) => {
@@ -108,10 +108,10 @@ export function planKawaramachi(world) {
   return { corners, fronts, plainIds: plain, facilitySkipIds: facility };
 }
 
-const mesh = () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] });
+export const mesh = () => ({ positions: [], normals: [], uvs: [], colors: [], indices: [] });
 // 色は見た目(sRGB)で指定する。エンジンは頂点色を一段暗く扱うため補正して入れる
 const lift = (v) => Math.pow(v, 1 / 2.2);
-function quad(m, a, b, c, d, n, col) {
+export function quad(m, a, b, c, d, n, col) {
   const q = m.positions.length / 3;
   const rgb = col.map(lift);
   for (const p of [a, b, c, d]) {
@@ -120,12 +120,12 @@ function quad(m, a, b, c, d, n, col) {
   m.indices.push(q, q + 1, q + 2, q, q + 2, q + 3);
 }
 // 辺に沿った面: 沿い位置s0..s1、高さy0..y1、壁からの出o
-function face(m, e, s0, s1, y0, y1, o, col) {
+export function face(m, e, s0, s1, y0, y1, o, col) {
   const P = (s, y) => [e.ax + e.tx * s + e.nx * o, y, e.az + e.tz * s + e.nz * o];
   quad(m, P(s0, y0), P(s1, y0), P(s1, y1), P(s0, y1), [e.nx, 0, e.nz], col);
 }
 // 水平の張り出し（上面・下面・先端）
-function ledge(m, e, s0, s1, y, depth, thick, col) {
+export function ledge(m, e, s0, s1, y, depth, thick, col) {
   const P = (s, yy, o) => [e.ax + e.tx * s + e.nx * o, yy, e.az + e.tz * s + e.nz * o];
   quad(m, P(s0, y + thick, 0), P(s0, y + thick, depth), P(s1, y + thick, depth), P(s1, y + thick, 0), [0, 1, 0], col);
   quad(m, P(s0, y, depth), P(s0, y, 0), P(s1, y, 0), P(s1, y, depth), [0, -1, 0], col);

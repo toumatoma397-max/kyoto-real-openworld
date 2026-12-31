@@ -25,7 +25,8 @@ import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
-import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=kawara1';
+import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
+import { planTakase, buildTakase } from './takase.js?v=takase1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -333,14 +334,23 @@ function refreshHorizon(center) {
 }
 // 施設詳細化（facility.js、OSM明示タグの実在施設のみ。推定施設は生成しない）
 // 四条河原町の精密制作（kawaramachi.js）。?kawara=off で従来表示と比較できる
-let kawaraPlan = null;
+let kawaraPlan = null, takasePlan = null;
 const KAWARA_MAT = Object.assign(mat(1, 1, 1), { diffuseVertexColor: true, cull: pc.CULLFACE_NONE });
 KAWARA_MAT.update();
 function addKawaramachi(w, points) {
-  if (!kawaraPlan || world !== w || !kawaraPlan.plainIds.size) return;
-  const built = buildKawaramachi(w, kawaraPlan, points);
-  const e = addMesh(built.kinds.kawaramachi, KAWARA_MAT, 'kawaramachi', true);
+  if (!kawaraPlan || world !== w) return;
+  if (kawaraPlan.plainIds.size) {
+    const built = buildKawaramachi(w, kawaraPlan, points);
+    const e = addMesh(built.kinds.kawaramachi, KAWARA_MAT, 'kawaramachi', true);
+    if (e) windowEntities.push(e);
+  }
+  // 高瀬川・木屋町（takase.js）。桜はreal葉カード（アトラス桜セル）で描く
+  if (!takasePlan?.segs.length) return;
+  const river = buildTakase(w, takasePlan, seasonNow);
+  const e = addMesh(river.kinds.takase, KAWARA_MAT, 'takase', true);
   if (e) windowEntities.push(e);
+  const leaf = addMesh(river.kinds.takaseLeaf, leafCardMaterial(), 'takase_sakura', true);
+  if (leaf) windowEntities.push(leaf);
 }
 const facilityLoader = createFacilityLoader();
 let facilityEntities = [], facilityToken = 0;
@@ -377,7 +387,8 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   addChunks(world.chunks, MATS);
   const cityDetail = new URLSearchParams(location.search).get('city') !== 'plain';
   kawaraPlan = new URLSearchParams(location.search).get('kawara') === 'off' ? null : planKawaramachi(world);
-  addChunks(buildBuildings(world, CHUNK, { plainIds: kawaraPlan?.plainIds, detail: cityDetail, quality: mode, skipIds: landmarkSkipIds(world) }).chunks,
+  takasePlan = kawaraPlan ? planTakase(world, kawaraPlan.plainIds) : null;
+  addChunks(buildBuildings(world, CHUNK, { plainIds: kawaraPlan ? new Set([...kawaraPlan.plainIds, ...(takasePlan?.plainIds ?? [])]) : undefined, detail: cityDetail, quality: mode, skipIds: landmarkSkipIds(world) }).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
       roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2],
       detail: fx.detail, detailDark: fx.detailDark,

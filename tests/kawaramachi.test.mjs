@@ -43,3 +43,31 @@ assert.equal(fp.plainIds.size, 0);
 assert.equal(buildKawaramachi(far, fp).kinds.kawaramachi.indices.length, 0);
 assert.ok(buildKawaramachi(world, plan, []).kinds.kawaramachi.indices.length > 0);
 console.log('kawaramachi.test PASS', JSON.stringify({ corners: built.stats.corners, fronts: built.stats.fronts, tris: m.indices.length / 3 }));
+
+// 高瀬川・木屋町（takase1）＋桜はreal葉カード（透摩指示でスケスケ解消）
+const { planTakase, buildTakase, SAKURA_CARDS_PER_TREE } = await import('../src/takase.js');
+const tp = planTakase(world, plan.plainIds);
+assert.ok(tp.segs.length > 10 && tp.crossings.length > 0, 'takase river and bridges found');
+assert.ok(tp.buildings.every((x) => !plan.plainIds.has(id(x.b))), 'no double drawing with kawaramachi');
+for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+  const t = buildTakase(world, tp, season);
+  assert.ok(t.kinds.takase.positions.every(Number.isFinite), season);
+  assert.ok(t.kinds.takaseLeaf.positions.every(Number.isFinite), season);
+  assert.equal(t.kinds.takaseLeaf.colors.length / 4, t.kinds.takaseLeaf.positions.length / 3);
+  if (season === 'winter') {
+    assert.equal(t.kinds.takaseLeaf.indices.length, 0, 'winter sakura is bare branches');
+    assert.equal(t.stats.sakuraCards, 0);
+  } else {
+    // real葉カード: 桜1本220枚で樹冠を密に埋める。UVはアトラスの桜セル（列1）内
+    assert.ok(t.stats.sakuraCards >= SAKURA_CARDS_PER_TREE * 20, `sakura cards ${t.stats.sakuraCards}`);
+    assert.equal(t.kinds.takaseLeaf.indices.length / 6, t.stats.sakuraCards);
+    const us = t.kinds.takaseLeaf.uvs.filter((_, i) => i % 2 === 0);
+    assert.ok(us.every((u) => u >= 0.2 && u <= 0.4), 'sakura UV in cherry atlas cell');
+  }
+  console.log('takase', season, JSON.stringify({ ...t.stats, tris: t.kinds.takase.indices.length / 3, leafTris: t.kinds.takaseLeaf.indices.length / 3 }));
+}
+assert.equal(buildTakase(far, planTakase(far)).kinds.takase.indices.length, 0);
+assert.equal(buildTakase(far, planTakase(far), 'spring').kinds.takaseLeaf.indices.length, 0);
+const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+assert.ok(mainSrc.includes("from './takase.js?v=takase1'"), 'takase wired');
+assert.ok(mainSrc.includes('leafCardMaterial()') && mainSrc.includes("'takase_sakura'"), 'sakura uses real leaf-card material');
