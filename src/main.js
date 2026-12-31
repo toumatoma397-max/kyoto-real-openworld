@@ -40,7 +40,7 @@ import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
 import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=phase4';
-import { createGameState, formatMoney } from './core/game-state.js?v=phase4';
+import { createGameState, formatMoney } from './core/game-state.js?v=phase6';
 import { createCustomUI } from './custom/custom-ui.js?v=phase4';
 import { applyCustomVisual } from './custom/custom-apply.js?v=phase4';
 import { tuneCarParams, tuneBikeParams, exhaustAudioScale, customSummary }
@@ -48,15 +48,15 @@ import { tuneCarParams, tuneBikeParams, exhaustAudioScale, customSummary }
 import { nearestFacilities, nearestFacilityText, bearingLabel }
   from './player/facility-info.js?v=phase5';
 import { createActionPanel } from './player/action-panel.js?v=phase5';
-import { createPhotoMode } from './player/photo-mode.js?v=phase5';
+import { createExplorePanel } from './explore/explore-ui.js?v=phase6';
 import { canUseVehicle, accessDeniedMessage, firstOwnedModel }
   from './vehicles/vehicle-access.js?v=phase3';
 import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=vehadd1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
-import { createMinimap } from './minimap.js?v=batch1';
-import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
+import { createMinimap } from './minimap.js?v=phase6';
+import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=phase6';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
 import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=vehadd1';
@@ -185,6 +185,7 @@ createGameState().then((gs) => {
   refreshGarageOccupants(); // 所有車両だけを駐車場へ並べ直す
   applyOwnershipStart(); // Phase 3: 未所有車両に乗った開始状態を是正
   refreshCustomAll(); // Phase 4: 保存済みカスタムを見た目・物理・音へ反映
+  checkDiscovery(); // Phase 6: 開始位置のスポットも即発見する
 }).catch(() => { walletEl.textContent = 'セーブ読込失敗'; });
 // 離脱時に保存 (自動保存は15秒周期。iOSでタブが落ちても統計を残す)
 addEventListener('pagehide', () => { gameState?.saveNow(); });
@@ -656,6 +657,7 @@ const minimap = createMinimap({
   zoomOut: document.getElementById('mapZoomOut'),
   fetchTile: (cx, cz) => (city.ready() ? city.getTile(cx, cz) : Promise.resolve(null)),
   onTap: () => { if (bigmap) bigmap.open(pos, heading, destination); },
+  getSpots: () => gameState?.spotMarkers() || [], // Phase 6
 });
 let centerTile = { cx: 0, cz: 0 };
 let loadingTile = null;
@@ -2170,6 +2172,7 @@ bigmap = createBigMap({
   stations: STATIONS,
   onSetDestination: setDestination,
   onClose: () => {},
+  getSpots: () => gameState?.spotMarkers() || [], // Phase 6
 });
 if (destination) setDestination(destination);
 
@@ -2235,52 +2238,30 @@ const actionPanel = createActionPanel({
 document.getElementById('actionBtn')?.addEventListener('pointerdown', (e) => {
   e.preventDefault(); actionPanel.open();
 });
-// フォトモード: 一時停止+自由カメラ。時間・天候は一時変更で、
-// 終了時に元の設定へ戻す (端末保存は書き換えない)。
-let photoSavedPresets = null;
-const photoMode = createPhotoMode({
-  getTarget: () => pos,
-  getTimeLabel: () => TIME_LABELS[timePreset],
-  getWeatherLabel: () => WEATHER_LABELS[weatherPreset],
-  onTimeCycle() {
-    timePreset = nextPreset(TIME_PRESETS, timePreset);
-    refreshTimeWeather();
-  },
-  onWeatherCycle() {
-    weatherPreset = nextPreset(WEATHER_PRESETS, weatherPreset);
-    engineAudio.setRain(rainIntensityForWeather(weatherPreset));
-    refreshTimeWeather();
-  },
-  onEnter() {
-    photoSavedPresets = { timePreset, weatherPreset };
-    engineAudio.update(0, false); // 一時停止中はエンジン音を止める
-  },
-  onExit() {
-    if (photoSavedPresets) {
-      timePreset = photoSavedPresets.timePreset;
-      weatherPreset = photoSavedPresets.weatherPreset;
-      photoSavedPresets = null;
-      timeBtn.textContent = `時間：${TIME_LABELS[timePreset]}`;
-      weatherBtn.textContent = `天候：${WEATHER_LABELS[weatherPreset]}`;
-      engineAudio.setRain(rainIntensityForWeather(weatherPreset));
-      refreshTimeWeather();
-    }
-    snapCameraBehind(inCar() ? 9.8 : 5.76, inCar() ? 2.9 : 1.935);
-  },
-  capture: async () => {
-    try {
-      app.render(); // 直後の描画結果を同期的に画像化する
-      // toBlob は非同期で描画バッファが消えるため toDataURL を使う
-      const dataUrl = canvas.toDataURL('image/png');
-      const blob = await (await fetch(dataUrl)).blob();
-      return blob.size > 0 ? blob : null;
-    } catch { return null; }
-  },
+// ---- Phase 6 京都探索 ----
+// 実在スポットへ近づくと発見を記録して通知する。判定は0.5秒間引き
+// (placeTimer と同じ周期) で、スポット一覧UI・全体/ミニマップ表示と
+// セーブ連携を持つ。未発見は既定でヒントのみ (名前を伏せる)。
+const explorePanel = createExplorePanel({
+  getView: () => gameState?.explorationView(pos.x, pos.z) || null,
+  onDestination: (s) => setDestination({ x: s.x, z: s.z,
+    label: s.discovered ? s.name : '未発見スポット' }),
+  onToggleFavorite: (id) => gameState?.toggleSpotFavorite(id),
+  onHintMode: (mode) => { gameState?.setHintMode(mode); minimap.refreshSpots(); },
 });
-document.getElementById('photoBtn')?.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  photoMode.open(heading + 180);
+document.getElementById('exploreBtn')?.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); checkDiscovery(); explorePanel.open();
 });
+function checkDiscovery() {
+  if (!gameState) return;
+  const found = gameState.checkDiscovery(pos.x, pos.z);
+  if (!found.length) return;
+  const view = gameState.explorationView(pos.x, pos.z);
+  showToast(`★ 発見: ${found.map((s) => s.name).join('・')}`
+    + `（探索率 ${Math.round(view.rate * 100)}% ${view.found}/${view.total}）`);
+  minimap.refreshSpots();
+  gameState.saveNow();
+}
 // ---- 濡れ路面 ----
 let wetness = weatherPreset === 'rain' ? 0.6 : 0, wetApplied = -1;
 let snowCover = weatherPreset === 'snow' ? 0.55 : 0, snowApplied = -1;
@@ -2309,12 +2290,11 @@ app.on('update', (dt) => {
   dt = Math.min(dt, 0.05);
   if (!world) return;
   if (pendingOwnedSummon) { pendingOwnedSummon = false; summonCar(); }
-  if (photoMode.isOpen) { // フォトモード: 一時停止+自由カメラ
+  if (actionPanel.isOpen) { // 周辺・目的地パネル表示中は走行入力停止
     applyTimeWeather(rawDt);
-    photoMode.updateCamera(camera);
     return;
   }
-  if (actionPanel.isOpen) { // 周辺・目的地パネル表示中は走行入力停止
+  if (explorePanel.isOpen) { // 探索パネル表示中は走行入力停止
     applyTimeWeather(rawDt);
     return;
   }
@@ -2511,7 +2491,7 @@ app.on('update', (dt) => {
     }
   }
   placeTimer += rawDt;
-  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); updateFacilityHud(); }
+  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); updateFacilityHud(); checkDiscovery(); }
 
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする

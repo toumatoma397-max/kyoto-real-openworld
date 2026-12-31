@@ -80,6 +80,6 @@ assert(main.includes('carModels.get(id)'), 'lazy car load');
 assert(main.includes('isKmbBike(id) && !kmbBikeModels.has(id)'),
   'lazy kmb bike load (vehicles43 generalized)');
 assert(main.includes('VEHICLE_CREDITS'), 'credits in settings');
-assert(index.includes('main.js?v=phase5'), 'cache bust');
+assert(index.includes('main.js?v=phase6'), 'cache bust');
 assert(index.includes('3Dモデル各作者（CC BY 4.0）'), 'credit line (garage1 shortened, CC BY kept)');
 console.log('vehicles ok');

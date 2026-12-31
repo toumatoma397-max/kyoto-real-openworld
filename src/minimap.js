@@ -23,7 +23,8 @@ export function worldToMap(x, z, px, pz, range, cx, cy, radiusPx) {
 
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 6, service: 4, track: 3, path: 2, footway: 2, cycleway: 2.5, pedestrian: 4, living_street: 5 };
 
-export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile, onTap }) {
+export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile, onTap,
+  getSpots = null }) {
   const g = canvas.getContext('2d');
   let range = 200;
   let destination = null;
@@ -179,6 +180,23 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile, onTap
         g.shadowBlur = 0;
       }
     }
+    // Phase 6 探索スポット: 発見済み=金色点、未発見=灰色? (名前なし)
+    for (const sp of getSpots?.() || []) {
+      if (!inView(sp.x, sp.z)) continue;
+      const [mx, my] = worldToMap(sp.x, sp.z, pos.x, pos.z, range, cx, cy, R);
+      if (Math.hypot(mx - cx, my - cy) > R - 8) continue;
+      if (sp.discovered) {
+        g.fillStyle = sp.favorite ? '#ff8ac2' : '#ffd34d';
+        g.beginPath(); g.arc(mx, my, 5, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1.5; g.stroke();
+      } else {
+        g.fillStyle = 'rgba(210,210,210,0.9)';
+        g.beginPath(); g.arc(mx, my, 6, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#333'; g.font = 'bold 9px system-ui,sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('?', mx, my);
+      }
+    }
     // 半径リング
     g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1;
     g.beginPath(); g.arc(cx, cy, R / 2, 0, Math.PI * 2); g.stroke();
@@ -228,6 +246,7 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile, onTap
     getRange: () => range,
     setRange,
     markDirty: () => { dirty = true; },
+    refreshSpots: () => { dirty = true; }, // Phase 6 発見直後の再描画
     setDestination: (dest) => { destination = dest; dirty = true; },
     update(dt, pos, heading, world) {
       timer += dt;

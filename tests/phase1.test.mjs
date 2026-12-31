@@ -180,8 +180,8 @@ for (const o of BIKE_OPTIONS) {
 }
 
 // 既存ゲームとの接続: 所有表示・所持金表示・統計記録・版数
-assert.ok(index.includes('main.js?v=phase5'), 'cache bust');
-assert.ok(main.includes("from './core/game-state.js?v=phase4'"));
+assert.ok(index.includes('main.js?v=phase6'), 'cache bust');
+assert.ok(main.includes("from './core/game-state.js?v=phase6'"));
 assert.ok(main.includes('getOwnership'), 'カタログへ所有状態を渡す');
 assert.ok(main.includes('recordDriving'), '走行統計を記録する');
 assert.ok(main.includes('walletHud'), '所持金HUD');

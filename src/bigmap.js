@@ -29,7 +29,8 @@ export const hasArrived = (pos, dest) => !!dest && Math.hypot(dest.x - pos.x, de
 const ROAD_W = { motorway: 14, trunk: 12, primary: 10, secondary: 8, tertiary: 7, unclassified: 6, residential: 6, service: 4, track: 3, path: 2, footway: 2, cycleway: 2.5, pedestrian: 4, living_street: 5 };
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary']);
 
-export function createBigMap({ fetchTile, stations = [], onSetDestination, onClose } = {}) {
+export function createBigMap({ fetchTile, stations = [], onSetDestination, onClose,
+  getSpots = null } = {}) {
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;inset:0;z-index:40;display:none;background:#1d2b22;touch-action:none';
   const canvas = document.createElement('canvas');
@@ -137,6 +138,37 @@ export function createBigMap({ fetchTile, stations = [], onSetDestination, onClo
         g.shadowColor = '#000'; g.shadowBlur = 3;
         g.fillText(st.name, mx + 7, my);
         g.shadowBlur = 0;
+      }
+    }
+    // Phase 6 探索スポット: 発見済み=金色★+名前、未発見=灰色? (名前なし)
+    // getSpots は main が探索状態から作るマーカー一覧を返す。
+    for (const sp of getSpots?.() || []) {
+      const [mx, my] = worldToScreen(sp.x, sp.z, view);
+      if (mx < -40 || mx > w + 40 || my < -40 || my > h + 40) continue;
+      if (sp.discovered) {
+        g.fillStyle = sp.favorite ? '#ff8ac2' : '#ffd34d';
+        g.font = 'bold 15px system-ui,sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.shadowColor = '#000'; g.shadowBlur = 3;
+        g.fillText('★', mx, my);
+        if (view.radius <= 3000 && sp.label) {
+          g.fillStyle = '#fff'; g.font = '11px system-ui,sans-serif';
+          g.textAlign = 'left';
+          g.fillText(sp.label, mx + 9, my);
+        }
+        g.shadowBlur = 0;
+      } else {
+        g.fillStyle = 'rgba(200,200,200,0.85)';
+        g.beginPath(); g.arc(mx, my, 7, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#333'; g.font = 'bold 10px system-ui,sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('?', mx, my);
+        if (view.radius <= 3000 && sp.label) {
+          g.fillStyle = '#ddd'; g.font = '11px system-ui,sans-serif';
+          g.textAlign = 'left'; g.shadowColor = '#000'; g.shadowBlur = 3;
+          g.fillText(sp.label, mx + 9, my);
+          g.shadowBlur = 0;
+        }
       }
     }
     const drawPin = (p, color) => {

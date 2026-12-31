@@ -2,14 +2,18 @@
 // セーブを束ね、main.js / catalog.js はここ経由で触る。
 // 物理・操作・カメラには関与しない。
 import { GAME_CONFIG } from '../config/game-config.js?v=phase4';
-import { createSaveManager } from './save-manager.js?v=phase3';
-import { recordDriving } from './player-data.js?v=phase3';
+import { createSaveManager } from './save-manager.js?v=phase6';
+import { recordDriving } from './player-data.js?v=phase6';
 import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase3';
 import { addOwnedVehicle, removeOwnedVehicle, findOwnedByModel,
   isModelOwned, ownedCount } from '../vehicles/vehicle-ownership.js?v=phase3';
 import { priceOf, sellPriceOf } from '../economy/vehicle-prices.js?v=phase3';
 import { planCustomChange, planCustomReset, normalizeCustom }
   from '../custom/custom-catalog.js?v=phase4';
+import { discoverSpot, toggleSpotFavorite, spotsInRange,
+  discoveredCount, explorationRate, regionProgress, spotListView,
+  spotMarkers, HINT_MODES } from '../explore/exploration.js?v=phase6';
+import { SPOTS } from '../explore/spots.js?v=phase6';
 
 export const formatMoney = (yen) => `¥${Math.round(yen).toLocaleString('ja-JP')}`;
 
@@ -166,6 +170,40 @@ export async function createGameState(opts = {}) {
       dirty = true;
       return { ok: true, vehicle: v, custom: plan.custom,
         cost: plan.cost, balance: player.money };
+    },
+    // Phase 6 京都探索: 現在位置の発見判定。新たに発見したスポット
+    // 一覧を返す (通知は main 側)。報酬は Phase 7 で接続する。
+    checkDiscovery(x, z, now = Date.now()) {
+      const found = [];
+      for (const { spot } of spotsInRange(player.exploration, x, z)) {
+        const s = discoverSpot(player.exploration, spot.id, now);
+        if (s) found.push(s);
+      }
+      if (found.length) dirty = true;
+      return found;
+    },
+    explorationView(x = 0, z = 0) {
+      const ex = player.exploration;
+      return {
+        found: discoveredCount(ex), total: SPOTS.length,
+        rate: explorationRate(ex), hintMode: ex.hintMode,
+        regions: Object.fromEntries(['kameoka', 'kyoto', 'nantan', 'kyotanba']
+          .map((r) => [r, regionProgress(ex, r)])),
+        spots: spotListView(ex, x, z),
+        wallet: formatMoney(player.money),
+      };
+    },
+    spotMarkers: () => spotMarkers(player.exploration),
+    toggleSpotFavorite(id) {
+      const r = toggleSpotFavorite(player.exploration, id);
+      if (r !== null) dirty = true;
+      return r;
+    },
+    setHintMode(mode) {
+      if (!HINT_MODES.includes(mode)) return false;
+      player.exploration.hintMode = mode;
+      dirty = true;
+      return true;
     },
     recordDriving(sample) {
       recordDriving(player, sample);

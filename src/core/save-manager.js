@@ -3,8 +3,8 @@
 // 保存時は直前のデータをバックアップへ退避し、読込で壊れていたら
 // 元データを破損退避キーへ移して初期データで起動する。
 import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
-import { createInitialPlayerData } from './player-data.js?v=phase3';
-import { parsePlayerData } from './data-migration.js?v=phase3';
+import { createInitialPlayerData } from './player-data.js?v=phase6';
+import { parsePlayerData } from './data-migration.js?v=phase6';
 
 const KEYS = {
   main: 'main', backup: 'backup', corrupt: 'corrupt',

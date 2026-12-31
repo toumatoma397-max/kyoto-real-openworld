@@ -1,14 +1,11 @@
 // phase5: プレイヤー行動 (施設情報・駐車/ガレージ導線・目的地統合・
-// フォトモード)
+// 写真機能は削除済み)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import {
   FACILITY_LABELS, facilityLabel, bearingLabel,
   nearestFacilities, nearestFacilityText,
 } from '../src/player/facility-info.js';
-import {
-  photoCameraPose, clampPhotoDist, clampPhotoPitch,
-} from '../src/player/photo-mode.js';
 import { FACILITY_CATS } from '../src/facility.js';
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -54,33 +51,19 @@ assert.equal(bearingLabel(0, -100, 180), '後方');
   assert.equal(nearestFacilityText(data, 5000, 5000, 0), '');
 }
 
-// フォトカメラ: 距離・ピッチの制限、注視点は対象
-{
-  const pose = photoCameraPose({ x: 10, y: 5, z: 20 }, 0, 14, 9);
-  assert.ok(Math.abs(Math.hypot(pose.pos[0] - 10, pose.pos[2] - 20)
-    - 9 * Math.cos(14 * Math.PI / 180)) < 0.01);
-  assert.deepEqual(pose.look, [10, 6, 20]);
-  assert.equal(photoCameraPose({ x: 0, y: 0, z: 0 }, 0, 90, 500).dist, 60);
-  assert.equal(clampPhotoDist(1), 2);
-  assert.equal(clampPhotoPitch(90), 70);
-  assert.equal(clampPhotoPitch(-30), -10);
-}
-
 // main統合: 施設HUD・行動パネル・フォトモード・目的地統合・版数
-assert.ok(index.includes('main.js?v=phase5'), 'cache bust phase5');
+assert.ok(index.includes('main.js?v=phase6'), 'cache bust phase5');
 assert.ok(index.includes('id="actionBtn"'), 'action button');
-assert.ok(index.includes('id="photoBtn"'), 'photo button');
+assert.ok(!index.includes('id="photoBtn"'), 'photo button removed');
 assert.ok(main.includes("from './player/facility-info.js?v=phase5'"));
 assert.ok(main.includes("from './player/action-panel.js?v=phase5'"));
-assert.ok(main.includes("from './player/photo-mode.js?v=phase5'"));
+assert.ok(!main.includes('photo-mode'), 'photo mode removed');
 assert.ok(main.includes('lastFacilityData = data'), 'facility data kept');
 assert.ok(main.includes('updateFacilityHud'), 'facility HUD');
 assert.ok(main.includes('onFacilityDestination'), 'facility destination');
 assert.ok(main.includes('onGarageDestination'), 'garage destination');
 assert.ok(main.includes('onParkedDestination'), 'parked destination');
-assert.ok(main.includes('photoMode.isOpen'), 'photo pause in loop');
-assert.ok(main.includes('photoSavedPresets'), 'photo restores presets');
-assert.ok(main.includes('canvas.toDataURL'), 'photo capture');
+assert.ok(!main.includes('photoMode'), 'photo mode not in loop');
 // 既存の降車・徒歩・乗車・ガレージ導線は維持
 assert.ok(main.includes('function dismountBike'));
 assert.ok(main.includes('function alightCar'));

@@ -3,6 +3,7 @@
 // 保存方法は save-manager.js、形式の移行は data-migration.js。
 import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
 import { createGarage, addOwnedVehicle } from '../vehicles/vehicle-ownership.js?v=phase3';
+import { createExploration } from '../explore/exploration.js?v=phase6';
 
 let seq = 0;
 export function newPlayerId(now = Date.now()) {
@@ -28,6 +29,7 @@ export function createInitialPlayerData(opts = {}) {
     },
     transactions: [], // 取引履歴 (transaction-manager.js)
     driveRewardKm: 0, // 走行距離報酬を受け取った累計km (Phase 3)
+    exploration: createExploration(), // Phase 6 京都探索 (発見・お気に入り)
     save: { createdAt: now, updatedAt: now, saveCount: 0 },
   };
   const added = addOwnedVehicle(player, GAME_CONFIG.initialVehicleModelId, {
