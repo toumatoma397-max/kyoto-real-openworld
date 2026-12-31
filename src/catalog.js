@@ -1,0 +1,266 @@
+// 車両カタログ (catalog1): ChatGPT「車両選択方法」計画の3Dガレージ＋カタログ方式。
+// カテゴリー(車/バイク) → 横スワイプ一覧 → 詳細(360度回転・スペック) → 乗車。
+// 全車種を最初から選択でき、お気に入りと最後に乗っていた車両は端末保存。
+// プレビューは選択中1台だけ読み込む (全車原寸同時読み込みはしない)。
+// 駐車場引き出し・どこでも呼び出し・クレジット一覧は main.js 側にそのまま残す。
+
+export const CATALOG_STAGE = { x: 0, y: 0, z: 10000 };
+
+export function formatSpecs(kind, spec) {
+  if (!spec) return [];
+  const rows = [];
+  if (spec.grade) rows.push(['グレード', spec.grade]);
+  if (kind === 'car' && spec.drive) rows.push(['駆動方式', spec.drive]);
+  if (spec.ps) rows.push(['出力', `${spec.ps} PS${spec.label === 'Meshyバイク' ? '（推定）' : ''}`]);
+  if (spec.mass) rows.push(['車重', `${spec.mass} kg${spec.label === 'Meshyバイク' ? '（推定）' : ''}`]);
+  if (spec.zero100) rows.push(['0-100km/h', `${spec.zero100} 秒`]);
+  if (spec.topKmh) rows.push(['最高速', `${spec.topKmh} km/h`]);
+  if (spec.wheelbase) rows.push(['ホイールベース', `${spec.wheelbase.toFixed(3)} m`]);
+  return rows;
+}
+
+export function nextIndex(index, delta, length) {
+  if (!length) return 0;
+  return ((index + delta) % length + length) % length;
+}
+
+const FAV_KEY = 'kr-vehicle-favorites';
+function loadFavorites() {
+  try {
+    const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    return new Set(Array.isArray(v) ? v : []);
+  } catch { return new Set(); }
+}
+
+export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
+  carSpecs, bikeSpecs, createPreview, getCurrent, onRide }) {
+  const favorites = loadFavorites();
+  let openState = false;
+  let kind = 'car';
+  let index = 0;
+  let detail = false;
+  let rotY = -35;
+  let previewHolder = null;
+  const pendingDispose = [];
+
+  // ---- 3Dプレビュー舞台 (ワールドから離れた場所に1台だけ置く) ----
+  const stage = new pc.Entity('catalog-stage');
+  stage.setPosition(CATALOG_STAGE.x, CATALOG_STAGE.y, CATALOG_STAGE.z);
+  stage.enabled = false;
+  app.root.addChild(stage);
+  {
+    const floorMat = new pc.StandardMaterial();
+    floorMat.diffuse = new pc.Color(0.16, 0.17, 0.20);
+    floorMat.gloss = 0.35; floorMat.metalness = 0.1; floorMat.update();
+    const floor = new pc.Entity('catalog-floor');
+    floor.addComponent('render', { type: 'cylinder', material: floorMat });
+    floor.setLocalScale(7.5, 0.12, 7.5);
+    floor.setLocalPosition(0, -0.06, 0);
+    stage.addChild(floor);
+    const ringMat = new pc.StandardMaterial();
+    ringMat.diffuse = new pc.Color(0.05, 0.05, 0.06);
+    ringMat.emissive = new pc.Color(0.25, 0.55, 0.95);
+    ringMat.update();
+    const ring = new pc.Entity('catalog-ring');
+    ring.addComponent('render', { type: 'cylinder', material: ringMat });
+    ring.setLocalScale(7.7, 0.05, 7.7);
+    ring.setLocalPosition(0, -0.10, 0);
+    stage.addChild(ring);
+  }
+
+  function disposeEntity(root) {
+    if (!root) return;
+    const stack = [root];
+    const mats = new Set(), texs = new Set();
+    while (stack.length) {
+      const e = stack.pop();
+      for (const c of e.children || []) stack.push(c);
+      for (const mi of e.render?.meshInstances || []) {
+        mi.mesh?.destroy();
+        if (mi.material) mats.add(mi.material);
+      }
+    }
+    for (const m of mats) {
+      for (const k of ['diffuseMap', 'emissiveMap', 'opacityMap', 'normalMap'])
+        if (m[k]) texs.add(m[k]);
+      m.destroy();
+    }
+    for (const t of texs) t.destroy();
+    root.destroy();
+  }
+
+  function clearPreview() {
+    if (!previewHolder) return;
+    const old = previewHolder;
+    previewHolder = null;
+    old.enabled = false;
+    // 読み込み中のモデルが後から部品を足す場合に備え、少し待ってから破棄する
+    pendingDispose.push(old);
+    setTimeout(() => {
+      const i = pendingDispose.indexOf(old);
+      if (i >= 0) pendingDispose.splice(i, 1);
+      disposeEntity(old);
+    }, 6000);
+    while (pendingDispose.length > 3) disposeEntity(pendingDispose.shift());
+  }
+
+  // ---- DOM ----
+  const el = document.createElement('div');
+  el.id = 'vehicleCatalog';
+  el.style.cssText = 'position:fixed;inset:0;z-index:30;display:none;flex-direction:column;'
+    + 'background:linear-gradient(180deg,rgba(8,12,20,.92),rgba(8,12,20,.25) 28%,rgba(8,12,20,.25) 62%,rgba(8,12,20,.94));'
+    + 'color:#fff;font-family:sans-serif;touch-action:none;user-select:none;-webkit-user-select:none';
+  const btnCss = 'border:0;border-radius:999px;background:#fff2;color:#fff;'
+    + 'padding:9px 16px;font-size:15px;font-weight:700;min-height:42px';
+  el.innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px 6px">
+      <button data-cat="car" style="${btnCss}">車</button>
+      <button data-cat="bike" style="${btnCss}">バイク</button>
+      <div style="flex:1"></div>
+      <button data-act="fav" style="${btnCss}">☆ お気に入り</button>
+      <button data-act="close" style="${btnCss}">閉じる</button>
+    </div>
+    <div data-role="stage" style="flex:1;position:relative;min-height:0">
+      <div data-role="specs" style="position:absolute;right:14px;top:8px;display:none;
+        background:rgba(10,14,22,.72);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.7;max-width:46vw"></div>
+      <div data-role="hint" style="position:absolute;left:50%;transform:translateX(-50%);bottom:6px;
+        color:#fffd;font-size:13px;text-shadow:0 1px 3px #000;white-space:nowrap"></div>
+    </div>
+    <div style="padding:4px 14px calc(env(safe-area-inset-bottom) + 12px)">
+      <div data-role="name" style="font-size:24px;font-weight:800;text-align:center;text-shadow:0 2px 6px #000"></div>
+      <div data-role="grade" style="font-size:13px;text-align:center;color:#fffc;margin:2px 0 8px"></div>
+      <div data-role="list" style="display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none"></div>
+      <div style="display:flex;gap:8px;justify-content:center;align-items:center">
+        <button data-act="prev" style="${btnCss}">◀</button>
+        <button data-act="detail" style="${btnCss}">詳細・360度</button>
+        <button data-act="ride" style="${btnCss};background:#c8102e;font-size:17px;padding:11px 26px">乗車</button>
+        <button data-act="next" style="${btnCss}">▶</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const q = (s) => el.querySelector(s);
+  const stageEl = q('[data-role="stage"]');
+  const specsEl = q('[data-role="specs"]');
+  const hintEl = q('[data-role="hint"]');
+  const nameEl = q('[data-role="name"]');
+  const gradeEl = q('[data-role="grade"]');
+  const listEl = q('[data-role="list"]');
+
+  const options = () => (kind === 'car' ? carOptions : bikeOptions);
+  const current = () => options()[index];
+  const specOf = () => (kind === 'car' ? carSpecs : bikeSpecs)[current().id];
+
+  function showPreview() {
+    clearPreview();
+    previewHolder = new pc.Entity('catalog-preview');
+    previewHolder.setLocalEulerAngles(0, rotY, 0);
+    stage.addChild(previewHolder);
+    createPreview(kind, current().id, previewHolder);
+  }
+
+  function refresh(load = true) {
+    const o = current(), spec = specOf();
+    for (const b of el.querySelectorAll('[data-cat]'))
+      b.style.background = b.dataset.cat === kind ? '#c8102e' : '#fff2';
+    q('[data-act="fav"]').textContent = favorites.has(`${kind}:${o.id}`) ? '★ お気に入り' : '☆ お気に入り';
+    nameEl.textContent = `${favorites.has(`${kind}:${o.id}`) ? '★ ' : ''}${o.label}`;
+    gradeEl.textContent = spec?.grade || '';
+    specsEl.style.display = detail ? 'block' : 'none';
+    specsEl.innerHTML = formatSpecs(kind, spec)
+      .map(([k, v]) => `<div><span style="color:#9db8d8">${k}</span>　${v}</div>`).join('');
+    hintEl.textContent = detail ? 'ドラッグで360度回転' : '左右スワイプで車両切替';
+    q('[data-act="detail"]').textContent = detail ? '一覧へ戻る' : '詳細・360度';
+    listEl.innerHTML = '';
+    options().forEach((opt, i) => {
+      const b = document.createElement('button');
+      b.textContent = `${favorites.has(`${kind}:${opt.id}`) ? '★' : ''}${opt.label}`;
+      b.style.cssText = btnCss + `;white-space:nowrap;font-size:13px;padding:7px 12px;min-height:36px;`
+        + (i === index ? 'background:#c8102e' : '');
+      b.addEventListener('click', () => { index = i; refresh(); });
+      listEl.appendChild(b);
+    });
+    listEl.children[index]?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (load) showPreview();
+  }
+
+  function move(delta) {
+    index = nextIndex(index, delta, options().length);
+    refresh();
+  }
+
+  el.addEventListener('click', (e) => {
+    const cat = e.target.closest('[data-cat]')?.dataset.cat;
+    if (cat && cat !== kind) {
+      kind = cat;
+      const cur = getCurrent();
+      index = Math.max(0, options().findIndex((o) => o.id === (kind === 'car' ? cur.carId : cur.bikeId)));
+      refresh();
+      return;
+    }
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'close') close();
+    else if (act === 'prev') move(-1);
+    else if (act === 'next') move(1);
+    else if (act === 'detail') { detail = !detail; refresh(false); }
+    else if (act === 'fav') {
+      const key = `${kind}:${current().id}`;
+      if (favorites.has(key)) favorites.delete(key); else favorites.add(key);
+      try { localStorage.setItem(FAV_KEY, JSON.stringify([...favorites])); } catch { /* 保存できなくても切替は効く */ }
+      refresh(false);
+    } else if (act === 'ride') {
+      const o = current();
+      close();
+      onRide(kind, o.id); // 乗車切替＋最後に乗っていた車両の保存は main 側
+    }
+  });
+
+  // スワイプ (一覧) / ドラッグ回転 (詳細)
+  let drag = null;
+  stageEl.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, t: performance.now(), rot: rotY, moved: false };
+    stageEl.setPointerCapture(e.pointerId);
+  });
+  stageEl.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 6) drag.moved = true;
+    if (detail) {
+      rotY = drag.rot + dx * 0.45;
+      previewHolder?.setLocalEulerAngles(0, rotY, 0);
+    }
+  });
+  stageEl.addEventListener('pointerup', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dt = performance.now() - drag.t;
+    drag = null;
+    if (!detail && Math.abs(dx) > 48 && dt < 600) move(dx < 0 ? 1 : -1);
+  });
+  stageEl.addEventListener('pointercancel', () => { drag = null; });
+
+  function open() {
+    const cur = getCurrent();
+    kind = cur.kind === 'bike' ? 'bike' : 'car';
+    index = Math.max(0, options().findIndex((o) => o.id === (kind === 'car' ? cur.carId : cur.bikeId)));
+    detail = false;
+    rotY = -35;
+    openState = true;
+    stage.enabled = true;
+    el.style.display = 'flex';
+    refresh();
+  }
+  function close() {
+    openState = false;
+    el.style.display = 'none';
+    stage.enabled = false;
+    clearPreview();
+  }
+  function update() {
+    if (!openState) return;
+    const dist = kind === 'car' ? 8.6 : 5.2;
+    camera.camera.fov = 45;
+    camera.setPosition(CATALOG_STAGE.x, 2.1, CATALOG_STAGE.z + dist);
+    camera.lookAt(CATALOG_STAGE.x, 0.75, CATALOG_STAGE.z);
+  }
+
+  return { open, close, update, get isOpen() { return openState; } };
+}

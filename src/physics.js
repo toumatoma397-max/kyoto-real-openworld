@@ -5,6 +5,7 @@
 // 地面から離れれば抗力ゼロで自然に滞空・落下・着地する。120Hzサブステップ。
 // heading: 度、0=北(-Z)、左旋回で増加。steer入力: 左=+1、右=-1。
 import { clamp, damp } from './util.js?v=util1';
+import { deriveBikeParams } from './vehicle-specs.js?v=vehsp1';
 const RAD = 180 / Math.PI;
 export const SUSP_BASE = 0.025;
 export const PHYS = {
@@ -27,7 +28,11 @@ export function muForSurface(surface, onRoad) {
 // 純粋関数: 摩擦上限で力を制限
 export const frictionCap = (force, mu, load) => clamp(force, -mu * Math.max(0, load), mu * Math.max(0, load));
 
-export function createPhysics() {
+// spec: バイクID文字列（'zx6r'等）または deriveBikeParams の戻り。
+// 省略時は250ccクラス既存挙動。setSpec で切替できる。
+export function createPhysics(spec) {
+  let P = { ...PHYS, topSpeedMs: 44, powerFadeTopMs: 50,
+    ...(typeof spec === 'string' ? deriveBikeParams(spec) : spec || {}) };
   const s = {
     x: 0, z: 8, y: 0, vx: 0, vz: 0, vy: 0,
     heading: 0, yawRate: 0, lean: 0, leanRate: 0, pitch: 0, pitchRate: 0,
@@ -67,7 +72,7 @@ export function createPhysics() {
     // 路面に触れるため、各輪とも進行方向に3点サンプルして平均する
     // （タイヤの包絡モデル）。2.5m分割のファセット境界で勾配が折れる
     // 影響を、表示の平滑化でなく接地面の物理として和らげる。
-    const half = PHYS.wheelbase / 2;
+    const half = P.wheelbase / 2;
     const PATCH = 0.09; // 接地面半長（推定）
     const samplePatch = (cx, cz) => {
       const c = ground(cx, cz, s.y);
@@ -80,7 +85,7 @@ export function createPhysics() {
     const gC = samplePatch(s.x, s.z);
     // 車体原点の高さ: 中央路面と前後輪を結ぶ線の高い方（凹みは跨ぎ、凸は乗り上げる）
     const groundY = Math.max(gC.y, (gF.y + gR.y) / 2);
-    const grade = (gF.y - gR.y) / PHYS.wheelbase;
+    const grade = (gF.y - gR.y) / P.wheelbase;
     s.grade = grade;
     s.onRoad = !!(gC.onRoad || gF.onRoad || gR.onRoad);
     s.surface = gC.surface || 'road';
@@ -94,7 +99,7 @@ export function createPhysics() {
     // 路面判定の段差（2.5mごとの階段）でも毎回発射していた。
     const curvature = (gF.y - 2 * gC.y + gR.y) / (half * half); // y''(s) 近似
     const launch = !wasAirborne && contact && Math.abs(vf) > 6
-      && vf * vf * curvature < -PHYS.gravity * 0.85
+      && vf * vf * curvature < -P.gravity * 0.85
       && slopeVy > 0.5;
     if (launch) {
       s.grounded = false; s.airborne = true; airTime = dt;
@@ -115,7 +120,7 @@ export function createPhysics() {
       s.vy = vf * grade;
     } else {
       s.grounded = false; s.airborne = true; airTime += dt;
-      s.vy -= PHYS.gravity * dt;
+      s.vy -= P.gravity * dt;
       s.y += s.vy * dt;
       if (s.y < groundY) s.y = groundY; // 次サブステップで着地処理
     }
@@ -125,14 +130,14 @@ export function createPhysics() {
     s.gasLevel = damp(s.gasLevel, input.gas ? 1 : 0, input.gas ? 5.5 : 11, dt);
     s.brakeLevel = damp(s.brakeLevel, input.brake ? 1 : 0, input.brake ? 9 : 7, dt);
     // 荷重（前後配分+加減速の荷重移動）
-    const mu = muForSurface(s.surface, s.onRoad) * (env.frictionScale ?? 1);
-    const loadTotal = s.grounded ? PHYS.mass * PHYS.gravity * Math.cos(Math.atan(grade)) : 0;
+    const mu = (!s.onRoad ? P.muOffroad : s.surface === 'roadDirt' ? P.muDirt : s.surface === 'roadLight' ? P.muLight : P.muRoad) * (env.frictionScale ?? 1);
+    const loadTotal = s.grounded ? P.mass * P.gravity * Math.cos(Math.atan(grade)) : 0;
     // 荷重移動はサスペンションのピッチ運動を介して伝わるため瞬時ではない。
     // 前サブステップの加速度をそのまま使うと「加速→後輪荷重増→駆動力上限増
     // →さらに加速」の正帰還で加速度が跳ねる（実測 -0.3→6.3m/s^2）ため、
     // ピッチ運動の時定数（約0.12秒）で追従させる。
     loadTransferFilt = damp(loadTransferFilt,
-      clamp(s.accel * PHYS.cgHeight / PHYS.wheelbase, -0.35, 0.35), 8, dt);
+      clamp(s.accel * P.cgHeight / P.wheelbase, -0.35, 0.35), 8, dt);
     const loadTransfer = loadTransferFilt;
     const loadR = loadTotal * (0.52 + loadTransfer);
     const loadF = loadTotal * (0.48 - loadTransfer);
@@ -141,40 +146,40 @@ export function createPhysics() {
     if (s.grounded) {
       const leanGrip = 1 - 0.28 * clamp((Math.abs(s.lean) - 0.45) / 0.3, 0, 1);
       if (s.gasLevel > 0.01) {
-        const launch = 0.72 + 0.28 * clamp(Math.abs(vf) / 9, 0, 1);
-        const powerFade = clamp(1 - vf / 50, 0, 1);
-        force += frictionCap(s.gasLevel * PHYS.engineForce * launch * powerFade, mu * leanGrip, loadR);
+        const launch = (P.launchBase ?? 0.72) + (1 - (P.launchBase ?? 0.72)) * clamp(Math.abs(vf) / 9, 0, 1);
+        const powerFade = clamp(1 - vf / P.powerFadeTopMs, 0, 1);
+        force += frictionCap(s.gasLevel * P.engineForce * launch * powerFade, mu * leanGrip, loadR);
       }
       if (!input.gas && vf > 0.6) force -= (220 + vf * 12) * clamp(vf / 4, 0, 1); // エンジンブレーキ
       if (s.brakeLevel > 0.01) {
-        if (vf > 0.4) force -= frictionCap(s.brakeLevel * PHYS.brakeForce, mu * leanGrip, loadTotal);
+        if (vf > 0.4) force -= frictionCap(s.brakeLevel * P.brakeForce, mu * leanGrip, loadTotal);
         else force -= s.brakeLevel * 800; // 停止後はバック
       }
-      force -= PHYS.mass * PHYS.gravity * Math.sin(Math.atan(grade)); // 坂の重力成分
-      force -= PHYS.rolling * loadTotal * Math.sign(vf);
+      force -= P.mass * P.gravity * Math.sin(Math.atan(grade)); // 坂の重力成分
+      force -= P.rolling * loadTotal * Math.sign(vf);
       if (!s.onRoad) force -= vf * 90; // 草地抵抗
     }
-    force -= PHYS.dragK * vf * Math.abs(vf);
-    const acc = force / PHYS.mass;
+    force -= P.dragK * vf * Math.abs(vf);
+    const acc = force / P.mass;
     s.accel = acc;
-    vf = clamp(vf + acc * dt, -4, 44);
+    vf = clamp(vf + acc * dt, -4, P.topSpeedMs);
     if (s.grounded && !input.gas && !input.brake && Math.abs(vf) < 0.35 && Math.abs(grade) < 0.04) vf = 0;
     // 横力: タイヤが横滑りを抑える（摩擦上限内）。滞空時は効かない
     if (s.grounded) {
-      const latCap = mu * PHYS.gravity;
+      const latCap = mu * P.gravity;
       vr -= clamp(vr * 9, -latCap, latCap) * dt;
     }
     // 旋回: 舵角→ヨーレート、摩擦とリーン上限で制限
     const maxSteer = 0.55 / (1 + Math.abs(vf) * 0.20);
-    let yawRate = s.grounded ? vf / PHYS.wheelbase * Math.tan(s.steer * maxSteer) : s.yawRate * 0.4;
+    let yawRate = s.grounded ? vf / P.wheelbase * Math.tan(s.steer * maxSteer) : s.yawRate * 0.4;
     if (s.grounded) {
-      const cap = Math.min(9.81 * Math.tan(0.80), mu * PHYS.gravity) / Math.max(Math.abs(vf), 2.5);
+      const cap = Math.min(9.81 * Math.tan(0.80), mu * P.gravity) / Math.max(Math.abs(vf), 2.5);
       yawRate = clamp(yawRate, -cap, cap);
     }
     s.yawRate = yawRate;
     s.heading += yawRate * RAD * dt;
     // リーン: 重力と遠心力のつり合いへ、ライダー体重移動の安定化トルクで寄せる
-    const leanTarget = s.grounded ? clamp(Math.atan2(vf * yawRate, PHYS.gravity), -0.73, 0.73) : s.lean * 0.98;
+    const leanTarget = s.grounded ? clamp(Math.atan2(vf * yawRate, P.gravity), -0.73, 0.73) : s.lean * 0.98;
     const leanAcc = (leanTarget - s.lean) * 26 - s.leanRate * 7.5;
     s.leanRate += leanAcc * dt;
     s.lean = clamp(s.lean + s.leanRate * dt, -0.8, 0.8);
@@ -216,12 +221,20 @@ export function createPhysics() {
     s.slip = damp(s.slip, input.gas && s.grounded && s.onRoad && vf >= 0 && vf < 7 ? 0.35 * (1 - vf / 7) : 0, 6, dt);
   }
 
+  function setSpec(next) {
+    P = { ...PHYS, topSpeedMs: 44, powerFadeTopMs: 50,
+      ...(typeof next === 'string' ? deriveBikeParams(next) : next || {}) };
+    if (Math.abs(s.speed) > P.topSpeedMs) {
+      const k = P.topSpeedMs / Math.abs(s.speed);
+      s.speed *= k; s.vx *= k; s.vz *= k;
+    }
+  }
   return {
-    state: s, reset, syncPosition, impact,
+    state: s, reset, syncPosition, impact, setSpec, get params() { return P; },
     update(dt, input, env = {}) {
       s.landing = null;
       const ground = env.ground || (() => ({ y: 0, onRoad: true, surface: 'road' }));
-      const steps = Math.max(1, Math.min(12, Math.round(dt * PHYS.substepHz)));
+      const steps = Math.max(1, Math.min(12, Math.round(dt * P.substepHz)));
       const h = Math.min(dt, 0.05) / steps;
       for (let i = 0; i < steps; i++) substep(h, input, { ...env, ground });
       return {

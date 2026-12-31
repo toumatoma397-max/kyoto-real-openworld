@@ -68,7 +68,7 @@ export function planTakase(world, taken = new Set()) {
 }
 
 // 角柱（根元と先端の太さを指定）
-function limb(m, a, b, r0, r1, col, sides = 4) {
+export function limb(m, a, b, r0, r1, col, sides = 4) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1;
   const up = Math.abs(dy / L) > 0.9 ? [1, 0, 0] : [0, 1, 0];
   const n = (u, v) => { const x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
@@ -110,7 +110,7 @@ function leafCard(m, c, half, seed, crown) {
 const LEAVES = { spring: [[0.99, 0.72, 0.78], [1.0, 0.84, 0.86]], summer: [[0.30, 0.46, 0.20], [0.40, 0.56, 0.24]], autumn: [[0.78, 0.45, 0.14], [0.62, 0.30, 0.12]], winter: [] };
 const BARK = [0.24, 0.20, 0.17];
 // 桜は川へ枝を張り出す。柳は枝垂れ。dir は川の向き
-function tree(m, leafM, x, y, z, dir, seed, season, willow) {
+export function tree(m, leafM, x, y, z, dir, seed, season, willow) {
   const lean = willow ? 0.2 : 0.7, top = [x + dir[0] * lean, y + 2.8, z + dir[1] * lean];
   limb(m, [x, y, z], top, 0.19, 0.12, BARK, 5);
   const cols = willow && season !== 'winter' ? (season === 'autumn' ? [[0.68, 0.62, 0.24]] : [[0.62, 0.72, 0.28]]) : LEAVES[season] || [];

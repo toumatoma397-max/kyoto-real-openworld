@@ -57,12 +57,12 @@ assert(main.includes('boardFromGarage'), 'garage board');
 assert(main.includes('を引き出す'), 'pull-out prompt');
 assert(main.includes('warpToGarage'), 'garage warp');
 assert(main.includes('summonCar') && main.includes('summonBike'), 'summon anywhere');
-assert(main.includes("switchCar(o.id, { summon: true })"), 'settings car summon');
-assert(main.includes("switchBike(o.id, { summon: true })"), 'settings bike summon');
+assert(main.includes("switchCar(id, { summon: true })"), 'catalog car summon');
+assert(main.includes("switchBike(id, { summon: true })"), 'catalog bike summon');
 assert(main.includes('車両選択'), 'settings list retained');
 assert(main.includes('displayBays'), 'display LOD');
 assert(index.includes('id="garageWarp"') && index.includes('id="summonVehicle"'), 'HUD buttons');
-assert(index.includes('main.js?v=garage1'), 'cache bust');
+assert(index.includes('main.js?v=catalog1'), 'cache bust');
 
 // クレジット: 設定画面に一覧、最下部は短縮しつつCC BY維持
 assert(main.includes('クレジット（出典一覧）'), 'credits section');

@@ -520,6 +520,16 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     return false;
   };
   let crossingColliders = []; // 踏切設備柱（表示ON時のみ main が設定）
+  // 点コライダ（左京区の杉など。main が窓ごとに設定、10mマスで引く）
+  let pointColliderHash = new Map();
+  const setPointColliders = (list) => {
+    pointColliderHash = new Map();
+    for (const c of list || []) {
+      const k = `${Math.floor(c.x / HASH_CELL)},${Math.floor(c.z / HASH_CELL)}`;
+      if (!pointColliderHash.has(k)) pointColliderHash.set(k, []);
+      pointColliderHash.get(k).push(c);
+    }
+  };
   const buildingHash = new Map(); // 建物衝突判定用（10mマス）
   let roadSegs = 0, railSegs = 0, waterSegs = 0;
   for (const b of buildings) insertBox(buildingHash, b.minX, b.minZ, b.maxX, b.maxZ, b);
@@ -792,7 +802,17 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
         }
       }
     }
-    // 4) 踏切設備柱（推定配置、表示ON時のみ）
+    // 4) 点コライダ（杉の幹など。描画と判定を一致させる）
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const list = pointColliderHash.get(`${i},${j}`);
+      if (!list) continue;
+      for (const c of list) {
+        const dx = x - c.x, dz = z - c.z, dist = Math.hypot(dx, dz), lim = (c.r ?? 0.35) + radius;
+        if (dist >= lim || dist < 1e-6) continue;
+        consider({ kind: 'tree', id: c.id, nx: dx / dist, nz: dz / dist, depth: lim - dist, dist });
+      }
+    }
+    // 5) 踏切設備柱（推定配置、表示ON時のみ）
     for (const c of crossingColliders) {
       const dx = x - c.x, dz = z - c.z, dist = Math.hypot(dx, dz), lim = 0.35 + radius;
       if (dist >= lim || dist < 1e-6) continue;
@@ -896,5 +916,5 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
   }
 
   const stats = { railBridgePiers: bridgeStats.railPiers, railGirders: bridgeStats.railGirders, buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length, crossings: crossingHash.size };
-  return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats, inCrossing, setCrossingColliders: (list) => { crossingColliders = list || []; } };
+  return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats, inCrossing, setCrossingColliders: (list) => { crossingColliders = list || []; }, setPointColliders };
 }

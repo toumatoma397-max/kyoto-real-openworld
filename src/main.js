@@ -18,9 +18,9 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=vehicles1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=vehicles1';
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=vehsp1';
 import { createGtr, GTR_PARK } from './gtr.js?v=ciasny2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=slopefix2';
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehsp1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
@@ -28,7 +28,10 @@ import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTextur
 import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=garage1';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
-import { planTakase, buildTakase } from './takase.js?v=takase1';
+import { planTakase, buildTakase } from './takase.js?v=catalog1';
+import { buildSakyo } from './sakyo.js?v=catalog1';
+import { createVehicleCatalog } from './catalog.js?v=catalog1';
+import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=vehsp1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -36,7 +39,7 @@ import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
-import { createPhysics, createLegacyPhysics } from './physics.js?v=slopefix1';
+import { createPhysics, createLegacyPhysics } from './physics.js?v=vehsp1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
 import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=audiofix2';
 import { urbanFactor, nearestWaterDistance } from './ambient.js?v=ambient1';
@@ -341,6 +344,13 @@ const KAWARA_MAT = Object.assign(mat(1, 1, 1), { diffuseVertexColor: true, cull:
 KAWARA_MAT.update();
 function addKawaramachi(w, points) {
   if (!kawaraPlan || world !== w) return;
+  // 左京区4か所 (sakyo.js)。桜はreal葉カード、杉は点コライダで当たり判定
+  const sakyo = buildSakyo(w, seasonNow);
+  w.setPointColliders(sakyo.colliders);
+  const se = addMesh(sakyo.kinds.sakyo, KAWARA_MAT, 'sakyo', true);
+  if (se) windowEntities.push(se);
+  const sl = addMesh(sakyo.kinds.sakyoLeaf, leafCardMaterial(), 'sakyo_sakura', true);
+  if (sl) windowEntities.push(sl);
   if (kawaraPlan.plainIds.size) {
     const built = buildKawaramachi(w, kawaraPlan, points);
     const e = addMesh(built.kinds.kawaramachi, KAWARA_MAT, 'kawaramachi', true);
@@ -376,6 +386,7 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   lastLandSample = landSample;
   lastBuildArgs = { tiles, center, landSample, tunnels, crossings };
   world = buildWorld(tiles, center, landSample, { tunnels, crossings, season: seasonNow });
+  world.setPointColliders([]); // 左京区の杉は addKawaramachi で窓ごとに設定
   currentCrossings = crossings;
   refreshHorizon(center);
   minimap?.markDirty();
@@ -608,6 +619,7 @@ const meshyBike = createBike(pc, app, body, bike);
 let bikeId = resolveBikeId(new URLSearchParams(location.search),
   (() => { try { return localStorage.getItem('kr-bike-model'); } catch { return null; } })());
 let zx6rBike = null;
+let applyBikeSpec = () => {}; // phys生成後に実体を入れる（車種別実データ物理）
 const activeBike = () => (bikeId === 'zx6r' && zx6rBike ? zx6rBike : meshyBike);
 const bikeModel = {
   get sprung() { return meshyBike.sprung; }, // 排気の取り付け先は固定
@@ -623,6 +635,7 @@ const bikeModel = {
 function switchBike(id, opts = {}) {
   if (!BIKE_OPTIONS.some((o) => o.id === id)) return;
   bikeId = id;
+  applyBikeSpec(id);
   if (id === 'zx6r' && !zx6rBike) zx6rBike = createZx6rBike(pc, app, body, bike);
   meshyBike.setVisible(id !== 'zx6r');
   zx6rBike?.setVisible(id === 'zx6r');
@@ -648,6 +661,7 @@ const groundAO = createGroundAO(pc, app);
 let carId = resolveCarId(new URLSearchParams(location.search),
   (() => { try { return localStorage.getItem('kr-car-model'); } catch { return null; } })());
 const carModels = new Map(); // id -> 作成済みモデル (未選択の車は読み込まない)
+let applyCarSpec = () => {}; // carPhys生成後に実体を入れる（車種別実データ物理）
 function createCarById(id) {
   if (id === 'gtr-ciasny') return createGtr(pc, app, app.root, { model: 'ciasny' });
   if (id === 'gtr-meshy') return createGtr(pc, app, app.root, { model: 'meshy' });
@@ -666,6 +680,7 @@ function switchCar(id, opts = {}) {
   gtr.entity.enabled = false;
   gtr = next;
   carId = id;
+  applyCarSpec(id);
   try { localStorage.setItem('kr-car-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 乗車中でなければ選択車を現在地近くへ呼び出す
   if (opts.summon && !inCar()) summonCar();
@@ -932,7 +947,8 @@ document.getElementById('perfreset').addEventListener('click', () => { perf.rese
 // ---- 走行 ----
 let heading = -17.4;    // 度。0=北(-Z)。開始道路（駅南口T字路から南へ延びる道）の北向きに合わせる
 const LEGACY_PHYS = new URLSearchParams(location.search).get('phys') === 'legacy';
-const phys = LEGACY_PHYS ? createLegacyPhysics() : createPhysics(); // 剛体物理（?phys=legacyで旧物理へ退避）
+const phys = LEGACY_PHYS ? createLegacyPhysics() : createPhysics(bikeId); // 剛体物理（?phys=legacyで旧物理へ退避）
+applyBikeSpec = (id) => { if (phys.setSpec) phys.setSpec(id); };
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
 createExhaust(pc, app, bikeModel.sprung, camera, () => ({
@@ -1132,10 +1148,39 @@ const multiBtn = actionButton('みんなで走る：切', 0, async (el) => {
   }
 });
 settingsPanel.append(multiNameEl, multiPassEl, multiStatusEl);
-// 車両選択 (vehicles1+garage1): バイク2種・車13種。選択した車両だけ読み込む。
-// 設定選択はどこでも有効 (選択車/バイクを現在地近くへ呼び出す)。
-// 駐車場ガレージは追加の楽しみ方で、固定にはしない。
+// 車両選択 (catalog1): ChatGPT「車両選択方法」計画の3Dガレージ＋カタログ方式。
+// カテゴリー→横スワイプ一覧→詳細(360度・スペック)→乗車。全車種最初から選択可。
+// 駐車場引き出し・どこでも呼び出し・クレジット一覧 (garage1) はそのまま残す。
 let refreshVehicleUI = () => {};
+const vehicleCatalog = createVehicleCatalog({
+  pc, app, camera,
+  carOptions: CAR_OPTIONS, bikeOptions: BIKE_OPTIONS,
+  carSpecs: VEHICLE_SPECS, bikeSpecs: BIKE_SPECS,
+  getCurrent: () => ({ kind: inCar() ? 'car' : 'bike', carId, bikeId }),
+  createPreview(kind, id, holder) {
+    if (kind === 'car') {
+      const m = id === 'gtr-ciasny' ? createGtr(pc, app, holder, { model: 'ciasny' })
+        : id === 'gtr-meshy' ? createGtr(pc, app, holder, { model: 'meshy' })
+        : createCarModel(pc, app, holder, id);
+      m.setPose({ x: 0, y: 0, z: 0, headingDeg: 0, steerDeg: 0, spinDeg: 0 }, null, true);
+      m.setLights(0.7, false);
+      return m;
+    }
+    const root = new pc.Entity(`catalog-bike-${id}`);
+    holder.addChild(root);
+    const lean = new pc.Entity('catalog-bike-lean');
+    root.addChild(lean);
+    const m = id === 'zx6r' ? createZx6rBike(pc, app, lean, root) : createBike(pc, app, lean, root);
+    m.setLights(0.7, false);
+    return m;
+  },
+  onRide(kind, id) {
+    // 乗車切替。最後に乗っていた車両の保存は switchCar/switchBike が行う
+    if (kind === 'car') switchCar(id, { summon: true });
+    else switchBike(id, { summon: true });
+    refreshVehicleUI();
+  },
+});
 {
   const section = document.createElement('div');
   section.style.cssText = 'display:flex;flex-direction:column;gap:8px';
@@ -1150,21 +1195,18 @@ let refreshVehicleUI = () => {};
     section.appendChild(el);
     return el;
   };
+  const catalogBtn = mkBtn('', () => {
+    settingsPanel.style.display = 'none';
+    vehicleCatalog.open();
+  });
   mkBtn('駐車場へ行く（車両を引き出す）', () => {
     settingsPanel.style.display = 'none';
     warpToGarage();
   });
   mkBtn('選択中の車を呼び出す', () => { summonCar(); });
   mkBtn('選択中のバイクを呼び出す', () => { summonBike(); });
-  const bikeBtns = BIKE_OPTIONS.map((o) => mkBtn('', () => { switchBike(o.id, { summon: true }); refresh(); }));
-  const carBtns = CAR_OPTIONS.map((o) => mkBtn('', () => { switchCar(o.id, { summon: true }); refresh(); }));
   const refresh = () => {
-    BIKE_OPTIONS.forEach((o, i) => {
-      bikeBtns[i].textContent = `バイク：${o.label}${o.id === bikeId ? ' ✓' : ''}`;
-    });
-    CAR_OPTIONS.forEach((o, i) => {
-      carBtns[i].textContent = `車：${o.label}${o.id === carId ? ' ✓' : ''}`;
-    });
+    catalogBtn.textContent = `車両カタログを開く（車：${carLabel(carId)} / バイク：${BIKE_OPTIONS.find((o) => o.id === bikeId)?.label || ''}）`;
   };
   refresh();
   refreshVehicleUI = refresh;
@@ -1287,7 +1329,8 @@ const camPos = new pc.Vec3(-5.7, 3, 12.3); // 開始位置の後方（南側）
 
 // ---- バイク⇔GT-R乗り換え ----
 // pos/heading/speed は「今乗っている車両」の状態。降りた車両は駐車位置に残る。
-const carPhys = createCarPhysics();
+const carPhys = createCarPhysics(carId); // 選択車種の実データ物理
+applyCarSpec = (id) => carPhys.setSpec(id);
 const ride = createRideSwitch(
   { x: pos.x, z: pos.z, y: pos.y, heading },
   { x: GTR_PARK.x, z: GTR_PARK.z, y: 0, heading: GTR_PARK.headingDeg });
@@ -1664,6 +1707,14 @@ app.on('update', (dt) => {
   if (!world) return;
   if (bigmap?.isOpen()) { // マップ表示中は走行入力停止
     applyTimeWeather(rawDt);
+    return;
+  }
+  if (vehicleCatalog.isOpen) { // カタログ表示中は走行入力停止、プレビューだけ描く
+    applyTimeWeather(rawDt);
+    sun.intensity = 1.25;
+    app.scene.ambientLight.set(0.45, 0.48, 0.55);
+    app.scene.fog.start = 500; app.scene.fog.end = 6500;
+    vehicleCatalog.update();
     return;
   }
   wetness = updateWetness(wetness, weatherPreset, rawDt);

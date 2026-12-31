@@ -1,11 +1,13 @@
 // GT-R R35 vehicle dynamics（ChatGPT作成コードを統合時に調整）
 // PlayCanvas-independent deterministic ES module.
 // heading: 度、0=北(-Z)、左旋回で増加。steer入力: 左=+1、右=-1。
-// 調整点: 最高速52→47m/s（実効約47で頭打ち）、engineAccel 11.8→11.2
-// （0-100を約3.2秒に）、driveGripは駆動力のみに適用（坂・制動を弱めない）、
-// rollDegの半角化を修正。
+// 調整点: engineAccel 11.8→10.2（最高速キャップ引上げ後も0-100約3.2秒）、
+// driveGripは駆動力のみに適用（坂・制動を弱めない）、rollDegの半角化を修正。
+// 最高速は車種別実データ物理（vehsp1）で他車と同じ58m/s（約209km/h）
+// キャップに統一し、空気抵抗もその速度域に合わせて換算した。
 import { clamp, damp } from './util.js?v=util1';
 import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=slopefix2';
+import { deriveCarParams } from './vehicle-specs.js?v=vehsp1';
 
 const RAD = 180 / Math.PI;
 const DEG = Math.PI / 180;
@@ -25,12 +27,12 @@ export const CAR = Object.freeze({
   steerRate: 3.8,
   steerReturnRate: 5.5,
   steerFadeSpeed: 0.16,
-  engineAccel: 11.2,
-  topSpeed: 47,
+  engineAccel: 10.2,
+  topSpeed: 58,
   reverseAccel: 2.8,
   reverseTop: 8,
   brakeDecel: 9.5,
-  dragK: 0.00045,
+  dragK: 0.000295, // 旧0.00045×(47/58)^2（209km/h域でも伸び切るよう換算）
   rolling: 0.12,
   latAccelMax: 9.0,
   gravity: 9.81,
@@ -54,21 +56,25 @@ export const CAR = Object.freeze({
   maxSubsteps: 6,
 });
 
-export function maxSteerDeg(speed) {
+export function maxSteerDeg(speed, params = CAR) {
   const v = Math.abs(speed);
-  return CAR.maxSteerDegHigh +
-    (CAR.maxSteerDegLow - CAR.maxSteerDegHigh) /
-    (1 + v * CAR.steerFadeSpeed);
+  return params.maxSteerDegHigh +
+    (params.maxSteerDegLow - params.maxSteerDegHigh) /
+    (1 + v * params.steerFadeSpeed);
 }
 
-export function createCarPhysics() {
+// spec: 車種ID文字列（vehicle-specs.js）または deriveCarParams の戻り。
+// 省略時はGT-R R35の既存挙動そのまま。setSpec で車種切替できる。
+export function createCarPhysics(spec) {
+  let P = { ...CAR, ...(typeof spec === 'string' ? deriveCarParams(spec) : spec || {}) };
+  if (!spec) P = { ...CAR, tractionAccel: 11.5, drive: 'AWD' };
   const s = {
     x: 0, z: 0, y: 0, heading: 0, speed: 0, accel: 0,
     steerDeg: 0, spinDeg: 0, gasLevel: 0, brakeLevel: 0,
     onRoad: true, surface: 'road', grade: 0, pitchDeg: 0, rollDeg: 0,
     slipAngleDeg: 0, yawRate: 0,
-    frontTorqueRatio: CAR.frontDriveMin,
-    loadFrontRatio: CAR.staticFrontLoad,
+    frontTorqueRatio: P.frontDriveMin,
+    loadFrontRatio: P.staticFrontLoad,
     pitchOffsetDeg: 0, rollOffsetDeg: 0,
   };
   let lateralVelocity = 0;
@@ -82,8 +88,8 @@ export function createCarPhysics() {
       x, z, y, heading, speed: 0, accel: 0, steerDeg: 0, spinDeg: 0,
       gasLevel: 0, brakeLevel: 0, onRoad: true, surface: 'road',
       grade: 0, pitchDeg: 0, rollDeg: 0, slipAngleDeg: 0, yawRate: 0,
-      frontTorqueRatio: CAR.frontDriveMin,
-      loadFrontRatio: CAR.staticFrontLoad,
+      frontTorqueRatio: P.frontDriveMin,
+      loadFrontRatio: P.staticFrontLoad,
       pitchOffsetDeg: 0, rollOffsetDeg: 0,
     });
     lateralVelocity = 0;
@@ -109,7 +115,7 @@ export function createCarPhysics() {
     const totalDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05);
     const ground = env.ground || (() => ({ y: 0, onRoad: true, surface: 'road' }));
     const gripScale = clamp(env.frictionScale ?? 1, 0.35, 1);
-    const steps = Math.min(CAR.maxSubsteps, Math.max(1, Math.ceil(totalDt / CAR.maxSubstep)));
+    const steps = Math.min(P.maxSubsteps, Math.max(1, Math.ceil(totalDt / P.maxSubstep)));
     const hdt = totalDt / steps;
 
     // 接地サンプルは1フレーム1回（4輪+中心+バンパー4隅=9点）。
@@ -147,67 +153,69 @@ export function createCarPhysics() {
       s.surface = center.surface || 'road';
     };
     for (let i = 0; i < steps; i++) {
-      s.gasLevel = damp(s.gasLevel, input.gas ? 1 : 0, input.gas ? CAR.gasRiseRate : CAR.gasFallRate, hdt);
-      s.brakeLevel = damp(s.brakeLevel, input.brake ? 1 : 0, input.brake ? CAR.brakeRiseRate : CAR.brakeFallRate, hdt);
+      s.gasLevel = damp(s.gasLevel, input.gas ? 1 : 0, input.gas ? P.gasRiseRate : P.gasFallRate, hdt);
+      s.brakeLevel = damp(s.brakeLevel, input.brake ? 1 : 0, input.brake ? P.brakeRiseRate : P.brakeFallRate, hdt);
       const v = s.speed;
-      const gradeAcc = -CAR.gravity * Math.sin(Math.atan(s.grade));
+      const gradeAcc = -P.gravity * Math.sin(Math.atan(s.grade));
       const launch = 1.12 + 0.18 * clamp(Math.abs(v) / 12, 0, 1);
-      const torqueFade = clamp(1 - Math.max(0, v) / (CAR.topSpeed * 1.12), 0.12, 1);
+      const torqueFade = clamp(1 - Math.max(0, v) / (P.topSpeed * 1.12), 0.12, 1);
       const roadFactor = s.onRoad ? 1 : 0.55;
       const snowFactor = gripScale < 0.7 ? 0.82 : 1;
       const awdBonus = 1 + (1 - s.frontTorqueRatio) * 0.08;
       let longitudinal = gradeAcc;
       let engineAcc = 0;
       if (s.gasLevel > 0.01 && v >= -0.25) {
-        engineAcc = s.gasLevel * CAR.engineAccel * launch * torqueFade * roadFactor * gripScale * snowFactor * awdBonus;
+        engineAcc = s.gasLevel * P.engineAccel * launch * torqueFade * roadFactor * gripScale * snowFactor * awdBonus;
+        // 駆動方式のトラクション上限（FRは発進で滑り、AWD/MRは蹴り出せる）
+        engineAcc = Math.min(engineAcc, (P.tractionAccel ?? 11.5) * gripScale * roadFactor);
         longitudinal += engineAcc;
       } else if (s.gasLevel > 0.01 && v < -0.25) {
-        longitudinal += Math.min(CAR.brakeDecel * gripScale, -v / Math.max(hdt, 1e-5));
+        longitudinal += Math.min(P.brakeDecel * gripScale, -v / Math.max(hdt, 1e-5));
       }
       if (!input.gas && v > 0.6) longitudinal -= 0.45 + v * 0.018;
       if (s.brakeLevel > 0.01) {
-        if (v > 0.35) longitudinal -= s.brakeLevel * CAR.brakeDecel * gripScale;
-        else longitudinal -= s.brakeLevel * CAR.reverseAccel * (gripScale < 0.7 ? 0.8 : 1);
+        if (v > 0.35) longitudinal -= s.brakeLevel * P.brakeDecel * gripScale;
+        else longitudinal -= s.brakeLevel * P.reverseAccel * (gripScale < 0.7 ? 0.8 : 1);
       }
-      longitudinal -= CAR.dragK * v * Math.abs(v);
-      if (Math.abs(v) > 0.05) longitudinal -= CAR.rolling * Math.sign(v);
+      longitudinal -= P.dragK * v * Math.abs(v);
+      if (Math.abs(v) > 0.05) longitudinal -= P.rolling * Math.sign(v);
       if (!s.onRoad) longitudinal -= v * 0.05;
 
-      s.loadFrontRatio = clamp(CAR.staticFrontLoad - longitudinal * CAR.loadTransferAccel, 0.38, 0.68);
+      s.loadFrontRatio = clamp(P.staticFrontLoad - longitudinal * P.loadTransferAccel, 0.38, 0.68);
       const loadRear = 1 - s.loadFrontRatio;
       const rearSlip = Math.max(0, Math.abs(s.slipAngleDeg) - 1.5);
-      s.frontTorqueRatio = clamp(CAR.frontDriveMin + rearSlip * CAR.awdSlipGain, CAR.frontDriveMin, CAR.frontDriveMax);
+      s.frontTorqueRatio = clamp(P.frontDriveMin + rearSlip * P.awdSlipGain, P.frontDriveMin, P.frontDriveMax);
       const driveGrip = 0.72 + 0.28 * Math.min(1, loadRear / 0.46);
       // 駆動力だけに掛ける（坂の重力・ブレーキ・抵抗まで弱めない）
       longitudinal += engineAcc * (driveGrip - 1);
 
       s.accel = longitudinal;
-      s.speed = clamp(v + longitudinal * hdt, -CAR.reverseTop, CAR.topSpeed);
+      s.speed = clamp(v + longitudinal * hdt, -P.reverseTop, P.topSpeed);
       if (!input.gas && !input.brake && Math.abs(s.speed) < 0.25 && Math.abs(s.grade) < 0.03) s.speed = 0;
 
       const steerInput = clamp(input.steer || 0, -1, 1);
-      const steerTarget = steerInput * maxSteerDeg(s.speed);
-      const steerRate = steerInput === 0 ? CAR.steerReturnRate : CAR.steerRate;
+      const steerTarget = steerInput * maxSteerDeg(s.speed, P);
+      const steerRate = steerInput === 0 ? P.steerReturnRate : P.steerRate;
       const highSpeedCalm = 1 / (1 + Math.abs(s.speed) * 0.018);
       s.steerDeg = damp(s.steerDeg, steerTarget, steerRate * highSpeedCalm, hdt);
 
       const speedAbs = Math.abs(s.speed);
       const steerRad = s.steerDeg * DEG;
-      const kinematicYaw = (s.speed / CAR.wheelbase) * Math.tan(steerRad);
-      const axleGrip = CAR.latAccelMax * gripScale;
+      const kinematicYaw = (s.speed / P.wheelbase) * Math.tan(steerRad);
+      const axleGrip = P.latAccelMax * gripScale;
       const lateralDemand = Math.abs(kinematicYaw * s.speed);
-      const combinedUse = Math.abs(longitudinal) / Math.max(CAR.brakeDecel, 1);
+      const combinedUse = Math.abs(longitudinal) / Math.max(P.brakeDecel, 1);
       const lateralLimit = axleGrip *
         clamp(1 - combinedUse * combinedUse * 0.28, 0.55, 1);
       const excess = Math.max(0, lateralDemand - lateralLimit);
       const slipTarget = clamp(
         Math.sign(kinematicYaw) * (excess * 0.85 + (lateralDemand > lateralLimit ? 1.2 : 0)),
-        -CAR.slipAngleLimit, CAR.slipAngleLimit);
-      s.slipAngleDeg = damp(s.slipAngleDeg, slipTarget, excess > 0 ? CAR.slipBuildRate : CAR.slipRecoverRate, hdt);
+        -P.slipAngleLimit, P.slipAngleLimit);
+      s.slipAngleDeg = damp(s.slipAngleDeg, slipTarget, excess > 0 ? P.slipBuildRate : P.slipRecoverRate, hdt);
 
-      const stability = s.slipAngleDeg * DEG * CAR.stabilityGain;
+      const stability = s.slipAngleDeg * DEG * P.stabilityGain;
       let yaw = kinematicYaw - stability * highSpeedCalm;
-      const yawCap = Math.min(CAR.yawRateLimit, lateralLimit / Math.max(speedAbs, 2.5));
+      const yawCap = Math.min(P.yawRateLimit, lateralLimit / Math.max(speedAbs, 2.5));
       yaw = clamp(yaw, -yawCap, yawCap);
       s.yawRate = yaw;
       s.heading += yaw * RAD * hdt;
@@ -217,7 +225,7 @@ export function createCarPhysics() {
       lateralVelocity = damp(lateralVelocity, s.slipAngleDeg * DEG * speedAbs, excess > 0 ? 2.5 : 5.0, hdt);
       s.x += (fx * s.speed + rx * lateralVelocity) * hdt;
       s.z += (fz * s.speed + rz * lateralVelocity) * hdt;
-      s.spinDeg -= (s.speed * hdt / CAR.wheelRadius) * RAD;
+      s.spinDeg -= (s.speed * hdt / P.wheelRadius) * RAD;
       s.pitchOffsetDeg = clamp(-longitudinal * 0.18, -3, 3);
       s.rollOffsetDeg = clamp(-yaw * s.speed * 0.25, -4, 4);
     }
@@ -237,5 +245,12 @@ export function createCarPhysics() {
     };
   }
 
-  return { state: s, reset, syncPosition, impact, update };
+  function setSpec(next) {
+    P = { ...CAR, ...(typeof next === 'string' ? deriveCarParams(next) : next || {}) };
+    if (!next) P = { ...CAR, tractionAccel: 11.5, drive: 'AWD' };
+    s.frontTorqueRatio = P.frontDriveMin;
+    s.loadFrontRatio = P.staticFrontLoad;
+    if (Math.abs(s.speed) > P.topSpeed) s.speed = Math.sign(s.speed) * P.topSpeed;
+  }
+  return { state: s, reset, syncPosition, impact, update, setSpec, get params() { return P; } };
 }

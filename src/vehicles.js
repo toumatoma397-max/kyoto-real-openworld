@@ -104,8 +104,92 @@ function loadVehicle(spec) {
   ]).then(([buffer, images]) => ({ ...parseKMB4(buffer), images }));
 }
 
+
+// 色なし車両の塗装（2026-12-31 透摩指示「色ない」）。
+// Audi R8は素材名でボディが分かる（Carbody=ほぼ黒）ので素材単位で塗る。
+// ライト（Emission）・ガラス（Glass/GlassTint）・タイヤ（BlackSpec）は元のまま。
+const MATERIAL_PAINT = {
+  audir8: {
+    Carbody: { color: [0.62, 0.65, 0.68], metal: 0.55, rough: 0.35 }, // シルバー
+    ChromeRims: { color: [0.45, 0.47, 0.50], metal: 0.8, rough: 0.3 },
+    Chrome: { color: [0.50, 0.52, 0.55], metal: 0.8, rough: 0.3 },
+  },
+};
+// McLaren P1はボディ全体が単一素材・単一部品（白）で、素材では分けられない。
+// 三角形の重心位置でボディ/ガラス/ライト/下部エアロを推定して分ける。
+// 判定が怪しい領域はボディ色に寄せる（ライトを黒で埋めないため、
+// 前後端のライト帯だけ明色・赤色を残す）。
+export function p1PaintClass(bucket, cx, cy, cz) {
+  if (bucket !== 'body') { // 車輪: 外周タイヤ、内側リム
+    return Math.hypot(cy, cz) > 0.27 ? 'tire' : 'rim';
+  }
+  const ax = Math.abs(cx);
+  if (cz < -1.95 && cy > 0.32 && cy < 0.68 && ax > 0.42) return 'lamp';
+  if (cz > 2.20 && cy > 0.50 && cy < 0.72) return 'tail';
+  if (cy > 0.84 && ax < 0.72 && cz > -0.95 && cz < 1.25) return 'glass';
+  if (cy < 0.20) return 'dark';
+  return 'paint';
+}
+const P1_PAINT = {
+  paint: { color: [0.95, 0.32, 0.02], metal: 0.1, gloss: 0.65 }, // オレンジ
+  glass: { color: [0.05, 0.07, 0.09], metal: 0.2, gloss: 0.8 },
+  dark: { color: [0.08, 0.08, 0.09], metal: 0.1, gloss: 0.4 },
+  tire: { color: [0.07, 0.07, 0.075], metal: 0, gloss: 0.22 },
+  rim: { color: [0.35, 0.36, 0.38], metal: 0.7, gloss: 0.5 },
+  lamp: { color: [0.85, 0.88, 0.92], metal: 0.1, gloss: 0.7, emissive: [0.9, 0.92, 1.0] },
+  tail: { color: [0.45, 0.03, 0.03], metal: 0.1, gloss: 0.6, emissive: [1.0, 0.08, 0.08] },
+};
+// 部品を塗装クラスごとに分割する（頂点はクラス内で再マップ）
+export function splitP1Part(part) {
+  const classes = new Map();
+  const { positions, normals, uvs, indices } = part;
+  for (let t = 0; t < indices.length; t += 3) {
+    const vs = [indices[t], indices[t + 1], indices[t + 2]];
+    let cx = 0, cy = 0, cz = 0;
+    for (const v of vs) {
+      cx += positions[v * 3] / 3; cy += positions[v * 3 + 1] / 3; cz += positions[v * 3 + 2] / 3;
+    }
+    const cls = p1PaintClass(part.bucket, cx, cy, cz);
+    if (!classes.has(cls)) classes.set(cls, { map: new Map(), pos: [], nrm: [], uv: [], idx: [] });
+    const c = classes.get(cls);
+    for (const v of vs) {
+      if (!c.map.has(v)) {
+        c.map.set(v, c.pos.length / 3);
+        c.pos.push(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]);
+        c.nrm.push(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+        c.uv.push(uvs[v * 2], uvs[v * 2 + 1]);
+      }
+      c.idx.push(c.map.get(v));
+    }
+  }
+  return [...classes.entries()].map(([cls, c]) => ({
+    bucket: part.bucket, paintClass: cls,
+    positions: new Float32Array(c.pos), normals: new Float32Array(c.nrm),
+    uvs: new Float32Array(c.uv), indices: new Uint32Array(c.idx),
+  }));
+}
+function buildP1Materials(pc, emissiveMats) {
+  const mats = {};
+  for (const [cls, def] of Object.entries(P1_PAINT)) {
+    const mat = new pc.StandardMaterial();
+    mat.useMetalness = true;
+    mat.diffuse = new pc.Color(...def.color);
+    mat.metalness = def.metal;
+    mat.gloss = def.gloss;
+    mat.cull = pc.CULLFACE_NONE;
+    mat.twoSidedLighting = true;
+    if (def.emissive) {
+      mat.emissive = new pc.Color(...def.emissive);
+      emissiveMats.push({ mat, base: def.emissive });
+    }
+    mat.update();
+    mats[cls] = mat;
+  }
+  return mats;
+}
+
 // 素材をPlayCanvas素材へ。発光素材はライト点灯で増光できるよう保持する
-function buildMaterials(pc, app, header, images) {
+function buildMaterials(pc, app, header, images, vehicleId) {
   const textures = images.map((img) => {
     const t = new pc.Texture(app.graphicsDevice, {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
@@ -115,13 +199,16 @@ function buildMaterials(pc, app, header, images) {
     return t;
   });
   const emissiveMats = [];
+  const paintOverride = MATERIAL_PAINT[vehicleId] || {};
   const mats = header.mats.map((m) => {
+    const ov = paintOverride[m.name];
     const mat = new pc.StandardMaterial();
     mat.useMetalness = true;
-    mat.diffuse = new pc.Color(m.color[0], m.color[1], m.color[2]);
+    mat.diffuse = ov ? new pc.Color(...ov.color)
+      : new pc.Color(m.color[0], m.color[1], m.color[2]);
     if (m.tex >= 0) mat.diffuseMap = textures[m.tex];
-    mat.metalness = Math.min(0.9, m.metal);
-    mat.gloss = Math.max(0.08, 1 - m.rough);
+    mat.metalness = Math.min(0.9, ov ? ov.metal : m.metal);
+    mat.gloss = Math.max(0.08, 1 - (ov ? ov.rough : m.rough));
     mat.cull = pc.CULLFACE_NONE; // 裏面も描く (車体に隠れた面の透け防止)
     mat.twoSidedLighting = true;
     if (m.emissive.some((c) => c > 0.01)) {
@@ -248,10 +335,13 @@ export function createCarModel(pc, app, parent, id) {
     shadow.setLocalScale(spec.dims[0] * 1.05, 1, spec.dims[2] * 1.02);
     shadow.setLocalPosition(0, 0.02, 0);
     root.addChild(shadow);
-    loadVehicle(spec).then(({ header, parts, images }) => {
-      const built = buildMaterials(pc, app, header, images);
+    loadVehicle(spec).then(({ header, parts: rawParts, images }) => {
+      const built = buildMaterials(pc, app, header, images, id);
       emissiveMats = built.emissiveMats;
-      const matOf = (p) => (p.mat >= 0 ? built.mats[p.mat] : built.fallback);
+      const p1Mats = id === 'mclarenp1' ? buildP1Materials(pc, emissiveMats) : null;
+      const parts = p1Mats ? rawParts.flatMap((p) => splitP1Part(p)) : rawParts;
+      const matOf = (p) => (p1Mats ? p1Mats[p.paintClass]
+        : p.mat >= 0 ? built.mats[p.mat] : built.fallback);
       for (const part of parts) {
         if (part.bucket === 'body' || part.bucket === 'steer') {
           root.addChild(makeEnt(pc, app, part, matOf(part)));
@@ -345,7 +435,7 @@ export function createZx6rBike(pc, app, leanParent, root) {
   };
   if (typeof fetch !== 'undefined') {
     loadVehicle(spec).then(({ header, parts, images }) => {
-      const built = buildMaterials(pc, app, header, images);
+      const built = buildMaterials(pc, app, header, images, 'zx6r');
       emissiveMats = built.emissiveMats;
       const matOf = (p) => (p.mat >= 0 ? built.mats[p.mat] : built.fallback);
       for (const part of parts) {
