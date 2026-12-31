@@ -329,6 +329,7 @@ export function buildFacilities(world, data, opts = {}) {
   const cap = { lite: 140, mid: 280, high: 460 }[opts.quality] || 280;
   const find = indexBuildings(world.buildings);
   const dressed = new Set();
+  const skip = opts.skipIds; // 精密制作(kawaramachi.js)が描く建物は飾らない
   const pts = (data.points || [])
     .map((p) => ({ ...p, d: Math.hypot(p.x - cx, p.z - cz) }))
     .filter((p) => p.d < 800)
@@ -347,6 +348,7 @@ export function buildFacilities(world, data, opts = {}) {
       continue;
     }
     const b = find(p.x, p.z);
+    if (b && skip?.has(String(b.id).split('#')[0])) { stats.skipped++; continue; }
     if (b && !dressed.has(b.id)) {
       dressed.add(b.id);
       if (dressBuilding(m, world, b, p.cat, p.brand, detail, stats)) {

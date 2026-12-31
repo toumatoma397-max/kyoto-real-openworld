@@ -1270,3 +1270,14 @@ Ciasny版を既定化。`?gtr`指定なしでCiasny、Meshy版は`?gtr=meshy`
 （Light=白発光/Red_Light=赤発光）の色をスウォッチへ復元し、
 ヘッド/テールのガラス面だけ明るいレンズ色にした（窓ガラスは黒のまま）。
 ライト面抽出はhead約7,100面・tail約6,268面を実測。
+
+## kawara1（2026-12-31）四条河原町 精密制作 段階2
+透摩提供ZIP（kawaramachi_corners_2026-12-31）のパッチを ciasny2 へ統合。
+src/kawaramachi.js 新設: 交差点四隅（髙島屋・京都河原町ガーデン・
+コトクロス・北西角）の専用外壁と、四条通・河原町通沿い345棟の
+1階ガラス・柱・庇・階帯。対象建物は汎用の建物細部と施設看板を停止
+（buildings.js opts.plainIds / facility.js opts.skipIds）。
+写真は目視参考のみで素材化せず、ロゴ・文字なし。色・割り付けは推定、
+footprint・高さ・道路はOSM/PLATEAU実データ。?kawara=off で従来表示と比較可。
+版数 ?v=kawara1。npm test全通過（kawaramachi.test: corners7・fronts345・
+tris17,364）。実機確認は透摩待ち。

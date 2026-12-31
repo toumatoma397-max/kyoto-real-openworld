@@ -103,7 +103,7 @@ export function buildBuildings(world, chunkM = 500, opts = {}) {
       // ---- 街リアル化第1段階: 建物細部（外観は推定。footprint・高さは既存データ） ----
       const dcx = (b.minX + b.maxX) / 2 - world.center.cx * chunkM;
       const dcz = (b.minZ + b.maxZ) / 2 - world.center.cz * chunkM;
-      if (detailOn && dcx * dcx + dcz * dcz < detailR * detailR) { // 細部は近距離のみ（遠方は外壁テクスチャ）
+      if (detailOn && !opts.plainIds?.has(String(b.id).split('#')[0]) && dcx * dcx + dcz * dcz < detailR * detailR) { // 細部は近距離のみ（遠方は外壁テクスチャ）
         const nearDetail = dcx * dcx + dcz * dcz < 260 * 260; // 室外機等の小物はさらに近距離のみ
         const bt0 = b.tags?.building;
         const gableLikely = !holes.length && area >= 25 && area <= 320 && est.h <= 10.5 &&

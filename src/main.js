@@ -10,8 +10,8 @@ import { createFoliageSwap, makeLeafCardMaterial } from './trees-real.js?v=treer
 import { createLanduseLoader, createHorizonLoader, buildHorizon } from './landuse.js?v=stage10';
 import { createCityLoader } from './city.js?v=kyoto1';
 import { buildStation, STATION_COLORS, SIGNS } from './station.js?v=stage10';
-import { buildBuildings } from './buildings.js?v=bldg1';
-import { buildFacilities, createFacilityLoader } from './facility.js?v=facility1';
+import { buildBuildings } from './buildings.js?v=kawara1';
+import { buildFacilities, createFacilityLoader } from './facility.js?v=kawara1';
 import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
@@ -23,6 +23,7 @@ import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
+import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=kawara1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -329,6 +330,16 @@ function refreshHorizon(center) {
     horizonMat, 'horizon');
 }
 // 施設詳細化（facility.js、OSM明示タグの実在施設のみ。推定施設は生成しない）
+// 四条河原町の精密制作（kawaramachi.js）。?kawara=off で従来表示と比較できる
+let kawaraPlan = null;
+const KAWARA_MAT = Object.assign(mat(1, 1, 1), { diffuseVertexColor: true, cull: pc.CULLFACE_NONE });
+KAWARA_MAT.update();
+function addKawaramachi(w, points) {
+  if (!kawaraPlan || world !== w || !kawaraPlan.plainIds.size) return;
+  const built = buildKawaramachi(w, kawaraPlan, points);
+  const e = addMesh(built.kinds.kawaramachi, KAWARA_MAT, 'kawaramachi', true);
+  if (e) windowEntities.push(e);
+}
 const facilityLoader = createFacilityLoader();
 let facilityEntities = [], facilityToken = 0;
 function addFacilities() {
@@ -338,12 +349,13 @@ function addFacilities() {
   const token = ++facilityToken, w = world;
   facilityLoader.getWindow(w.center.cx, w.center.cz).then((data) => {
     if (token !== facilityToken || world !== w) return;
-    const built = buildFacilities(w, data, { quality: mode });
+    const built = buildFacilities(w, data, { quality: mode, skipIds: kawaraPlan?.facilitySkipIds });
+    addKawaramachi(w, data.points);
     const e = addMesh(built.kinds.facility,
       Object.assign(mat(1, 1, 1), { vertexColors: true, cull: pc.CULLFACE_NONE }),
       'facility', true, true);
     if (e) facilityEntities.push(e);
-  }).catch(() => { /* 施設データが読めなくても本体は描く */ });
+  }).catch(() => { addKawaramachi(w, []); /* 施設データが読めなくても本体は描く */ });
 }
 function buildWindow(tiles, center, landSample = null, tunnels = [], crossings = []) {
   disposeWindow();
@@ -362,7 +374,8 @@ function buildWindow(tiles, center, landSample = null, tunnels = [], crossings =
   };
   addChunks(world.chunks, MATS);
   const cityDetail = new URLSearchParams(location.search).get('city') !== 'plain';
-  addChunks(buildBuildings(world, CHUNK, { detail: cityDetail, quality: mode, skipIds: landmarkSkipIds(world) }).chunks,
+  kawaraPlan = new URLSearchParams(location.search).get('kawara') === 'off' ? null : planKawaramachi(world);
+  addChunks(buildBuildings(world, CHUNK, { plainIds: kawaraPlan?.plainIds, detail: cityDetail, quality: mode, skipIds: landmarkSkipIds(world) }).chunks,
     { wall0: fx.walls[0], wall1: fx.walls[1], wall2: fx.walls[2], wall3: fx.walls[3], wall4: fx.walls[4],
       roof: fx.roofs[0], roof2: fx.roofs[1], roof3: fx.roofs[2],
       detail: fx.detail, detailDark: fx.detailDark,
