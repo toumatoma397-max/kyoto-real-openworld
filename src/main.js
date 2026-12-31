@@ -2324,7 +2324,10 @@ app.on('update', (dt) => {
   const steer = (input.left || k.isPressed(pc.KEY_A) || k.isPressed(pc.KEY_LEFT) ? 1 : 0)
               - (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0);
 
-  let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
+  // pitchDeg必須: 徒歩分岐はprを上書きしないため、無いとwantPitchが
+  // undefined→pitchDegがNaN→camera.lookAtがNaN回転になり空だけ描かれる
+  // (pitchfix1。初期所有GT-Rのみで徒歩開始する新規プレイヤーで発生)
+  let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, pitchDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
   gasNow = gas && !inCar() && !walkMode; // 排気演出はバイクのみ
   if (walkMode) {
     // 徒歩: アクセル保持で歩く→走る→全力疾走、ブレーキで後退、左右で向き変更
@@ -2468,10 +2471,13 @@ app.on('update', (dt) => {
   // 前後輪位置の高さ差からピッチを付ける（ホイールベース約1.44m）
   const yAhead = world.heightAt(pos.x + fwd.x * 0.72, pos.z + fwd.z * 0.72, pos.y);
   const yBehind = world.heightAt(pos.x - fwd.x * 0.72, pos.z - fwd.z * 0.72, pos.y);
-  const wantPitch = inCar() ? carPhys.state.pitchDeg
-    : LEGACY_PHYS
+  const wantPitchRaw = inCar() ? carPhys.state.pitchDeg
+    : (LEGACY_PHYS || walkMode)
       ? Math.atan2(yAhead - yBehind, 1.44) * pc.math.RAD_TO_DEG
       : pr.pitchDeg;
+  // NaN防御: 一度NaNになると平滑化では戻らずカメラが死ぬため有限値へ戻す
+  const wantPitch = Number.isFinite(wantPitchRaw) ? wantPitchRaw : 0;
+  if (!Number.isFinite(pitchDeg)) pitchDeg = wantPitch;
   pitchDeg += (pc.math.clamp(wantPitch, -25, 25) - pitchDeg) * (1 - Math.pow(0.001, dt));
   if (!inCar() && !walkMode) body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg);
   person.update(); // 乗車姿勢CCD（徒歩・非表示時は内部で何もしない） // リーン+坂+ウィリー/ストッピー
