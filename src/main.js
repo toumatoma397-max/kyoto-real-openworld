@@ -16,7 +16,9 @@ import { buildSangaStadium } from './sanga-stadium.js?v=sanga1';
 import { buildLandmarks, landmarkSkipIds } from './landmarks.js?v=landmark1';
 import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=tunnelfix1';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
-import { createBike } from './bike.js?v=lampface1';
+import { createBike } from './bike.js?v=vehicles1';
+import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=vehicles1';
 import { createGtr, GTR_PARK } from './gtr.js?v=ciasny2'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=slopefix2';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
@@ -577,7 +579,31 @@ const body = new pc.Entity('body'); // 傾き用
 bike.addChild(body);
 app.root.addChild(bike);
 
-const bikeModel = createBike(pc, app, body, bike);
+const meshyBike = createBike(pc, app, body, bike);
+let bikeId = resolveBikeId(new URLSearchParams(location.search),
+  (() => { try { return localStorage.getItem('kr-bike-model'); } catch { return null; } })());
+let zx6rBike = null;
+const activeBike = () => (bikeId === 'zx6r' && zx6rBike ? zx6rBike : meshyBike);
+const bikeModel = {
+  get sprung() { return meshyBike.sprung; }, // 排気の取り付け先は固定
+  setContactShadowVisible(v) {
+    meshyBike.setContactShadowVisible(v);
+    zx6rBike?.setContactShadowVisible(v);
+  },
+  setSuspension: (f, r) => activeBike().setSuspension(f, r),
+  spin: (d, slip) => activeBike().spin(d, slip),
+  setSteer: (deg) => activeBike().setSteer(deg),
+  setLights: (level, brake) => activeBike().setLights(level, brake),
+};
+function switchBike(id) {
+  if (!BIKE_OPTIONS.some((o) => o.id === id)) return;
+  bikeId = id;
+  if (id === 'zx6r' && !zx6rBike) zx6rBike = createZx6rBike(pc, app, body, bike);
+  meshyBike.setVisible(id !== 'zx6r');
+  zx6rBike?.setVisible(id === 'zx6r');
+  try { localStorage.setItem('kr-bike-model', id); } catch { /* 保存できなくても切替は効く */ }
+}
+if (bikeId === 'zx6r') switchBike('zx6r');
 // 人物 Street Runner（vinish.dev、CC BY 4.0）。乗車姿勢・徒歩・ヘルメット。
 // GT-R運転中は非表示（ガラス不透明で車内が見えないため）。
 const person = createPerson(pc, app);
@@ -592,7 +618,29 @@ let parkedBike = null; // 徒歩中のバイク駐車位置
 const tireTracks = createTireTracks(pc, app);
 const snowSpray = createSnowSpray(pc, app);
 const groundAO = createGroundAO(pc, app);
-const gtr = createGtr(pc, app, app.root); // 駅ロータリーに駐車。乗り換えで運転可能
+let carId = resolveCarId(new URLSearchParams(location.search),
+  (() => { try { return localStorage.getItem('kr-car-model'); } catch { return null; } })());
+const carModels = new Map(); // id -> 作成済みモデル (未選択の車は読み込まない)
+function createCarById(id) {
+  if (id === 'gtr-ciasny') return createGtr(pc, app, app.root, { model: 'ciasny' });
+  if (id === 'gtr-meshy') return createGtr(pc, app, app.root, { model: 'meshy' });
+  return createCarModel(pc, app, app.root, id);
+}
+let gtr = createCarById(carId); // 駅ロータリーに駐車。乗り換えで運転可能
+carModels.set(carId, gtr);
+function switchCar(id) {
+  if (!CAR_OPTIONS.some((o) => o.id === id) || id === carId) return;
+  let next = carModels.get(id);
+  if (!next) { next = createCarById(id); carModels.set(id, next); }
+  next.entity.enabled = true;
+  next.setPose({ ...gtr.pose }, world ? (x, z, refY) => world.heightAt(x, z, refY) : null, true);
+  next.setLights(gtr.lightLevel || 0);
+  gtr.entity.enabled = false;
+  gtr = next;
+  carId = id;
+  try { localStorage.setItem('kr-car-model', id); } catch { /* 保存できなくても切替は効く */ }
+  updateRideButton(true);
+}
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
 
@@ -909,9 +957,9 @@ let lightMode = 'auto';
 let selfLightLevel = 0; // マルチ送信・相手表示用
 try { const v = localStorage.getItem('kr-gtr-light'); if (['auto', 'on', 'off'].includes(v)) lightMode = v; } catch { /* 既定は自動 */ }
 const LIGHT_LABELS = { auto: '自動', on: '入', off: '切' };
-actionButton(`GT-Rライト：${LIGHT_LABELS[lightMode]}`, 0, (el) => {
+actionButton(`車ライト：${LIGHT_LABELS[lightMode]}`, 0, (el) => {
   lightMode = lightMode === 'auto' ? 'on' : lightMode === 'on' ? 'off' : 'auto';
-  el.textContent = `GT-Rライト：${LIGHT_LABELS[lightMode]}`;
+  el.textContent = `車ライト：${LIGHT_LABELS[lightMode]}`;
   try { localStorage.setItem('kr-gtr-light', lightMode); } catch { /* 保存できなくても切替は効く */ }
 });
 actionButton(`踏切設備（推定配置）：${showCrossing ? '入' : '切'}`, 0, (el) => {
@@ -1002,6 +1050,39 @@ const multiBtn = actionButton('みんなで走る：切', 0, async (el) => {
   }
 });
 settingsPanel.append(multiNameEl, multiPassEl, multiStatusEl);
+// 車両選択 (vehicles1): バイク2種・車13種。選択した車両だけ読み込む
+{
+  const section = document.createElement('div');
+  section.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+  const title = document.createElement('div');
+  title.textContent = '車両選択';
+  title.style.cssText = 'color:#fff;font-weight:700;letter-spacing:.08em;padding:2px 6px';
+  section.appendChild(title);
+  const mkBtn = (label, onTap) => {
+    const el = document.createElement('button');
+    el.textContent = label;
+    el.addEventListener('click', () => onTap(el));
+    section.appendChild(el);
+    return el;
+  };
+  const bikeBtns = BIKE_OPTIONS.map((o) => mkBtn('', () => { switchBike(o.id); refresh(); }));
+  const carBtns = CAR_OPTIONS.map((o) => mkBtn('', () => { switchCar(o.id); refresh(); }));
+  const refresh = () => {
+    BIKE_OPTIONS.forEach((o, i) => {
+      bikeBtns[i].textContent = `バイク：${o.label}${o.id === bikeId ? ' ✓' : ''}`;
+    });
+    CAR_OPTIONS.forEach((o, i) => {
+      carBtns[i].textContent = `車：${o.label}${o.id === carId ? ' ✓' : ''}`;
+    });
+  };
+  refresh();
+  const credit = document.createElement('div');
+  credit.textContent = VEHICLE_CREDITS.join('\n');
+  credit.style.cssText = 'color:#fffc;font-size:11px;line-height:1.6;padding:2px 6px;'
+    + 'white-space:pre-line;max-width:260px';
+  section.appendChild(credit);
+  settingsPanel.insertBefore(section, multiNameEl);
+}
 function updateMultiplayer(dt) {
   if (!multiOn) return;
   multiSendTimer += dt;
@@ -1162,9 +1243,9 @@ function updateRideButton(force = false) {
   if (world) {
     if (walkMode) {
       if (parkedBike && Math.hypot(pos.x - parkedBike.x, pos.z - parkedBike.z) < 3.2) label = 'バイクに乗る';
-      else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = 'GT-Rに乗る';
+      else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = `${carLabel(carId)}に乗る`;
     } else if (inCar()) label = Math.abs(carPhys.state.speed) <= CAR.alightMaxSpeed ? '降りる' : '降りる（停車して）';
-    else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = 'GT-Rに乗る';
+    else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = `${carLabel(carId)}に乗る`;
     else if (Math.abs(speed) < 0.5) label = '降りる';
   }
   if (!force && label === rideBtnShown) return;

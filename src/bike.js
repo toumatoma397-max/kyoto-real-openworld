@@ -312,6 +312,8 @@ export function createBike(pc, app, leanParent, root) {
   // 読み込み完了までは従来バイクを表示し、完了したら差し替える。
   // 失敗したら従来バイクのまま走れる（フォールバック）。
   let meshy = null; // { frontSpin, rearSpin, steerPivot }
+  const meshyEnts = []; // 表示切替用 (ZX-6R等との切替)
+  let bikeVisible = true;
   // 元モデルのライト面の発光（lampface1）。読み込み前でも状態を保持する
   const lampState = { level: 0, brake: false };
   const lampFaces = { head: null, tail: null };
@@ -403,7 +405,8 @@ export function createBike(pc, app, leanParent, root) {
       return e;
     };
     // 車体とスクリーンはサスペンションで沈む sprung の子（排気も同じ sprung に付く）
-    legacy.sprung.addChild(makeEnt(parts[0], PART_MAT[0]));
+    const bodyEnt = makeEnt(parts[0], PART_MAT[0]);
+    legacy.sprung.addChild(bodyEnt); meshyEnts.push(bodyEnt);
     // 元モデルのヘッドライト・テールランプ面を抽出して発光させる
     try {
       const faces = extractLampFaces(parts[0], imagePixels(img), BIKE_LAMP_CRITERIA);
@@ -413,7 +416,8 @@ export function createBike(pc, app, leanParent, root) {
       if (lampFaces.tail) legacy.sprung.addChild(lampFaces.tail.entity);
       applyLampFaces();
     } catch (err) { console.warn('bike lamp face extraction failed', err); }
-    legacy.sprung.addChild(makeEnt(parts[6], PART_MAT[6], false)); // 半透明は影を落とさない
+    const screenEnt = makeEnt(parts[6], PART_MAT[6], false); // 半透明は影を落とさない
+    legacy.sprung.addChild(screenEnt); meshyEnts.push(screenEnt);
     // 操舵: ピボット(STEER_PIVOT) -> 操舵部(フォーク/ハンドル/ミラー) + 前輪
     const steerPivot = new pc.Entity('meshySteer');
     steerPivot.setLocalPosition(...STEER_PIVOT);
@@ -438,6 +442,8 @@ export function createBike(pc, app, leanParent, root) {
     rearSpin.addChild(makeEnt(parts[4], PART_MAT[4]));
     rearAxle.addChild(rearSpin);
     meshy = { frontSpin, rearSpin, steerPivot };
+    meshyEnts.push(steerPivot, rearAxle);
+    if (!bikeVisible) for (const e of meshyEnts) e.enabled = false;
     frontSpin.rotateLocal(-distTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
     rearSpin.rotateLocal(-rearDistTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
     applySteer();
@@ -448,6 +454,16 @@ export function createBike(pc, app, leanParent, root) {
 
   return {
     sprung: legacy.sprung,
+    // 車両切替用。読み込み前は従来バイク、完了後はMeshy側を表示する
+    setVisible(v) {
+      bikeVisible = !!v;
+      if (meshy) {
+        for (const e of meshyEnts) e.enabled = !!v;
+        legacy.setVisible(false);
+      } else {
+        legacy.setVisible(!!v);
+      }
+    },
     setLights(level, brake = false) {
       lampState.level = Math.max(0, Math.min(1, level));
       lampState.brake = !!brake;

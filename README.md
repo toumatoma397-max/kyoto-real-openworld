@@ -1281,3 +1281,21 @@ src/kawaramachi.js 新設: 交差点四隅（髙島屋・京都河原町ガー�
 footprint・高さ・道路はOSM/PLATEAU実データ。?kawara=off で従来表示と比較可。
 版数 ?v=kawara1。npm test全通過（kawaramachi.test: corners7・fronts345・
 tris17,364）。実機確認は透摩待ち。
+
+## 車両全部統合 vehicles1（2026-12-31、実機未確認）
+透摩指示「全部ぶち込んじゃえ」。Sketchfab CC BY 4.0の車両12台を
+減面なし原寸で統合（テクスチャのみ最大1024pxへ縮小、実車全長へ一様スケール、
+車輪は幾何切り分けで操舵・回転。変換は tools/vehicle_pack.py、形式KMB4）。
+バイク: Ninja ZX-6R 335,509面（valvetin）を既存Meshyバイクと切替。
+車: GT-R R35（Ciasny 566,475面、既定）/ GT-R Meshy版に加え、
+NSX 100,362面・RX-7 FD 37,112面・Skyline GT-R R34 62,468面（以上Lexyc16）、
+Gallardo 88,920面（Desiccated_Lemon、GLB内表記）、Countach 48,643面（SINNIK）、
+Huracán 356,784面（jkazulyblanco）、911 (930) 241,386面（Mpgs Studios、GLB内表記）、
+Ferrari 348 TB 6,574面（o1o6o）、McLaren P1 150,954面（subholax、元GLBの
+完全重複プリミティブ二重化を除去した実数）、Mustang Boss 1969 236,705面
+（Cedric ASA）、Audi R8 455,252面（dondwayne3d）。
+選択は設定画面「車両選択」リスト、またはURL `?car=nsx` / `?bikemodel=zx6r`
+（選択は端末に保存）。読み込みは選択した車両だけ（未選択は読まない）。
+出典一覧は設定画面内＋最下部出典行。アセット追加約33MB（assets/veh-*）。
+版数 ?v=vehicles1。npm test全通過（tests/vehicles.test.mjs追加）。
+実機確認は透摩待ち（各車の見た目・FPS・車輪の回転/操舵）。

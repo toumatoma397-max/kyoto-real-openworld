@@ -51,10 +51,10 @@ export function gtrModel(params) {
   return v === 'meshy' ? 'meshy' : 'ciasny';
 }
 
-export function createGtr(pc, app, parent) {
+export function createGtr(pc, app, parent, opts = {}) {
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const variant = gtrVariant(params);
-  const requestedModel = gtrModel(params);
+  const requestedModel = opts.model || gtrModel(params);
   const model = GTR_MODELS[requestedModel].available ? requestedModel : 'meshy';
   if (requestedModel !== model) {
     console.warn(`GT-R model "${requestedModel}" は未入手のため Meshy版で表示します`);
