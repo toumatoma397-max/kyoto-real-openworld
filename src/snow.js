@@ -90,6 +90,7 @@ export function createTireTracks(pc, app) {
   mat.diffuse = new pc.Color(0, 0, 0);
   mat.emissive = new pc.Color(0.32, 0.38, 0.48); // 踏まれた雪の青い影色
   mat.vertexColors = true;
+  mat.opacityVertexColor = true; mat.opacityVertexColorChannel = 'a'; // whitefix2: 頂点アルファで薄く消す
   mat.blendType = pc.BLEND_NORMAL;
   mat.depthWrite = false;
   mat.depthBias = -1; mat.slopeDepthBias = -1;
@@ -159,6 +160,7 @@ export function createSnowSpray(pc, app) {
   mat.diffuse = new pc.Color(0, 0, 0);
   mat.emissive = new pc.Color(0.92, 0.95, 1.0);
   mat.vertexColors = true;
+  mat.opacityVertexColor = true; mat.opacityVertexColorChannel = 'a'; // whitefix2: 頂点アルファで薄く消す
   mat.blendType = pc.BLEND_NORMAL;
   mat.depthWrite = false;
   mat.cull = pc.CULLFACE_NONE;

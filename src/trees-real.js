@@ -132,7 +132,8 @@ export function makeLeafCardMaterial(pc, device, season, snow = 0) {
   const m = new pc.StandardMaterial();
   m.diffuseMap = tex; m.opacityMap = tex; m.opacityMapChannel = 'a';
   m.alphaTest = 0.38; m.cull = pc.CULLFACE_NONE;
-  m.vertexColors = true; m.useMetalness = true; m.metalness = 0; m.gloss = 0.15;
+  m.vertexColors = true; m.diffuseVertexColor = true; // whitefix2: 頂点色ティントを効かせる
+  m.useMetalness = true; m.metalness = 0; m.gloss = 0.15;
   m.update();
   return m;
 }

@@ -195,13 +195,17 @@ function addMesh(data, material, name, castShadows = false, ownMaterial = false)
   mesh.setPositions(data.positions);
   mesh.setNormals(data.normals);
   mesh.setUvs(0, data.uvs);
-  if (data.colors?.length) {
+  // whitefix2: 頂点色が頂点数と一致するメッシュは、素材側の
+  // vertexColors フラグの有無にかかわらず diffuseVertexColor を有効に
+  // する（フラグ漏れがあると diffuse 白のまま真っ白になる。街詳細化
+  // モジュール含め全 addMesh 経路の共通防御）。頂点色なし素材は対象外。
+  if (data.colors?.length && data.colors.length === data.positions.length / 3 * 4) {
     let colors = data.colors;
     // PlayCanvas 2.x は `vertexColors` を読まない（素材が真っ白になる）。diffuseVertexColor で有効にする。
     // エンジンは頂点色を sRGB として読むので、指定色はそのまま渡す。地形と遠景だけは
     // landuse.js が事前にリニア化(^2.2)しているので戻し、地形は模様テクスチャの暗さも補う。
     // 地形は暗い緑に寄りすぎるため、明るさ補正を強め(1.6倍)＋25%灰色寄せ（2026-12-31調整）。
-    if (material.vertexColors) {
+    {
       if (!material.diffuseVertexColor) { material.diffuseVertexColor = true; material.update(); }
       const terrain = material === terrainMat, linear = terrain || material === horizonMat;
       if (linear) colors = Float32Array.from(data.colors, (v, i) => {
@@ -254,7 +258,7 @@ const ROADSIDE_MATS = {
   guard: cullNone(mat(0.72, 0.74, 0.76, { metalness: 0.6, gloss: 0.6 })),
   marking: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true, depthBias: -2, slopeDepthBias: -2 }), // 路面+5cmの標示チカチカ対策
   sidewalk: Object.assign(cullNone(mat(0.66, 0.65, 0.62)), { depthBias: -1, slopeDepthBias: -1 }), // 歩道舗装＋縁石
-  glow: Object.assign(mat(1, 0.8, 0.52, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false, vertexColors: true, useLighting: false }),
+  glow: Object.assign(mat(1, 0.8, 0.52, { opacity: 0 }), { cull: pc.CULLFACE_NONE, depthWrite: false, vertexColors: true, useLighting: false, opacityVertexColor: true, opacityVertexColorChannel: 'a' }), // whitefix2: 頂点アルファの放射グラデーションを効かせる
   signalLamp: Object.assign(mat(1, 1, 1), { vertexColors: true }),
   bank: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }), // 河川敷・護岸（頂点色）
   detail: Object.assign(cullNone(mat(1, 1, 1)), { vertexColors: true }), // 擁壁・車止め・自販機等（実位置）
