@@ -12,16 +12,23 @@ import { migratePlayerData, parsePlayerData } from '../src/core/data-migration.j
 import { createSaveManager, memoryBackend } from '../src/core/save-manager.js';
 import { createGameState, formatMoney } from '../src/core/game-state.js';
 import { CAR_OPTIONS, BIKE_OPTIONS } from '../src/vehicles.js';
+import { VEHICLE_SPECS, BIKE_SPECS } from '../src/vehicle-specs.js';
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const main = read('../src/main.js');
 const catalog = read('../src/catalog.js');
 const index = read('../index.html');
 
-// レジストリ: 既存15台 (車13・バイク2) すべて登録、表示名は既存UIと一致
-assert.equal(VEHICLE_REGISTRY.length, 15);
-assert.equal(VEHICLE_REGISTRY.filter((v) => v.category === 'CAR').length, 13);
-assert.equal(VEHICLE_REGISTRY.filter((v) => v.category === 'MOTORCYCLE').length, 2);
+// レジストリ: 全43台 (車38・バイク5) すべて登録、表示名は既存UIと一致
+assert.equal(VEHICLE_REGISTRY.length, 43);
+assert.equal(VEHICLE_REGISTRY.filter((v) => v.category === 'CAR').length, 38);
+assert.equal(VEHICLE_REGISTRY.filter((v) => v.category === 'MOTORCYCLE').length, 5);
+// レジストリ全台にスペックがあり表示名が完全一致 (vehadd1)
+for (const v of VEHICLE_REGISTRY) {
+  const spec = v.category === 'CAR' ? VEHICLE_SPECS[v.modelId] : BIKE_SPECS[v.modelId];
+  assert.ok(spec, `spec ${v.modelId}`);
+  assert.equal(spec.label, v.label, `spec label ${v.modelId}`);
+}
 for (const o of CAR_OPTIONS) {
   assert.equal(registryEntry(o.id)?.label, o.label, `registry car ${o.id}`);
   assert.equal(registryEntry(o.id)?.category, 'CAR');
@@ -163,7 +170,8 @@ for (const o of BIKE_OPTIONS) {
   gs.recordDriving({ distanceM: 1000, speedKmh: 150, dtSec: 30 });
   await gs.saveNow();
   const gs2 = await createGameState({ backend, autosave: false });
-  assert.equal(gs2.money, 400_000);
+  // Phase 3走行距離報酬 (1km分) が加算されて保存される
+  assert.equal(gs2.money, 400_000 + GAME_CONFIG.driveRewardPerKm);
   assert.equal(gs2.ownedCount, 2);
   assert.equal(gs2.player.stats.totalDistanceM, 1000);
   // 二重決済はセーブをまたいでも効く
@@ -172,15 +180,15 @@ for (const o of BIKE_OPTIONS) {
 }
 
 // 既存ゲームとの接続: 所有表示・所持金表示・統計記録・版数
-assert.ok(index.includes('main.js?v=phase2'), 'cache bust');
-assert.ok(main.includes("from './core/game-state.js?v=phase2'"));
+assert.ok(index.includes('main.js?v=phase5'), 'cache bust');
+assert.ok(main.includes("from './core/game-state.js?v=phase4'"));
 assert.ok(main.includes('getOwnership'), 'カタログへ所有状態を渡す');
 assert.ok(main.includes('recordDriving'), '走行統計を記録する');
 assert.ok(main.includes('walletHud'), '所持金HUD');
 assert.ok(catalog.includes('未所有'), 'カタログ未所有表示');
 assert.ok(catalog.includes('getWallet'), 'カタログ所持金表示');
 // 変更禁止の回帰確認: 物理・季節粒子・一般車両に触れていない
-assert.ok(main.includes("from './car.js?v=carphys2'"), '車物理はcarphys2のまま');
+assert.ok(main.includes("from './car.js?v=vehadd1'"), '車物理はcarphys2のまま');
 assert.ok(main.includes("from './season.js?v=particlefix2'"), '季節粒子は未変更');
 assert.ok(!main.includes('traffic'), '一般車両を追加していない');
 

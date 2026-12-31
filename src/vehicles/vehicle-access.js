@@ -3,7 +3,7 @@
 // 判定はここに集約し、main.js / catalog.js は結果と理由を表示する。
 import { isModelOwned } from './vehicle-ownership.js?v=phase3';
 import { priceOf } from '../economy/vehicle-prices.js?v=phase3';
-import { registryEntry } from './vehicle-registry.js?v=phase3';
+import { registryEntry } from './vehicle-registry.js?v=vehadd1';
 
 // 乗車・呼び出し・引き出しが可能か。セーブ読込前 (player=null) は
 // 判定を保留して許可する (読込後に applyOwnershipStart が是正する)。

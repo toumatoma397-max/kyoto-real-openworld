@@ -24,6 +24,35 @@ VEHICLES = [
     ('mclarenp1',  'McLaren P1',         4.588, +1, 'car'),
     ('mustang',    'Mustang Boss 1969',  4.660, +1, 'car'),
     ('audir8',     'Audi R8',            4.430, +1, 'car'),
+    # 2026-12-31 追加28台 (tools/vehicle_prep.py で前方+Zへ正準化済み)
+    ('bmwm3e30',   'BMW M3 E30',         4.345, +1, 'car'),
+    ('chiron',     'Bugatti Chiron',     4.544, +1, 'car'),
+    ('supramk4',   'Toyota Supra MK4',   4.515, +1, 'car'),
+    ('corvettec7', 'Corvette C7 Stingray', 4.493, +1, 'car'),
+    ('challenger', 'Dodge Challenger SRT', 5.028, +1, 'car'),
+    ('charger1969', 'Dodge Charger 1969', 5.283, +1, 'car'),
+    ('superbird',  'Plymouth Superbird 1970', 5.614, +1, 'car'),
+    ('ae86',       'Toyota AE86 Trueno', 4.185, +1, 'car'),
+    ('senna',      'McLaren Senna',      4.744, +1, 'car'),
+    ('impreza2006', 'Impreza WRX STI 2006', 4.465, +1, 'car'),
+    ('evo9',       'Lancer Evolution IX', 4.490, +1, 'car'),
+    ('silvias15',  'Nissan Silvia S15',  4.175, +1, 'car'),
+    ('nissan350z', 'Nissan 350Z',        4.310, +1, 'car'),
+    ('integradb8', 'Honda Integra DB8 Type-R', 4.525, +1, 'car'),
+    ('gr86',       'Toyota GR86',        4.265, +1, 'car'),
+    ('bmwm3e36',   'BMW M3 E36',         4.433, +1, 'car'),
+    ('bmwm3g80',   'BMW M3 G80',         4.794, +1, 'car'),
+    ('bmwm5e39',   'BMW M5 E39',         4.784, +1, 'car'),
+    ('huayra',     'Pagani Huayra',      4.605, +1, 'car'),
+    ('zondarev',   'Pagani Zonda Revolucion', 4.886, +1, 'car'),
+    ('ferrari288', 'Ferrari 288 GTO',    4.290, +1, 'car'),
+    ('aventador',  'Lamborghini Aventador', 4.780, +1, 'car'),
+    ('aventadorsvj', 'Lamborghini Aventador SVJ', 4.943, +1, 'car'),
+    ('mclaren720s', 'McLaren 720S',      4.543, +1, 'car'),
+    ('urus',       'Lamborghini Urus',   5.112, +1, 'car'),
+    ('yzfr1',      'Yamaha YZF-R1',      2.055, +1, 'bike'),
+    ('panigalev4', 'Ducati Panigale V4', 2.105, +1, 'bike'),
+    ('yzfr1m',     'Yamaha YZF-R1M',     2.055, +1, 'bike'),
 ]
 STEER_PIVOT = np.array([0.0, 0.92, -0.43])  # bike.js STEER_PIVOT と一致
 # タイヤ外径が検出ディスク径より大きい車の実測補正 (ゲーム座標、タイヤ部品bboxから)
@@ -31,6 +60,48 @@ AXLE_OVERRIDE = {
     'audir8': dict(R=0.336),                    # 外径1.22/ディスク1.08 (元座標)
     'porsche911': dict(R=0.317),                # 外径0.64/ディスク0.58
     'ferrari348': dict(R=0.345, x=0.77, halfw=0.15, frontZ=-1.087, rearZ=1.375),
+}
+# 自動検出できない車の手動車軸 (正準座標: 前方+Z、[x, y, z, R, halfw] ×4)
+# bmwm3e30 は車輪が前後半分ずつの接続成分で円形判定に落ちる (実測2026-12-31)
+MANUAL_AXLES = {
+    'bmwm3e30': [
+        [-0.70, 0.31, 1.41, 0.31, 0.14], [0.70, 0.31, 1.41, 0.31, 0.14],
+        [-0.71, 0.31, -1.185, 0.31, 0.14], [0.71, 0.31, -1.185, 0.31, 0.14],
+    ],
+    # 以下は自動検出が失敗/誤検出した車。実車WB・オーバーハングからの推定位置
+    # (正準座標、2026-12-31)。実機で車輪回転中心のずれを確認すること
+    'superbird': [
+        [-0.80, 0.35, 1.445, 0.35, 0.16], [0.80, 0.35, 1.445, 0.35, 0.16],
+        [-0.80, 0.35, -1.50, 0.35, 0.16], [0.80, 0.35, -1.50, 0.35, 0.16],
+    ],
+    'senna': [
+        [-0.85, 0.33, 1.37, 0.33, 0.16], [0.85, 0.33, 1.37, 0.33, 0.16],
+        [-0.85, 0.33, -1.30, 0.33, 0.16], [0.85, 0.33, -1.30, 0.33, 0.16],
+    ],
+    'silvias15': [
+        [-0.78, 0.325, 1.40, 0.325, 0.13], [0.78, 0.325, 1.40, 0.325, 0.13],
+        [-0.78, 0.325, -1.415, 0.325, 0.13], [0.78, 0.325, -1.415, 0.325, 0.13],
+    ],
+    'gr86': [
+        [-1.35, 0.60, 2.40, 0.60, 0.24], [1.35, 0.60, 2.40, 0.60, 0.24],
+        [-1.35, 0.60, -2.42, 0.60, 0.24], [1.35, 0.60, -2.42, 0.60, 0.24],
+    ],
+    'bmwm3e36': [
+        [-0.875, 0.373, 1.54, 0.373, 0.15], [0.875, 0.373, 1.54, 0.373, 0.15],
+        [-0.875, 0.373, -1.61, 0.373, 0.15], [0.875, 0.373, -1.61, 0.373, 0.15],
+    ],
+    'bmwm5e39': [
+        [-0.78, 0.34, 1.455, 0.34, 0.14], [0.78, 0.34, 1.455, 0.34, 0.14],
+        [-0.78, 0.34, -1.375, 0.34, 0.14], [0.78, 0.34, -1.375, 0.34, 0.14],
+    ],
+    'aventador': [
+        [-0.89, 0.347, 1.52, 0.347, 0.17], [0.89, 0.347, 1.52, 0.347, 0.17],
+        [-0.89, 0.347, -1.55, 0.347, 0.17], [0.89, 0.347, -1.55, 0.347, 0.17],
+    ],
+    'urus': [
+        [-0.82, 0.37, 1.46, 0.37, 0.16], [0.82, 0.37, 1.46, 0.37, 0.16],
+        [-0.82, 0.37, -1.44, 0.37, 0.16], [0.82, 0.37, -1.44, 0.37, 0.16],
+    ],
 }
 
 def load_glb(path):
@@ -180,7 +251,13 @@ def pack_vehicle(vid, label, length_m, front_sign, kind):
     extras = g.get('asset', {}).get('extras', {})
     ps = prims_of(g, b)
     src_tris = sum(len(p['tris']) for p in ps)
-    wheels, lo, hi = detect_axles(ps, kind)
+    if vid in MANUAL_AXLES:
+        P = np.vstack([p['pos'] for p in ps])
+        lo, hi = P.min(0), P.max(0)
+        wheels = [dict(c=np.array(a[:3], float), R=a[3], halfw=a[4], n=0)
+                  for a in MANUAL_AXLES[vid]]
+    else:
+        wheels, lo, hi = detect_axles(ps, kind)
     size = hi - lo; s = length_m / size[2]
     cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
     ground = min(w['c'][1] - w['R'] for w in wheels)
@@ -310,8 +387,15 @@ def pack_vehicle(vid, label, length_m, front_sign, kind):
             elif steer_re.search(node):
                 assign[:] = 'steer'
         # 幾何判定: 車軸円筒内。ブレーキキャリパーは回さない (前は操舵のみ追従)。
-        # バイクはノード名判定のみ (スイングアーム/ハガーを回さない)
+        # バイクはノード名判定を優先し、名前で判らない車種 (2026-12-31追加3台) は
+        # 車軸円筒の幾何判定で車輪を切り分ける
         if kind == 'bike':
+            if vid != 'zx6r' and not (assign != '').any():
+                for w in gw:
+                    d = np.hypot(cen[:, 1] - w['c'][1], cen[:, 2] - w['c'][2])
+                    inside = (d <= w['R'] * 1.005) & \
+                        (np.abs(cen[:, 0] - w['c'][0]) <= max(w['halfw'], 0.09) * 1.05)
+                    assign[inside & (assign == '')] = w['bucket']
             assign[assign == ''] = 'body'
             for bucket in np.unique(assign):
                 sel = assign == bucket
@@ -434,7 +518,7 @@ def main():
         infos.append(pack_vehicle(vid, label, length_m, front_sign, kind))
     if not only:
         js = ('// tools/vehicle_pack.py が生成。手で編集しない。\n'
-              '// 車両モデル: Sketchfab CC BY 4.0、減面なし原寸 (テクスチャのみ最大1024px)。\n'
+              '// 車両モデル: Sketchfab CC BY 4.0 (テクスチャ最大1024px、yzfr1m/silvias15のみ減面)。\n'
               f'export const VEHICLE_DATA = {json.dumps(infos, ensure_ascii=False, indent=1)};\n')
         open(f'{ROOT}/src/vehicle-data.js', 'w').write(js)
         print('wrote src/vehicle-data.js')

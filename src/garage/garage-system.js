@@ -4,7 +4,7 @@
 // (1ページ=駐車場の区画数。容量60台でも同じ区画を使い回すため
 // 描画負荷は増えない。実モデルは近傍のみ、という既存LOD方針を維持)。
 // 未所有車両はここへ入らない (呼び出し側が所有レコードだけ渡す)。
-import { kindOfModel, registryEntry } from '../vehicles/vehicle-registry.js?v=phase3';
+import { kindOfModel, registryEntry } from '../vehicles/vehicle-registry.js?v=vehadd1';
 
 // 1ページに並べる台数。既定は駐車場の区画数 (車38+バイク5=43) と同じ。
 // main.js は実際の GARAGE_BAYS.length を渡す (車両データ追加に追従)。

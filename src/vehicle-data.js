@@ -1,5 +1,5 @@
 // tools/vehicle_pack.py が生成。手で編集しない。
-// 車両モデル: Sketchfab CC BY 4.0、減面なし原寸 (テクスチャのみ最大1024px)。
+// 車両モデル: Sketchfab CC BY 4.0 (テクスチャ最大1024px、yzfr1m/silvias15のみ減面)。
 export const VEHICLE_DATA = [
  {
   "id": "zx6r",
@@ -694,5 +694,1535 @@ export const VEHICLE_DATA = [
   "wheelTris": 90816,
   "parts": 20,
   "bytes": 4627312
+ },
+ {
+  "id": "bmwm3e30",
+  "label": "BMW M3 E30",
+  "kind": "car",
+  "tris": 117261,
+  "author": "Martin Trafas (https://sketchfab.com/Bexxie)",
+  "title": "[FREE] BMW M3 E30",
+  "source": "https://sketchfab.com/3d-models/free-bmw-m3-e30-ac3c7013434e403e8faff87948caf422",
+  "binParts": 1,
+  "tex": [
+   "veh-bmwm3e30-tex0.jpg.b64",
+   "veh-bmwm3e30-tex1.jpg.b64",
+   "veh-bmwm3e30-tex2.jpg.b64",
+   "veh-bmwm3e30-tex3.jpg.b64",
+   "veh-bmwm3e30-tex4.jpg.b64",
+   "veh-bmwm3e30-tex5.jpg.b64"
+  ],
+  "dims": [
+   1.862,
+   1.346,
+   4.345
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.6973,
+     0.3088,
+     -1.4045
+    ],
+    "r": 0.3088
+   },
+   "wheelFR": {
+    "c": [
+     0.6973,
+     0.3088,
+     -1.4045
+    ],
+    "r": 0.3088
+   },
+   "wheelRL": {
+    "c": [
+     -0.7072,
+     0.3088,
+     1.1804
+    ],
+    "r": 0.3088
+   },
+   "wheelRR": {
+    "c": [
+     0.7072,
+     0.3088,
+     1.1804
+    ],
+    "r": 0.3088
+   }
+  },
+  "wheelTris": 25934,
+  "parts": 34,
+  "bytes": 1531448
+ },
+ {
+  "id": "chiron",
+  "label": "Bugatti Chiron",
+  "kind": "car",
+  "tris": 97485,
+  "author": "ALIEEEN (https://sketchfab.com/ALIEEEN)",
+  "title": "Free Bugatti Chiron",
+  "source": "https://sketchfab.com/3d-models/free-bugatti-chiron-374890e62c5a44e9a739ca638b6e0a18",
+  "binParts": 1,
+  "tex": [
+   "veh-chiron-tex0.jpg.b64",
+   "veh-chiron-tex1.jpg.b64",
+   "veh-chiron-tex2.jpg.b64",
+   "veh-chiron-tex3.png.b64",
+   "veh-chiron-tex4.jpg.b64",
+   "veh-chiron-tex5.jpg.b64",
+   "veh-chiron-tex6.jpg.b64",
+   "veh-chiron-tex7.jpg.b64"
+  ],
+  "dims": [
+   2.242,
+   1.224,
+   4.544
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.7783,
+     0.3677,
+     -1.3178
+    ],
+    "r": 0.3677
+   },
+   "wheelFL": {
+    "c": [
+     -0.7783,
+     0.3677,
+     -1.3178
+    ],
+    "r": 0.3677
+   },
+   "wheelRR": {
+    "c": [
+     0.7739,
+     0.3718,
+     1.415
+    ],
+    "r": 0.3718
+   },
+   "wheelRL": {
+    "c": [
+     -0.7739,
+     0.3718,
+     1.415
+    ],
+    "r": 0.3718
+   }
+  },
+  "wheelTris": 16699,
+  "parts": 54,
+  "bytes": 1215540
+ },
+ {
+  "id": "supramk4",
+  "label": "Toyota Supra MK4",
+  "kind": "car",
+  "tris": 28056,
+  "author": "Mike Farrant (https://sketchfab.com/MikeFarrant)",
+  "title": "Toyota Supra MK4 (LowPoly)",
+  "source": "https://sketchfab.com/3d-models/toyota-supra-mk4-lowpoly-36e53ad2f8f04e819baf5519dcb1bf7a",
+  "binParts": 1,
+  "tex": [
+   "veh-supramk4-tex0.png.b64"
+  ],
+  "dims": [
+   1.932,
+   1.239,
+   4.515
+  ],
+  "axles": {
+   "wheelRR": {
+    "c": [
+     0.7884,
+     0.3234,
+     1.339
+    ],
+    "r": 0.3234
+   },
+   "wheelFR": {
+    "c": [
+     0.7884,
+     0.3234,
+     -1.2803
+    ],
+    "r": 0.3234
+   },
+   "wheelRL": {
+    "c": [
+     -0.7884,
+     0.3234,
+     1.339
+    ],
+    "r": 0.3234
+   },
+   "wheelFL": {
+    "c": [
+     -0.7884,
+     0.3234,
+     -1.2803
+    ],
+    "r": 0.3234
+   }
+  },
+  "wheelTris": 11340,
+  "parts": 5,
+  "bytes": 438436
+ },
+ {
+  "id": "corvettec7",
+  "label": "Corvette C7 Stingray",
+  "kind": "car",
+  "tris": 165902,
+  "author": "Randomness (https://sketchfab.com/jvfrhrbf9435793)",
+  "title": "Chevrolet Corvette C7 Stingray",
+  "source": "https://sketchfab.com/3d-models/chevrolet-corvette-c7-stingray-a06bc587c6594269ac92be854c5bc126",
+  "binParts": 2,
+  "tex": [],
+  "dims": [
+   2.153,
+   1.18,
+   4.493
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.791,
+     0.3464,
+     -1.3194
+    ],
+    "r": 0.3464
+   },
+   "wheelFR": {
+    "c": [
+     0.791,
+     0.3464,
+     -1.3194
+    ],
+    "r": 0.3464
+   },
+   "wheelRL": {
+    "c": [
+     -0.7575,
+     0.3825,
+     1.3884
+    ],
+    "r": 0.3825
+   },
+   "wheelRR": {
+    "c": [
+     0.7575,
+     0.3825,
+     1.3884
+    ],
+    "r": 0.3825
+   }
+  },
+  "wheelTris": 41332,
+  "parts": 65,
+  "bytes": 2226968
+ },
+ {
+  "id": "challenger",
+  "label": "Dodge Challenger SRT",
+  "kind": "car",
+  "tris": 114010,
+  "author": "SDC PERFORMANCE™️ (https://sketchfab.com/Lambo_SC04)",
+  "title": "( FREE ) Dodge Challenger SRT",
+  "source": "https://sketchfab.com/3d-models/free-dodge-challenger-srt-38a1fd572beb433fa2d26d8c1070c8fa",
+  "binParts": 1,
+  "tex": [
+   "veh-challenger-tex0.jpg.b64",
+   "veh-challenger-tex1.jpg.b64"
+  ],
+  "dims": [
+   2.146,
+   1.427,
+   5.028
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.7411,
+     0.3589,
+     -1.4124
+    ],
+    "r": 0.3589
+   },
+   "wheelRL": {
+    "c": [
+     -0.7411,
+     0.3589,
+     1.5546
+    ],
+    "r": 0.3589
+   },
+   "wheelFR": {
+    "c": [
+     0.7411,
+     0.3589,
+     -1.4124
+    ],
+    "r": 0.3589
+   },
+   "wheelRR": {
+    "c": [
+     0.7411,
+     0.3589,
+     1.5546
+    ],
+    "r": 0.3589
+   }
+  },
+  "wheelTris": 68446,
+  "parts": 48,
+  "bytes": 1359472
+ },
+ {
+  "id": "charger1969",
+  "label": "Dodge Charger 1969",
+  "kind": "car",
+  "tris": 138071,
+  "author": "Ilya_1392 (https://sketchfab.com/Ilya_1392)",
+  "title": "Dodge Charger 1969",
+  "source": "https://sketchfab.com/3d-models/dodge-charger-1969-5d0a26841d5145289b72b7198469d872",
+  "binParts": 2,
+  "tex": [
+   "veh-charger1969-tex0.jpg.b64",
+   "veh-charger1969-tex1.jpg.b64",
+   "veh-charger1969-tex2.jpg.b64",
+   "veh-charger1969-tex3.png.b64"
+  ],
+  "dims": [
+   1.973,
+   1.375,
+   5.283
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.7714,
+     0.3532,
+     -1.6046
+    ],
+    "r": 0.3532
+   },
+   "wheelFL": {
+    "c": [
+     -0.7714,
+     0.3532,
+     -1.6046
+    ],
+    "r": 0.3532
+   },
+   "wheelRR": {
+    "c": [
+     0.7857,
+     0.3532,
+     1.2966
+    ],
+    "r": 0.3532
+   },
+   "wheelRL": {
+    "c": [
+     -0.7857,
+     0.3532,
+     1.2966
+    ],
+    "r": 0.3532
+   }
+  },
+  "wheelTris": 23965,
+  "parts": 8,
+  "bytes": 2231840
+ },
+ {
+  "id": "superbird",
+  "label": "Plymouth Superbird 1970",
+  "kind": "car",
+  "tris": 55663,
+  "author": "Free Vehicle Archive (https://sketchfab.com/free-vehicle-archive)",
+  "title": "1970 - Plymouth Superbird - Free Vehicle Archive",
+  "source": "https://sketchfab.com/3d-models/1970-plymouth-superbird-free-vehicle-archive-3a593f93fc9343ebacc9986714f8b06e",
+  "binParts": 1,
+  "tex": [
+   "veh-superbird-tex0.jpg.b64",
+   "veh-superbird-tex1.jpg.b64",
+   "veh-superbird-tex2.jpg.b64",
+   "veh-superbird-tex3.jpg.b64",
+   "veh-superbird-tex4.jpg.b64",
+   "veh-superbird-tex5.jpg.b64",
+   "veh-superbird-tex6.png.b64",
+   "veh-superbird-tex7.png.b64",
+   "veh-superbird-tex8.jpg.b64",
+   "veh-superbird-tex9.png.b64",
+   "veh-superbird-tex10.jpg.b64",
+   "veh-superbird-tex11.jpg.b64",
+   "veh-superbird-tex12.jpg.b64",
+   "veh-superbird-tex13.jpg.b64",
+   "veh-superbird-tex14.jpg.b64",
+   "veh-superbird-tex15.jpg.b64",
+   "veh-superbird-tex16.jpg.b64",
+   "veh-superbird-tex17.jpg.b64",
+   "veh-superbird-tex18.jpg.b64",
+   "veh-superbird-tex19.jpg.b64"
+  ],
+  "dims": [
+   1.979,
+   1.516,
+   5.614
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.8036,
+     0.3516,
+     -1.4515
+    ],
+    "r": 0.3516
+   },
+   "wheelFR": {
+    "c": [
+     0.8036,
+     0.3516,
+     -1.4515
+    ],
+    "r": 0.3516
+   },
+   "wheelRL": {
+    "c": [
+     -0.8036,
+     0.3516,
+     1.5067
+    ],
+    "r": 0.3516
+   },
+   "wheelRR": {
+    "c": [
+     0.8036,
+     0.3516,
+     1.5067
+    ],
+    "r": 0.3516
+   }
+  },
+  "wheelTris": 10215,
+  "parts": 51,
+  "bytes": 782436
+ },
+ {
+  "id": "ae86",
+  "label": "Toyota AE86 Trueno",
+  "kind": "car",
+  "tris": 29608,
+  "author": "SURVIVED (https://sketchfab.com/survivedua)",
+  "title": "Toyota AE86 Trueno – Initial D Style",
+  "source": "https://sketchfab.com/3d-models/toyota-ae86-trueno-initial-d-style-3a1866f957bc469f93364c7f5d3c4ad8",
+  "binParts": 1,
+  "tex": [
+   "veh-ae86-tex0.jpg.b64",
+   "veh-ae86-tex1.jpg.b64",
+   "veh-ae86-tex2.jpg.b64",
+   "veh-ae86-tex3.jpg.b64",
+   "veh-ae86-tex4.jpg.b64",
+   "veh-ae86-tex5.jpg.b64",
+   "veh-ae86-tex6.jpg.b64",
+   "veh-ae86-tex7.jpg.b64",
+   "veh-ae86-tex8.jpg.b64"
+  ],
+  "dims": [
+   1.872,
+   1.252,
+   4.185
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.714,
+     0.2873,
+     -1.2744
+    ],
+    "r": 0.2873
+   },
+   "wheelFR": {
+    "c": [
+     0.714,
+     0.2873,
+     -1.2744
+    ],
+    "r": 0.2873
+   },
+   "wheelRR": {
+    "c": [
+     0.714,
+     0.2873,
+     1.1688
+    ],
+    "r": 0.2873
+   },
+   "wheelRL": {
+    "c": [
+     -0.714,
+     0.2873,
+     1.1688
+    ],
+    "r": 0.2873
+   }
+  },
+  "wheelTris": 8660,
+  "parts": 19,
+  "bytes": 458424
+ },
+ {
+  "id": "senna",
+  "label": "McLaren Senna",
+  "kind": "car",
+  "tris": 224241,
+  "author": "hartwelkisaka (https://sketchfab.com/hartwelkisaka)",
+  "title": "McLaren senna",
+  "source": "https://sketchfab.com/3d-models/mclaren-senna-f3ada11a4618463cac2e082c008cc340",
+  "binParts": 2,
+  "tex": [
+   "veh-senna-tex0.jpg.b64"
+  ],
+  "dims": [
+   2.155,
+   1.161,
+   4.744
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.8498,
+     0.3299,
+     -1.3696
+    ],
+    "r": 0.3299
+   },
+   "wheelFR": {
+    "c": [
+     0.8498,
+     0.3299,
+     -1.3696
+    ],
+    "r": 0.3299
+   },
+   "wheelRL": {
+    "c": [
+     -0.8498,
+     0.3299,
+     1.2997
+    ],
+    "r": 0.3299
+   },
+   "wheelRR": {
+    "c": [
+     0.8498,
+     0.3299,
+     1.2997
+    ],
+    "r": 0.3299
+   }
+  },
+  "wheelTris": 5194,
+  "parts": 39,
+  "bytes": 2695940
+ },
+ {
+  "id": "impreza2006",
+  "label": "Impreza WRX STI 2006",
+  "kind": "car",
+  "tris": 18697,
+  "author": "iammoney45 (https://sketchfab.com/iammoney45)",
+  "title": "2006 Subaru Impreza WRX STI",
+  "source": "https://sketchfab.com/3d-models/2006-subaru-impreza-wrx-sti-d2a7a11fec074476a797fec81ac4b0e8",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   2.082,
+   1.47,
+   4.465
+  ],
+  "axles": {
+   "wheelRR": {
+    "c": [
+     0.7115,
+     0.346,
+     1.2962
+    ],
+    "r": 0.346
+   },
+   "wheelRL": {
+    "c": [
+     -0.7115,
+     0.346,
+     1.2962
+    ],
+    "r": 0.346
+   },
+   "wheelFL": {
+    "c": [
+     -0.7553,
+     0.3458,
+     -1.2724
+    ],
+    "r": 0.3458
+   },
+   "wheelFR": {
+    "c": [
+     0.7553,
+     0.3458,
+     -1.2724
+    ],
+    "r": 0.3458
+   }
+  },
+  "wheelTris": 5204,
+  "parts": 20,
+  "bytes": 252180
+ },
+ {
+  "id": "evo9",
+  "label": "Lancer Evolution IX",
+  "kind": "car",
+  "tris": 44432,
+  "author": "Ilya (https://sketchfab.com/delovoy_ilyxa)",
+  "title": "Mitsubishi Lancer Evolution IX",
+  "source": "https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-ix-b31fa12b114243f6ad3511fefd14ec86",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   2.01,
+   1.438,
+   4.49
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.7473,
+     0.3402,
+     -1.3059
+    ],
+    "r": 0.3402
+   },
+   "wheelRL": {
+    "c": [
+     -0.7495,
+     0.3223,
+     1.3043
+    ],
+    "r": 0.3223
+   },
+   "wheelRR": {
+    "c": [
+     0.7495,
+     0.3223,
+     1.3043
+    ],
+    "r": 0.3223
+   },
+   "wheelFL": {
+    "c": [
+     -0.7473,
+     0.3402,
+     -1.3059
+    ],
+    "r": 0.3402
+   }
+  },
+  "wheelTris": 9113,
+  "parts": 37,
+  "bytes": 456024
+ },
+ {
+  "id": "silvias15",
+  "label": "Nissan Silvia S15",
+  "kind": "car",
+  "tris": 243054,
+  "author": "ZapupaNekra (https://sketchfab.com/ZapupaNekra)",
+  "title": "Nissan Silvia 200SX S15",
+  "source": "https://sketchfab.com/3d-models/nissan-silvia-200sx-s15-07c78f92fd4c4eedbd742466e63a65b5",
+  "binParts": 2,
+  "tex": [],
+  "dims": [
+   1.748,
+   1.455,
+   4.175
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.7,
+     0.2917,
+     -1.2565
+    ],
+    "r": 0.2917
+   },
+   "wheelFR": {
+    "c": [
+     0.7,
+     0.2917,
+     -1.2565
+    ],
+    "r": 0.2917
+   },
+   "wheelRL": {
+    "c": [
+     -0.7,
+     0.2917,
+     1.2699
+    ],
+    "r": 0.2917
+   },
+   "wheelRR": {
+    "c": [
+     0.7,
+     0.2917,
+     1.2699
+    ],
+    "r": 0.2917
+   }
+  },
+  "wheelTris": 7878,
+  "parts": 28,
+  "bytes": 2545548
+ },
+ {
+  "id": "nissan350z",
+  "label": "Nissan 350Z",
+  "kind": "car",
+  "tris": 27476,
+  "author": "Blue3D (https://sketchfab.com/Blueberry12)",
+  "title": "Nissan 350Z",
+  "source": "https://sketchfab.com/3d-models/nissan-350z-0b6b898a28364c389b0ac82e9b476f1a",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   1.96,
+   1.362,
+   4.31
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.7755,
+     0.3689,
+     -1.3362
+    ],
+    "r": 0.3689
+   },
+   "wheelRR": {
+    "c": [
+     0.7755,
+     0.3689,
+     1.3032
+    ],
+    "r": 0.3689
+   },
+   "wheelFL": {
+    "c": [
+     -0.7755,
+     0.3689,
+     -1.3362
+    ],
+    "r": 0.3689
+   },
+   "wheelRL": {
+    "c": [
+     -0.7755,
+     0.3689,
+     1.3032
+    ],
+    "r": 0.3689
+   }
+  },
+  "wheelTris": 12032,
+  "parts": 32,
+  "bytes": 305612
+ },
+ {
+  "id": "integradb8",
+  "label": "Honda Integra DB8 Type-R",
+  "kind": "car",
+  "tris": 24766,
+  "author": "Myedsu (https://sketchfab.com/myedsu)",
+  "title": "Honda Integra (DB8) Type-R",
+  "source": "https://sketchfab.com/3d-models/honda-integra-db8-type-r-06f0eba84e9745e9aec41a985ccac915",
+  "binParts": 1,
+  "tex": [
+   "veh-integradb8-tex0.jpg.b64",
+   "veh-integradb8-tex1.png.b64",
+   "veh-integradb8-tex2.jpg.b64",
+   "veh-integradb8-tex3.jpg.b64",
+   "veh-integradb8-tex4.jpg.b64"
+  ],
+  "dims": [
+   2.005,
+   1.349,
+   4.525
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.7571,
+     0.2965,
+     -1.3276
+    ],
+    "r": 0.2965
+   },
+   "wheelRR": {
+    "c": [
+     0.7571,
+     0.2965,
+     1.3181
+    ],
+    "r": 0.2965
+   },
+   "wheelFL": {
+    "c": [
+     -0.7571,
+     0.2965,
+     -1.3276
+    ],
+    "r": 0.2965
+   },
+   "wheelRL": {
+    "c": [
+     -0.7571,
+     0.2965,
+     1.3181
+    ],
+    "r": 0.2965
+   }
+  },
+  "wheelTris": 9328,
+  "parts": 49,
+  "bytes": 299548
+ },
+ {
+  "id": "gr86",
+  "label": "Toyota GR86",
+  "kind": "car",
+  "tris": 80728,
+  "author": "Reformed-Mojmir (https://sketchfab.com/Reformed-Mojmir)",
+  "title": "Low-poly sports car",
+  "source": "https://sketchfab.com/3d-models/low-poly-sports-car-04e3d5a65ad24e3db0429f95e874d541",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   1.738,
+   1.43,
+   4.265
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.7206,
+     0.3203,
+     -1.2811
+    ],
+    "r": 0.3203
+   },
+   "wheelFR": {
+    "c": [
+     0.7206,
+     0.3203,
+     -1.2811
+    ],
+    "r": 0.3203
+   },
+   "wheelRL": {
+    "c": [
+     -0.7206,
+     0.3203,
+     1.2917
+    ],
+    "r": 0.3203
+   },
+   "wheelRR": {
+    "c": [
+     0.7206,
+     0.3203,
+     1.2917
+    ],
+    "r": 0.3203
+   }
+  },
+  "wheelTris": 45625,
+  "parts": 76,
+  "bytes": 1220204
+ },
+ {
+  "id": "bmwm3e36",
+  "label": "BMW M3 E36",
+  "kind": "car",
+  "tris": 23450,
+  "author": "Poly-On (https://sketchfab.com/Poly-On)",
+  "title": "1997 BMW M3- Low Poly",
+  "source": "https://sketchfab.com/3d-models/1997-bmw-m3-low-poly-2ab3cfcf51ce4ac8a81beb1b6f5d7cc0",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   1.708,
+   1.322,
+   4.433
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.7494,
+     0.3195,
+     -1.3189
+    ],
+    "r": 0.3195
+   },
+   "wheelFR": {
+    "c": [
+     0.7494,
+     0.3195,
+     -1.3189
+    ],
+    "r": 0.3195
+   },
+   "wheelRL": {
+    "c": [
+     -0.7494,
+     0.3195,
+     1.3789
+    ],
+    "r": 0.3195
+   },
+   "wheelRR": {
+    "c": [
+     0.7494,
+     0.3195,
+     1.3789
+    ],
+    "r": 0.3195
+   }
+  },
+  "wheelTris": 9845,
+  "parts": 62,
+  "bytes": 256536
+ },
+ {
+  "id": "bmwm3g80",
+  "label": "BMW M3 G80",
+  "kind": "car",
+  "tris": 6618,
+  "author": "SharkyStudios (https://sketchfab.com/sharkycat109)",
+  "title": "Low Poly BMW G80 M3",
+  "source": "https://sketchfab.com/3d-models/low-poly-bmw-g80-m3-ea3e807ff69e40fe82c5577ee9f0a2f4",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   2.026,
+   1.462,
+   4.794
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.73,
+     0.3384,
+     -1.547
+    ],
+    "r": 0.3384
+   },
+   "wheelFL": {
+    "c": [
+     -0.73,
+     0.3384,
+     -1.547
+    ],
+    "r": 0.3384
+   },
+   "wheelRL": {
+    "c": [
+     -0.7805,
+     0.3384,
+     1.3312
+    ],
+    "r": 0.3384
+   },
+   "wheelRR": {
+    "c": [
+     0.7805,
+     0.3384,
+     1.3312
+    ],
+    "r": 0.3384
+   }
+  },
+  "wheelTris": 2956,
+  "parts": 16,
+  "bytes": 80712
+ },
+ {
+  "id": "bmwm5e39",
+  "label": "BMW M5 E39",
+  "kind": "car",
+  "tris": 208294,
+  "author": "Poland (https://sketchfab.com/Poland)",
+  "title": "2002 BMW M5 E39 4.9",
+  "source": "https://sketchfab.com/3d-models/2002-bmw-m5-e39-49-e36c10b0969945b99208089f0923dca5",
+  "binParts": 2,
+  "tex": [],
+  "dims": [
+   1.988,
+   1.438,
+   4.784
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.7756,
+     0.3381,
+     -1.4468
+    ],
+    "r": 0.3381
+   },
+   "wheelFR": {
+    "c": [
+     0.7756,
+     0.3381,
+     -1.4468
+    ],
+    "r": 0.3381
+   },
+   "wheelRL": {
+    "c": [
+     -0.7756,
+     0.3381,
+     1.3673
+    ],
+    "r": 0.3381
+   },
+   "wheelRR": {
+    "c": [
+     0.7756,
+     0.3381,
+     1.3673
+    ],
+    "r": 0.3381
+   }
+  },
+  "wheelTris": 2943,
+  "parts": 81,
+  "bytes": 2480948
+ },
+ {
+  "id": "huayra",
+  "label": "Pagani Huayra",
+  "kind": "car",
+  "tris": 12342,
+  "author": "MrTjk (https://sketchfab.com/MrTjk)",
+  "title": "Pagani Huayra",
+  "source": "https://sketchfab.com/3d-models/pagani-huayra-5795e080cee04c5f9c6a4d54a80f6387",
+  "binParts": 1,
+  "tex": [],
+  "dims": [
+   2.377,
+   1.206,
+   4.605
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.8103,
+     0.3725,
+     -1.2568
+    ],
+    "r": 0.3725
+   },
+   "wheelFL": {
+    "c": [
+     -0.8103,
+     0.3725,
+     -1.2568
+    ],
+    "r": 0.3725
+   },
+   "wheelRR": {
+    "c": [
+     0.8201,
+     0.3917,
+     1.5804
+    ],
+    "r": 0.3917
+   },
+   "wheelRL": {
+    "c": [
+     -0.8201,
+     0.3917,
+     1.5804
+    ],
+    "r": 0.3917
+   }
+  },
+  "wheelTris": 4102,
+  "parts": 23,
+  "bytes": 129040
+ },
+ {
+  "id": "zondarev",
+  "label": "Pagani Zonda Revolucion",
+  "kind": "car",
+  "tris": 97610,
+  "author": "Ria_Xana (https://sketchfab.com/Ria_Xana)",
+  "title": "Pagani Zonda Revolucion",
+  "source": "https://sketchfab.com/3d-models/pagani-zonda-revolucion-86a9a131abc74ceea43608851c759cc6",
+  "binParts": 1,
+  "tex": [
+   "veh-zondarev-tex0.jpg.b64",
+   "veh-zondarev-tex1.jpg.b64",
+   "veh-zondarev-tex2.jpg.b64",
+   "veh-zondarev-tex3.jpg.b64",
+   "veh-zondarev-tex4.jpg.b64",
+   "veh-zondarev-tex5.jpg.b64",
+   "veh-zondarev-tex6.jpg.b64",
+   "veh-zondarev-tex7.jpg.b64",
+   "veh-zondarev-tex8.jpg.b64"
+  ],
+  "dims": [
+   2.002,
+   1.208,
+   4.886
+  ],
+  "axles": {
+   "wheelRL": {
+    "c": [
+     -0.7297,
+     0.3541,
+     1.4592
+    ],
+    "r": 0.3541
+   },
+   "wheelRR": {
+    "c": [
+     0.7297,
+     0.3541,
+     1.4592
+    ],
+    "r": 0.3541
+   },
+   "wheelFL": {
+    "c": [
+     -0.7304,
+     0.3247,
+     -1.3103
+    ],
+    "r": 0.3247
+   },
+   "wheelFR": {
+    "c": [
+     0.7304,
+     0.3247,
+     -1.3103
+    ],
+    "r": 0.3247
+   }
+  },
+  "wheelTris": 10960,
+  "parts": 16,
+  "bytes": 1332800
+ },
+ {
+  "id": "ferrari288",
+  "label": "Ferrari 288 GTO",
+  "kind": "car",
+  "tris": 101451,
+  "author": "Randomness (https://sketchfab.com/throwbackthursdaymodels)",
+  "title": "Ferrari 288 GTO",
+  "source": "https://sketchfab.com/3d-models/ferrari-288-gto-e83da098149746b5a3ba6f1661645b09",
+  "binParts": 1,
+  "tex": [
+   "veh-ferrari288-tex0.png.b64",
+   "veh-ferrari288-tex1.png.b64",
+   "veh-ferrari288-tex2.png.b64",
+   "veh-ferrari288-tex3.jpg.b64",
+   "veh-ferrari288-tex4.jpg.b64",
+   "veh-ferrari288-tex5.png.b64",
+   "veh-ferrari288-tex6.png.b64"
+  ],
+  "dims": [
+   1.923,
+   1.128,
+   4.29
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.8106,
+     0.3243,
+     -1.3317
+    ],
+    "r": 0.3243
+   },
+   "wheelRL": {
+    "c": [
+     -0.8106,
+     0.3186,
+     1.1449
+    ],
+    "r": 0.3186
+   },
+   "wheelRR": {
+    "c": [
+     0.8106,
+     0.3186,
+     1.1449
+    ],
+    "r": 0.3186
+   },
+   "wheelFL": {
+    "c": [
+     -0.8106,
+     0.3243,
+     -1.3317
+    ],
+    "r": 0.3243
+   }
+  },
+  "wheelTris": 13428,
+  "parts": 32,
+  "bytes": 1399988
+ },
+ {
+  "id": "aventador",
+  "label": "Lamborghini Aventador",
+  "kind": "car",
+  "tris": 183305,
+  "author": "sebastian33 (https://sketchfab.com/sebastian33)",
+  "title": "Aventador",
+  "source": "https://sketchfab.com/3d-models/aventador-b07aa40cfa734421a03045f675288a14",
+  "binParts": 2,
+  "tex": [],
+  "dims": [
+   2.273,
+   1.168,
+   4.78
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.7831,
+     0.3053,
+     -1.3373
+    ],
+    "r": 0.3053
+   },
+   "wheelFR": {
+    "c": [
+     0.7831,
+     0.3053,
+     -1.3373
+    ],
+    "r": 0.3053
+   },
+   "wheelRL": {
+    "c": [
+     -0.7831,
+     0.3053,
+     1.3637
+    ],
+    "r": 0.3053
+   },
+   "wheelRR": {
+    "c": [
+     0.7831,
+     0.3053,
+     1.3637
+    ],
+    "r": 0.3053
+   }
+  },
+  "wheelTris": 51999,
+  "parts": 50,
+  "bytes": 2233160
+ },
+ {
+  "id": "aventadorsvj",
+  "label": "Lamborghini Aventador SVJ",
+  "kind": "car",
+  "tris": 508324,
+  "author": "SDC PERFORMANCE™️ (https://sketchfab.com/Lambo_SC04)",
+  "title": "Lamborghini Aventador SVJ SDC ( FREE )",
+  "source": "https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2",
+  "binParts": 4,
+  "tex": [
+   "veh-aventadorsvj-tex0.jpg.b64"
+  ],
+  "dims": [
+   2.275,
+   1.144,
+   4.943
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.8485,
+     0.3332,
+     -1.2428
+    ],
+    "r": 0.3332
+   },
+   "wheelRR": {
+    "c": [
+     0.8517,
+     0.3646,
+     1.4778
+    ],
+    "r": 0.3646
+   },
+   "wheelRL": {
+    "c": [
+     -0.8517,
+     0.3646,
+     1.4778
+    ],
+    "r": 0.3646
+   },
+   "wheelFL": {
+    "c": [
+     -0.8485,
+     0.3332,
+     -1.2428
+    ],
+    "r": 0.3332
+   }
+  },
+  "wheelTris": 111858,
+  "parts": 47,
+  "bytes": 5838684
+ },
+ {
+  "id": "mclaren720s",
+  "label": "McLaren 720S",
+  "kind": "car",
+  "tris": 383544,
+  "author": "BlackHeart79 (https://sketchfab.com/luisjair04)",
+  "title": "Mclaren 720s",
+  "source": "https://sketchfab.com/3d-models/mclaren-720s-07d2892f567a4bf2965d4e596bce0aae",
+  "binParts": 3,
+  "tex": [],
+  "dims": [
+   2.084,
+   1.236,
+   4.543
+  ],
+  "axles": {
+   "wheelFR": {
+    "c": [
+     0.8274,
+     0.368,
+     -1.2309
+    ],
+    "r": 0.368
+   },
+   "wheelFL": {
+    "c": [
+     -0.8274,
+     0.368,
+     -1.2309
+    ],
+    "r": 0.368
+   },
+   "wheelRR": {
+    "c": [
+     0.834,
+     0.368,
+     1.41
+    ],
+    "r": 0.368
+   },
+   "wheelRL": {
+    "c": [
+     -0.834,
+     0.368,
+     1.41
+    ],
+    "r": 0.368
+   }
+  },
+  "wheelTris": 33653,
+  "parts": 26,
+  "bytes": 3866136
+ },
+ {
+  "id": "urus",
+  "label": "Lamborghini Urus",
+  "kind": "car",
+  "tris": 364971,
+  "author": "SDC PERFORMANCE™️ (https://sketchfab.com/3Duae)",
+  "title": "( FREE ) Lamborghini Urus - SDC Carbone Edition",
+  "source": "https://sketchfab.com/3d-models/free-lamborghini-urus-sdc-carbone-edition-647849f2b10e42a39365a0f572968f5e",
+  "binParts": 3,
+  "tex": [
+   "veh-urus-tex0.jpg.b64"
+  ],
+  "dims": [
+   2.292,
+   1.595,
+   5.112
+  ],
+  "axles": {
+   "wheelFL": {
+    "c": [
+     -0.8492,
+     0.3832,
+     -1.512
+    ],
+    "r": 0.3832
+   },
+   "wheelFR": {
+    "c": [
+     0.8492,
+     0.3832,
+     -1.512
+    ],
+    "r": 0.3832
+   },
+   "wheelRL": {
+    "c": [
+     -0.8492,
+     0.3832,
+     1.4913
+    ],
+    "r": 0.3832
+   },
+   "wheelRR": {
+    "c": [
+     0.8492,
+     0.3832,
+     1.4913
+    ],
+    "r": 0.3832
+   }
+  },
+  "wheelTris": 170943,
+  "parts": 68,
+  "bytes": 5643896
+ },
+ {
+  "id": "yzfr1",
+  "label": "Yamaha YZF-R1",
+  "kind": "bike",
+  "tris": 99351,
+  "author": "Nexor (https://sketchfab.com/Ghazanfarr)",
+  "title": "3D MotorBike Model",
+  "source": "https://sketchfab.com/3d-models/3d-motorbike-model-ae5aa74b6e9a49d7b0bb371ea1900b1b",
+  "binParts": 1,
+  "tex": [
+   "veh-yzfr1-tex0.jpg.b64"
+  ],
+  "dims": [
+   0.687,
+   1.216,
+   2.055
+  ],
+  "axles": {
+   "wheelR": {
+    "c": [
+     0.0107,
+     0.2934,
+     0.7105
+    ],
+    "r": 0.2934
+   },
+   "wheelF": {
+    "c": [
+     -0.049,
+     0.2934,
+     -0.7013
+    ],
+    "r": 0.2934
+   }
+  },
+  "wheelTris": 31455,
+  "parts": 3,
+  "bytes": 1671228
+ },
+ {
+  "id": "panigalev4",
+  "label": "Ducati Panigale V4",
+  "kind": "bike",
+  "tris": 372664,
+  "author": "ROY (https://sketchfab.com/roy.gearloft.in)",
+  "title": "Ducati Panigale V4",
+  "source": "https://sketchfab.com/3d-models/ducati-panigale-v4-47f87e3d70f644289e34cbff91255d0c",
+  "binParts": 3,
+  "tex": [
+   "veh-panigalev4-tex0.jpg.b64",
+   "veh-panigalev4-tex1.jpg.b64",
+   "veh-panigalev4-tex2.jpg.b64",
+   "veh-panigalev4-tex3.jpg.b64"
+  ],
+  "dims": [
+   0.77,
+   1.131,
+   2.105
+  ],
+  "axles": {
+   "wheelR": {
+    "c": [
+     0.0756,
+     0.3311,
+     0.7187
+    ],
+    "r": 0.3311
+   },
+   "wheelF": {
+    "c": [
+     -0.0,
+     0.288,
+     -0.7634
+    ],
+    "r": 0.288
+   }
+  },
+  "wheelTris": 91314,
+  "parts": 42,
+  "bytes": 4274464
+ },
+ {
+  "id": "yzfr1m",
+  "label": "Yamaha YZF-R1M",
+  "kind": "bike",
+  "tris": 318723,
+  "author": "shindedhirendra780 (https://sketchfab.com/shindedhirendra780)",
+  "title": "Yamaha R1M",
+  "source": "https://sketchfab.com/3d-models/yamaha-r1m-cc5e33e96a6241afa88ec00cd6867b80",
+  "binParts": 2,
+  "tex": [],
+  "dims": [
+   0.788,
+   1.15,
+   2.055
+  ],
+  "axles": {
+   "wheelR": {
+    "c": [
+     -0.0035,
+     0.3054,
+     0.6939
+    ],
+    "r": 0.3054
+   },
+   "wheelF": {
+    "c": [
+     0.0,
+     0.2954,
+     -0.7302
+    ],
+    "r": 0.2954
+   }
+  },
+  "wheelTris": 98794,
+  "parts": 26,
+  "bytes": 3493056
  }
 ];

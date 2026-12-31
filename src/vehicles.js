@@ -3,10 +3,10 @@
 // 読み込みは選択された車両だけ (全部同時には読まない)。
 // 車の姿勢APIは gtr.js と同じ形 (entity/pose/setPose/place/setLights) で、
 // main.js の乗り換え制御をそのまま使える。バイクAPIは bike.js と同じ形。
-import { VEHICLE_DATA } from './vehicle-data.js?v=vehicles1';
+import { VEHICLE_DATA } from './vehicle-data.js?v=vehadd1';
 import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=carphys2';
 import { GTR_PARK } from './gtr.js?v=garagefix1';
-import { STEER_AXIS, STEER_PIVOT, WHEEL_R } from './bike.js?v=garagefix1';
+import { STEER_AXIS } from './bike.js?v=garagefix1';
 
 export { VEHICLE_DATA };
 const byId = Object.fromEntries(VEHICLE_DATA.map((v) => [v.id, v]));
@@ -18,10 +18,15 @@ export const CAR_OPTIONS = [
   ...VEHICLE_DATA.filter((v) => v.kind === 'car')
     .map((v) => ({ id: v.id, label: v.label })),
 ];
+// バイクの選択肢。Meshyバイク先頭、KMB4バイク (zx6r等) は
+// vehicle-data.js の kind==='bike' から展開する (vehadd1)
 export const BIKE_OPTIONS = [
   { id: 'meshy', label: 'Meshyバイク' },
-  { id: 'zx6r', label: 'Ninja ZX-6R' },
+  ...VEHICLE_DATA.filter((v) => v.kind === 'bike')
+    .map((v) => ({ id: v.id, label: v.label })),
 ];
+// KMB4形式のバイク (createKmbBikeで作る) か。Meshyバイクは bike.js 側
+export const isKmbBike = (id) => byId[id]?.kind === 'bike';
 export function resolveCarId(params, stored) {
   const v = params?.get('car') || stored;
   return CAR_OPTIONS.some((o) => o.id === v) ? v : 'gtr-ciasny';
@@ -38,6 +43,8 @@ export const VEHICLE_CREDITS = [
   'GT-R: "Nissan GTR R35" by Ciasny (CC BY 4.0)',
   'バイク・GT-R: Meshy AI (CC BY 4.0)',
   ...VEHICLE_DATA.map((v) => `${v.label}: "${v.title}" by ${v.author} (CC BY 4.0)`),
+  // Urusは再配布版のため原作者も併記 (2026-12-31確認)
+  'Lamborghini Urus: original model by Kai Xiang (CC BY 4.0)',
 ];
 
 // KMB4バイナリを部品配列へ復号する (テスト可能な純粋関数)
@@ -87,8 +94,8 @@ const fetchB64 = (urls) => Promise.all([].concat(urls).map((url) => fetch(url).t
 
 function loadVehicle(spec) {
   const binUrls = Array.from({ length: spec.binParts },
-    (_, i) => new URL(`../assets/veh-${spec.id}.bin.gz.b64.part0${i}?v=vehicles1`, import.meta.url));
-  const texUrls = spec.tex.map((f) => new URL(`../assets/${f}?v=vehicles1`, import.meta.url));
+    (_, i) => new URL(`../assets/veh-${spec.id}.bin.gz.b64.part0${i}?v=vehadd1`, import.meta.url));
+  const texUrls = spec.tex.map((f) => new URL(`../assets/${f}?v=vehadd1`, import.meta.url));
   return Promise.all([
     fetchB64(binUrls).then(async (b) => {
       const stream = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -108,11 +115,135 @@ function loadVehicle(spec) {
 // 色なし車両の塗装（2026-12-31 透摩指示「色ない」）。
 // Audi R8は素材名でボディが分かる（Carbody=ほぼ黒）ので素材単位で塗る。
 // ライト（Emission）・ガラス（Glass/GlassTint）・タイヤ（BlackSpec）は元のまま。
-const MATERIAL_PAINT = {
+export const MATERIAL_PAINT = {
   audir8: {
     Carbody: { color: [0.62, 0.65, 0.68], metal: 0.55, rough: 0.35 }, // シルバー
     ChromeRims: { color: [0.45, 0.47, 0.50], metal: 0.8, rough: 0.3 },
     Chrome: { color: [0.50, 0.52, 0.55], metal: 0.8, rough: 0.3 },
+  },
+  // --- 追加車両の色なし素材の復元 (vehadd1)。元GLBは全素材白
+  // (baseColorFactor無し) か灰色0.8で、素材名と幾何位置から色を決めた。
+  // ライト素材はボディ色で塗り潰さず、レンズ色 (前=淡色/後=赤) にする。
+  // BMW M3 E36: Material.001が全高に跨る単一プリミティブのボディ殻
+  // (ガラスは別素材の黒)、material_0は下部のみのトリム/アンダーボディ、
+  // Material.024は4輪のリム、Material.033は前面グリル帯。
+  // 発光する丸目4灯 (Material.037-.042) と前後ランプは元のまま。
+  bmwm3e36: {
+    'Material.001': { color: [0.08, 0.22, 0.58], metal: 0.35, rough: 0.32 }, // エストリルブルー
+    material_0: { color: [0.10, 0.10, 0.11], metal: 0.1, rough: 0.7 },
+    'Material.024': { color: [0.55, 0.57, 0.60], metal: 0.8, rough: 0.3 },
+    'Material.033': { color: [0.06, 0.06, 0.07], metal: 0.2, rough: 0.5 },
+  },
+  // BMW M5 E39: 素材名が意味を持つので名前から復元 (body=シルバー等)
+  bmwm5e39: {
+    body: { color: [0.62, 0.65, 0.68], metal: 0.55, rough: 0.35 }, // チタンシルバー
+    body_2: { color: [0.62, 0.65, 0.68], metal: 0.55, rough: 0.35 },
+    black: { color: [0.05, 0.05, 0.06], metal: 0.1, rough: 0.6 },
+    black_glass: { color: [0.04, 0.06, 0.08], metal: 0.2, rough: 0.15 },
+    glass: { color: [0.10, 0.14, 0.17], metal: 0.2, rough: 0.12 },
+    window: { color: [0.08, 0.11, 0.14], metal: 0.2, rough: 0.12 },
+    chrome: { color: [0.70, 0.72, 0.75], metal: 0.9, rough: 0.2 },
+    chrome_2: { color: [0.70, 0.72, 0.75], metal: 0.9, rough: 0.2 },
+    emblem: { color: [0.55, 0.57, 0.60], metal: 0.8, rough: 0.3 },
+    badge: { color: [0.55, 0.57, 0.60], metal: 0.8, rough: 0.3 },
+    metal: { color: [0.45, 0.47, 0.50], metal: 0.8, rough: 0.35 },
+    rotor: { color: [0.50, 0.52, 0.55], metal: 0.85, rough: 0.35 },
+    caliper: { color: [0.35, 0.37, 0.40], metal: 0.6, rough: 0.4 },
+    blur_rim: { color: [0.50, 0.52, 0.55], metal: 0.8, rough: 0.35 },
+    blur_lip: { color: [0.40, 0.42, 0.45], metal: 0.8, rough: 0.35 },
+    outer_rim: { color: [0.58, 0.60, 0.63], metal: 0.85, rough: 0.28 },
+    inner_rim: { color: [0.42, 0.44, 0.47], metal: 0.8, rough: 0.35 },
+    wheel_black: { color: [0.06, 0.06, 0.07], metal: 0.1, rough: 0.8 },
+    plastic: { color: [0.09, 0.09, 0.10], metal: 0.05, rough: 0.7 },
+    plastic2: { color: [0.09, 0.09, 0.10], metal: 0.05, rough: 0.7 },
+    bump_plastic2: { color: [0.09, 0.09, 0.10], metal: 0.05, rough: 0.7 },
+    bump_plastic3: { color: [0.09, 0.09, 0.10], metal: 0.05, rough: 0.7 },
+    rubber_trim: { color: [0.06, 0.06, 0.07], metal: 0, rough: 0.85 },
+    weatherstrip: { color: [0.06, 0.06, 0.07], metal: 0, rough: 0.85 },
+    frame: { color: [0.08, 0.08, 0.09], metal: 0.2, rough: 0.6 },
+    bottom: { color: [0.07, 0.07, 0.08], metal: 0.1, rough: 0.8 },
+    undercarriage: { color: [0.07, 0.07, 0.08], metal: 0.1, rough: 0.8 },
+    carbon_fiber: { color: [0.10, 0.10, 0.12], metal: 0.3, rough: 0.45 },
+    matte_colors: { color: [0.12, 0.12, 0.13], metal: 0.05, rough: 0.75 },
+    misc: { color: [0.12, 0.12, 0.13], metal: 0.05, rough: 0.75 },
+    material: { color: [0.12, 0.12, 0.13], metal: 0.05, rough: 0.75 },
+    material_47: { color: [0.12, 0.12, 0.13], metal: 0.05, rough: 0.75 },
+    mottled: { color: [0.15, 0.15, 0.16], metal: 0.05, rough: 0.8 },
+    solid: { color: [0.12, 0.12, 0.13], metal: 0.05, rough: 0.75 },
+    cloth: { color: [0.16, 0.16, 0.18], metal: 0, rough: 0.9 },
+    leather: { color: [0.14, 0.11, 0.09], metal: 0, rough: 0.75 },
+    headliner: { color: [0.35, 0.34, 0.32], metal: 0, rough: 0.9 },
+    bump_leather: { color: [0.14, 0.11, 0.09], metal: 0, rough: 0.75 },
+    bump_leather2: { color: [0.14, 0.11, 0.09], metal: 0, rough: 0.75 },
+    bump_leather3: { color: [0.14, 0.11, 0.09], metal: 0, rough: 0.75 },
+    bump_stitching: { color: [0.40, 0.38, 0.35], metal: 0, rough: 0.8 },
+    bumper_frame: { color: [0.10, 0.10, 0.11], metal: 0.2, rough: 0.6 },
+    head_light: { color: [0.85, 0.88, 0.92], metal: 0.1, rough: 0.2 },
+    detail_glass_clear: { color: [0.80, 0.84, 0.88], metal: 0.1, rough: 0.2 },
+    reflector: { color: [0.75, 0.78, 0.82], metal: 0.7, rough: 0.25 },
+    textured_reflector: { color: [0.65, 0.68, 0.72], metal: 0.6, rough: 0.3 },
+    tail_light_lod0: { color: [0.45, 0.04, 0.04], metal: 0.1, rough: 0.3 },
+    lights_glass: { color: [0.50, 0.08, 0.08], metal: 0.1, rough: 0.3 },
+    detail_glass_red: { color: [0.50, 0.05, 0.05], metal: 0.1, rough: 0.3 },
+    reverse_light_lod0: { color: [0.85, 0.87, 0.90], metal: 0.1, rough: 0.25 },
+    mirrorLeft: { color: [0.70, 0.73, 0.76], metal: 0.9, rough: 0.1 },
+    mirrorMiddle: { color: [0.70, 0.73, 0.76], metal: 0.9, rough: 0.1 },
+    mirrorRight: { color: [0.70, 0.73, 0.76], metal: 0.9, rough: 0.1 },
+    defrost_lines: { color: [0.25, 0.20, 0.15], metal: 0.3, rough: 0.5 },
+    gauge_emissive: { color: [0.10, 0.12, 0.16], metal: 0.1, rough: 0.4 },
+    gauge_needle: { color: [0.70, 0.10, 0.05], metal: 0.1, rough: 0.4 },
+    digital_gauge: { color: [0.08, 0.10, 0.14], metal: 0.1, rough: 0.4 },
+  },
+  // Lamborghini Aventador: ドイツ語素材名 (FELGE=リム/REIFEN=タイヤ/
+  // BREMSE=ブレーキ/LICHTER=ライト/TEILE=部品/UNTERBODEN=アンダーボディ)。
+  // LICHTER2/5は後端=テール赤、LICHTER4は前端=ヘッド淡色、
+  // LICHTER1/3は全長に跨るランプ内部・ハウジングとして淡色/濃色。
+  aventador: {
+    Body: { color: [0.92, 0.42, 0.02], metal: 0.25, rough: 0.3 }, // アランシオ・アトラス (オレンジ)
+    TEILE1: { color: [0.07, 0.07, 0.08], metal: 0.2, rough: 0.55 },
+    TEILE2: { color: [0.07, 0.07, 0.08], metal: 0.2, rough: 0.55 },
+    TEILE3: { color: [0.07, 0.07, 0.08], metal: 0.2, rough: 0.55 },
+    TEILE4: { color: [0.07, 0.07, 0.08], metal: 0.2, rough: 0.55 },
+    Glass: { color: [0.04, 0.06, 0.08], metal: 0.2, rough: 0.12 },
+    Translucent_Glass_Gray: { color: [0.08, 0.10, 0.12], metal: 0.2, rough: 0.15 },
+    FELGE1: { color: [0.42, 0.44, 0.47], metal: 0.85, rough: 0.3 },
+    BREMSE1: { color: [0.48, 0.50, 0.53], metal: 0.85, rough: 0.35 },
+    BREMSE2: { color: [0.38, 0.40, 0.43], metal: 0.8, rough: 0.4 },
+    REIFEN1: { color: [0.06, 0.06, 0.065], metal: 0, rough: 0.9 },
+    LICHTER1: { color: [0.80, 0.84, 0.88], metal: 0.3, rough: 0.25 },
+    LICHTER2: { color: [0.50, 0.04, 0.04], metal: 0.1, rough: 0.3 },
+    LICHTER3: { color: [0.12, 0.12, 0.14], metal: 0.3, rough: 0.4 },
+    LICHTER4: { color: [0.88, 0.90, 0.94], metal: 0.1, rough: 0.2 },
+    LICHTER5: { color: [0.50, 0.04, 0.04], metal: 0.1, rough: 0.3 },
+    interior: { color: [0.10, 0.09, 0.09], metal: 0, rough: 0.8 },
+    MOTOR1: { color: [0.25, 0.26, 0.28], metal: 0.7, rough: 0.45 },
+    UNTERBODEN: { color: [0.06, 0.06, 0.07], metal: 0.1, rough: 0.8 },
+    Black: { color: [0.05, 0.05, 0.06], metal: 0.1, rough: 0.6 },
+    Lambo_045black: { color: [0.05, 0.05, 0.06], metal: 0.1, rough: 0.6 },
+    Lambo_045yellow: { color: [0.95, 0.75, 0.05], metal: 0.2, rough: 0.4 },
+    FrontColor: { color: [0.92, 0.42, 0.02], metal: 0.25, rough: 0.3 },
+    Mirror: { color: [0.70, 0.73, 0.76], metal: 0.9, rough: 0.1 },
+    lines: { color: [0.15, 0.15, 0.16], metal: 0.1, rough: 0.6 },
+    logo: { color: [0.75, 0.65, 0.25], metal: 0.8, rough: 0.3 },
+    signs: { color: [0.30, 0.30, 0.32], metal: 0.2, rough: 0.5 },
+    speedometer: { color: [0.10, 0.11, 0.14], metal: 0.1, rough: 0.4 },
+  },
+  // Toyota GR86: Procedural_vehicle_paintが灰色0.8のボディ
+  // (.004/.006/.008は車輪側の同素材)、Black_leather/Black_Opaque__Glassも
+  // 0.8で誤りのため黒へ。Lampは淡色レンズ、Metalは金属質感を付ける。
+  // HeadLight_Glass (赤/黒で色付き) は元のまま。
+  gr86: {
+    Procedural_vehicle_paint: { color: [0.72, 0.05, 0.06], metal: 0.3, rough: 0.32 }, // スパークレッド
+    'Procedural_vehicle_paint.004': { color: [0.72, 0.05, 0.06], metal: 0.3, rough: 0.32 },
+    'Procedural_vehicle_paint.006': { color: [0.72, 0.05, 0.06], metal: 0.3, rough: 0.32 },
+    'Procedural_vehicle_paint.008': { color: [0.72, 0.05, 0.06], metal: 0.3, rough: 0.32 },
+    Black_leather: { color: [0.07, 0.07, 0.08], metal: 0, rough: 0.8 },
+    Black_Opaque__Glass: { color: [0.04, 0.06, 0.08], metal: 0.2, rough: 0.12 },
+    Lamp: { color: [0.88, 0.90, 0.94], metal: 0.1, rough: 0.2 },
+    Metal: { color: [0.55, 0.57, 0.60], metal: 0.85, rough: 0.3 },
+    'Metal.004': { color: [0.55, 0.57, 0.60], metal: 0.85, rough: 0.3 },
+    'Metal.006': { color: [0.55, 0.57, 0.60], metal: 0.85, rough: 0.3 },
+    'Metal.008': { color: [0.55, 0.57, 0.60], metal: 0.85, rough: 0.3 },
   },
 };
 // McLaren P1はボディ全体が単一素材・単一部品（白）で、素材では分けられない。
@@ -426,26 +557,42 @@ export function createCarModel(pc, app, parent, id) {
   };
 }
 
-// ---- ZX-6Rバイク (bike.js と同じAPI) ----
-export function createZx6rBike(pc, app, leanParent, root) {
-  const spec = byId.zx6r;
-  const sprung = new pc.Entity('zx6r-sprung');
+// ---- KMB4バイク (bike.js と同じAPI) ----
+// zx6r専用だった実装を vehadd1 で一般化。操舵ピボット・車輪半径・
+// 接地影は vehicle-data.js の axles/dims から車種ごとに決める。
+// 係数はzx6rの現行値 (STEER_PIVOT=[0,0.92,-0.43]、影0.68x2.04、
+// サスペンション分母1.36) を再現するよう較正してある。
+export function kmbBikeGeometry(spec) {
+  const f = spec.axles.wheelF, r = spec.axles.wheelR;
+  const axleWB = r.c[2] - f.c[2];
+  return {
+    wheelR: (f.r + r.r) / 2,
+    axleWB,
+    steerPivot: [0, spec.dims[1] * 0.83, f.c[2] + axleWB * 0.202],
+    shadowScale: [spec.dims[0] * 0.78, 1, spec.dims[2] * 1.007],
+  };
+}
+export function createKmbBike(pc, app, leanParent, root, id) {
+  const spec = byId[id];
+  if (!spec || spec.kind !== 'bike') throw new Error(`unknown bike ${id}`);
+  const geo = kmbBikeGeometry(spec);
+  const sprung = new pc.Entity(`${id}-sprung`);
   leanParent.addChild(sprung);
-  const steerPivot = new pc.Entity('zx6r-steer');
-  steerPivot.setLocalPosition(...STEER_PIVOT);
+  const steerPivot = new pc.Entity(`${id}-steer`);
+  steerPivot.setLocalPosition(...geo.steerPivot);
   leanParent.addChild(steerPivot);
-  const frontAxle = new pc.Entity('zx6r-front-axle');
+  const frontAxle = new pc.Entity(`${id}-front-axle`);
   frontAxle.setLocalPosition(
-    spec.axles.wheelF.c[0] - STEER_PIVOT[0],
-    spec.axles.wheelF.c[1] - STEER_PIVOT[1],
-    spec.axles.wheelF.c[2] - STEER_PIVOT[2]);
+    spec.axles.wheelF.c[0] - geo.steerPivot[0],
+    spec.axles.wheelF.c[1] - geo.steerPivot[1],
+    spec.axles.wheelF.c[2] - geo.steerPivot[2]);
   steerPivot.addChild(frontAxle);
-  const frontSpin = new pc.Entity('zx6r-front-spin');
+  const frontSpin = new pc.Entity(`${id}-front-spin`);
   frontAxle.addChild(frontSpin);
-  const rearAxle = new pc.Entity('zx6r-rear-axle');
+  const rearAxle = new pc.Entity(`${id}-rear-axle`);
   rearAxle.setLocalPosition(...spec.axles.wheelR.c);
   leanParent.addChild(rearAxle);
-  const rearSpin = new pc.Entity('zx6r-rear-spin');
+  const rearSpin = new pc.Entity(`${id}-rear-spin`);
   rearAxle.addChild(rearSpin);
   // 接地影 (軽量モード用。表示切替は main の画質側)
   let contactShadow = null;
@@ -455,9 +602,9 @@ export function createZx6rBike(pc, app, leanParent, root) {
       blendType: pc.BLEND_NORMAL, depthWrite: false, cull: pc.CULLFACE_NONE,
     });
     m.update();
-    contactShadow = new pc.Entity('zx6r-contact-shadow');
+    contactShadow = new pc.Entity(`${id}-contact-shadow`);
     contactShadow.addComponent('render', { type: 'plane', material: m, castShadows: false });
-    contactShadow.setLocalScale(0.68, 1, 2.04);
+    contactShadow.setLocalScale(...geo.shadowScale);
     contactShadow.setLocalPosition(0, 0.025, 0);
     root.addChild(contactShadow);
   }
@@ -480,7 +627,7 @@ export function createZx6rBike(pc, app, leanParent, root) {
   if (typeof fetch !== 'undefined') {
     loadVehicle(spec).then(({ header, parts, images }) => {
       if (!sprung.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
-      const built = buildMaterials(pc, app, header, images, 'zx6r');
+      const built = buildMaterials(pc, app, header, images, id);
       emissiveMats = built.emissiveMats;
       const matOf = (p) => (p.mat >= 0 ? built.mats[p.mat] : built.fallback);
       for (const part of parts) {
@@ -490,11 +637,11 @@ export function createZx6rBike(pc, app, leanParent, root) {
         else if (part.bucket === 'wheelF') frontSpin.addChild(ent);
         else if (part.bucket === 'wheelR') rearSpin.addChild(ent);
       }
-      frontSpin.setLocalEulerAngles(-distTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
-      rearSpin.setLocalEulerAngles(-rearDistTotal / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+      frontSpin.setLocalEulerAngles(-distTotal / geo.wheelR * pc.math.RAD_TO_DEG, 0, 0);
+      rearSpin.setLocalEulerAngles(-rearDistTotal / geo.wheelR * pc.math.RAD_TO_DEG, 0, 0);
       applySteer();
       applyLights();
-    }).catch((err) => console.warn('ZX-6R load failed', err));
+    }).catch((err) => console.warn(`${spec.label} load failed`, err));
   }
   return {
     sprung,
@@ -511,17 +658,22 @@ export function createZx6rBike(pc, app, leanParent, root) {
     setSuspension(front, rear) {
       const base = 0.025;
       sprung.setLocalPosition(0, -((front + rear) / 2 - base), 0);
-      sprung.setLocalEulerAngles(Math.atan2(rear - front, 1.36) * pc.math.RAD_TO_DEG, 0, 0);
+      sprung.setLocalEulerAngles(
+        Math.atan2(rear - front, geo.axleWB * 0.96) * pc.math.RAD_TO_DEG, 0, 0);
     },
     spin(dist, rearSlip = 0) {
       distTotal += dist;
       rearDistTotal += dist * (1 + rearSlip);
-      frontSpin.rotateLocal(-dist / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
-      rearSpin.rotateLocal(-dist * (1 + rearSlip) / WHEEL_R * pc.math.RAD_TO_DEG, 0, 0);
+      frontSpin.rotateLocal(-dist / geo.wheelR * pc.math.RAD_TO_DEG, 0, 0);
+      rearSpin.rotateLocal(-dist * (1 + rearSlip) / geo.wheelR * pc.math.RAD_TO_DEG, 0, 0);
     },
     setSteer(deg) {
       steerDeg = deg;
       applySteer();
     },
   };
+}
+// 互換alias (main.js の既存呼び出し用)
+export function createZx6rBike(pc, app, leanParent, root) {
+  return createKmbBike(pc, app, leanParent, root, 'zx6r');
 }

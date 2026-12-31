@@ -18,8 +18,8 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=phase5';
-import * as VEHICLES_NS from './vehicles.js?v=phase5';
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=vehadd1';
+import * as VEHICLES_NS from './vehicles.js?v=vehadd1';
 // KMB4バイク一般化 (分担B契約): createKmbBike(pc,app,leanParent,root,id) /
 // isKmbBike(id)。未着地の間は zx6r 専用実装へフォールバックし、
 // 名前付きimport欠落でモジュール全体が落ちないよう namespace 経由で取る。
@@ -27,12 +27,12 @@ const createKmbBike = VEHICLES_NS.createKmbBike
   || ((pc_, app_, lean, root, id) => createZx6rBike(pc_, app_, lean, root));
 const isKmbBike = VEHICLES_NS.isKmbBike || ((id) => id === 'zx6r');
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=phase5';
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehadd1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
-import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=phase5';
+import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=vehadd1';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
 import { createGarageUI } from './garage/garage-ui.js?v=phase4';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
@@ -51,7 +51,7 @@ import { createActionPanel } from './player/action-panel.js?v=phase5';
 import { createPhotoMode } from './player/photo-mode.js?v=phase5';
 import { canUseVehicle, accessDeniedMessage, firstOwnedModel }
   from './vehicles/vehicle-access.js?v=phase3';
-import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=phase5';
+import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=vehadd1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -59,7 +59,7 @@ import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
-import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=phase5';
+import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=vehadd1';
 import { createExhaust } from './exhaust.js?v=exhaust1';
 import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=phase4';
 import { urbanFactor, nearestWaterDistance } from './ambient.js?v=ambient1';

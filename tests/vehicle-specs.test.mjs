@@ -1,8 +1,10 @@
 // 車種別実データ物理（vehsp1）と色なし車両の塗装判定
 import { createCarPhysics } from '../src/car-physics.js';
 import { createPhysics } from '../src/physics.js';
-import { VEHICLE_SPECS, GAME_TOP_SPEED_CAP_MS } from '../src/vehicle-specs.js';
-import { p1PaintClass, splitP1Part, parseKMB4 } from '../src/vehicles.js';
+import { VEHICLE_SPECS, BIKE_SPECS, GAME_TOP_SPEED_CAP_MS,
+  deriveCarParams, deriveBikeParams } from '../src/vehicle-specs.js';
+import { p1PaintClass, splitP1Part, parseKMB4, MATERIAL_PAINT,
+  isKmbBike, kmbBikeGeometry, VEHICLE_DATA } from '../src/vehicles.js';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -21,6 +23,71 @@ const measure = (make) => {
   }
   return { t100: t, topKmh: c2.state.speed * 3.6 };
 };
+
+// vehadd1: 車38台・バイク5台 (既存15+新規28)
+assert.equal(Object.keys(VEHICLE_SPECS).length, 38, 'car specs 38');
+assert.equal(Object.keys(BIKE_SPECS).length, 5, 'bike specs 5');
+// FF (Integra DB8) はFF特性、追加AWDは前輪配分が入る
+{
+  const ff = deriveCarParams('integradb8');
+  assert.equal(ff.drive, 'FF');
+  assert.equal(ff.tractionAccel, 7.5, 'FF traction');
+  assert.equal(ff.frontDriveMax, 0, 'FF front torque');
+  assert.deepEqual([deriveCarParams('chiron').frontDriveMin,
+    deriveCarParams('chiron').frontDriveMax], [0.20, 0.50], 'chiron AWD front');
+  assert.deepEqual([deriveCarParams('impreza2006').frontDriveMin,
+    deriveCarParams('impreza2006').frontDriveMax], [0.41, 0.50], 'impreza AWD front');
+  assert.deepEqual([deriveCarParams('evo9').frontDriveMin,
+    deriveCarParams('evo9').frontDriveMax], [0.50, 0.50], 'evo9 AWD front');
+  assert.deepEqual([deriveCarParams('urus').frontDriveMin,
+    deriveCarParams('urus').frontDriveMax], [0.40, 0.70], 'urus AWD front');
+  for (const id of ['aventador', 'aventadorsvj'])
+    assert.equal(deriveCarParams(id).frontDriveMin, 0.30, `${id} AWD front`);
+}
+// バイク物理一般化: zx6rは従来値と一致、meshyは空、リッターは出力比例
+{
+  const zx = deriveBikeParams('zx6r');
+  assert.equal(zx.engineForce, 9500, 'zx6r engineForce');
+  assert.equal(zx.brakeForce, 5200, 'zx6r brakeForce');
+  assert.ok(Math.abs(zx.muRoad - 1.05) < 1e-9, 'zx6r muRoad');
+  assert.ok(Math.abs(zx.launchBase - 0.9) < 1e-9, 'zx6r launchBase');
+  assert.equal(zx.topSpeedMs, 55, 'zx6r top cap');
+  assert.deepEqual(deriveBikeParams('meshy'), {}, 'meshy unchanged');
+  for (const id of ['yzfr1', 'panigalev4', 'yzfr1m']) {
+    const bp = deriveBikeParams(id);
+    assert.ok(bp.engineForce > zx.engineForce, `${id} engineForce`);
+    assert.ok(bp.brakeForce > zx.brakeForce, `${id} brakeForce`);
+    assert.equal(bp.topSpeedMs, 55, `${id} top cap`);
+    assert.equal(bp.wheelbase, BIKE_SPECS[id].wheelbase, `${id} wheelbase`);
+  }
+}
+// 色なし車両の塗装: ボディ素材に実車色が入っている (ライトは塗り潰さない)
+{
+  const e36 = MATERIAL_PAINT.bmwm3e36['Material.001'].color;
+  assert.ok(e36[2] > e36[0], 'e36 body blue');
+  const m5 = MATERIAL_PAINT.bmwm5e39.body.color;
+  assert.ok(m5[0] > 0.5 && Math.abs(m5[0] - m5[2]) < 0.1, 'm5 body silver');
+  assert.ok(MATERIAL_PAINT.bmwm5e39.black_glass.color[0] < 0.1, 'm5 glass dark');
+  const av = MATERIAL_PAINT.aventador.Body.color;
+  assert.ok(av[0] > av[1] && av[1] > av[2], 'aventador body orange');
+  assert.ok(MATERIAL_PAINT.aventador.Glass.color[0] < 0.1, 'aventador glass dark');
+  assert.ok(MATERIAL_PAINT.aventador.LICHTER2.color[0] > 0.4
+    && MATERIAL_PAINT.aventador.LICHTER2.color[1] < 0.1, 'aventador tail red');
+  const gr = MATERIAL_PAINT.gr86.Procedural_vehicle_paint.color;
+  assert.ok(gr[0] > 0.5 && gr[1] < 0.2, 'gr86 body red');
+  assert.ok(MATERIAL_PAINT.gr86.Black_leather.color[0] < 0.1, 'gr86 leather black');
+  assert.ok(MATERIAL_PAINT.audir8.Carbody.color[0] > 0.5, 'audir8 paint kept');
+}
+// KMB4バイク判定とzx6r幾何 (現行ピボット/影を再現)
+{
+  assert.ok(isKmbBike('zx6r') && !isKmbBike('meshy') && !isKmbBike('nsx'), 'isKmbBike');
+  const geo = kmbBikeGeometry(VEHICLE_DATA.find((v) => v.id === 'zx6r'));
+  assert.ok(Math.abs(geo.steerPivot[1] - 0.92) < 0.01, `zx6r pivot y ${geo.steerPivot}`);
+  assert.ok(Math.abs(geo.steerPivot[2] + 0.43) < 0.01, `zx6r pivot z ${geo.steerPivot}`);
+  assert.ok(Math.abs(geo.shadowScale[0] - 0.68) < 0.01
+    && Math.abs(geo.shadowScale[2] - 2.04) < 0.01, `zx6r shadow ${geo.shadowScale}`);
+  assert.ok(Math.abs(geo.wheelR - 0.3) < 0.01, `zx6r wheelR ${geo.wheelR}`);
+}
 
 // 全車種: 0-100が実車値の±25%以内、最高速はキャップ以下
 for (const [id, spec] of Object.entries(VEHICLE_SPECS)) {
@@ -64,6 +131,14 @@ for (const [id, spec] of Object.entries(VEHICLE_SPECS)) {
   assert(zx.t100 < meshy.t100, `zx6r 0-100 ${zx.t100} vs ${meshy.t100}`);
   assert(zx.t100 > 2.8 && zx.t100 < 3.8, `zx6r 0-100 ${zx.t100}`);
   assert(zx.topKmh > meshy.topKmh + 30, `zx6r top ${zx.topKmh} vs ${meshy.topKmh}`);
+  // 追加リッターバイク: zx6rより速く、0-100は実車値±25%級、最高速はキャップ
+  for (const id of ['yzfr1', 'panigalev4', 'yzfr1m']) {
+    const b = measure(() => createPhysics(id));
+    assert(b.t100 < zx.t100, `${id} 0-100 ${b.t100} vs zx6r ${zx.t100}`);
+    assert(Math.abs(b.t100 - BIKE_SPECS[id].zero100) / BIKE_SPECS[id].zero100 < 0.25,
+      `${id} 0-100 sim ${b.t100.toFixed(2)} real ${BIKE_SPECS[id].zero100}`);
+    assert(b.topKmh > 190 && b.topKmh <= 55 * 3.6 + 1, `${id} top ${b.topKmh}`);
+  }
 }
 // P1塗装判定: ボディ=オレンジ、キャノピー=ガラス、前後ライト帯は残す
 assert.equal(p1PaintClass('body', 0.8, 0.5, -1.0), 'paint');

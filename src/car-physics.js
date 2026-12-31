@@ -7,7 +7,7 @@
 // キャップに統一し、空気抵抗もその速度域に合わせて換算した。
 import { clamp, damp } from './util.js?v=util1';
 import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=carphys2';
-import { deriveCarParams } from './vehicle-specs.js?v=carphys2';
+import { deriveCarParams } from './vehicle-specs.js?v=vehadd1';
 
 const RAD = 180 / Math.PI;
 const DEG = Math.PI / 180;

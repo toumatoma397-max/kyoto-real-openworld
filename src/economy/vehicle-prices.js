@@ -3,7 +3,7 @@
 // 初期所持金100万円で買える入門枠 (バイク2台+旧車1台) を用意し、
 // スーパーカーは数千万円級。売却価格は購入価格の60%目安。
 // 車両追加時に価格未設定でも既定価格 (分類別) で破綻しない。
-import { registryEntry } from '../vehicles/vehicle-registry.js?v=phase3';
+import { registryEntry } from '../vehicles/vehicle-registry.js?v=vehadd1';
 
 export const VEHICLE_PRICES = {
   // 入門枠: 初期100万円で購入可能

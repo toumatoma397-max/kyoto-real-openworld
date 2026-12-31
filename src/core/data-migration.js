@@ -3,7 +3,7 @@
 // save-manager が初期データで起動する (元データは退避する)。
 import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
 import { createInitialPlayerData } from './player-data.js?v=phase3';
-import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase4';
+import { isKnownModel } from '../vehicles/vehicle-registry.js?v=vehadd1';
 import { normalizeCustom } from '../custom/custom-catalog.js?v=phase4';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);

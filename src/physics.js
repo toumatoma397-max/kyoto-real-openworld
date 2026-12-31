@@ -5,7 +5,7 @@
 // 地面から離れれば抗力ゼロで自然に滞空・落下・着地する。120Hzサブステップ。
 // heading: 度、0=北(-Z)、左旋回で増加。steer入力: 左=+1、右=-1。
 import { clamp, damp } from './util.js?v=util1';
-import { deriveBikeParams } from './vehicle-specs.js?v=vehsp1';
+import { deriveBikeParams } from './vehicle-specs.js?v=vehadd1';
 const RAD = 180 / Math.PI;
 export const SUSP_BASE = 0.025;
 export const PHYS = {
