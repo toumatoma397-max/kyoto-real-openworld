@@ -1,7 +1,9 @@
 // ミニマップ（北固定・プレイヤー中心）。
 // 表示半径は25〜900m。現在の3x3窓（world）で足りない広域表示では、
 // 市全域ローダーの区画を裏で読んで道路・線路・水路だけ補う。
+import { capCache } from './core/model-lru.js?v=openworldlife1';
 export const MIN_RANGE = 25;
+export const MINIMAP_TILE_CACHE_CAP = 120; // Phase 8: 区画キャッシュ上限
 export const MAX_RANGE = 900;
 export const RANGES = [25, 50, 100, 200, 300, 450, 650, 900];
 
@@ -112,6 +114,7 @@ export function createMinimap({ canvas, label, zoomIn, zoomOut, fetchTile, onTap
             else if (f.kind === 'waterway') lines.push({ id: f.id, kind: 'water', w: 4, p: f.pts });
           }
           extra.set(key, { lines });
+          capCache(extra, MINIMAP_TILE_CACHE_CAP);
           dirty = true;
         } catch { extra.delete(key); }
       });

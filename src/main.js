@@ -29,18 +29,21 @@ const isKmbBike = VEHICLES_NS.isKmbBike || ((id) => id === 'zx6r');
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
 import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=vehadd1';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
-import { createPerson, stepWalkSpeed } from './person.js?v=person1';
+import { createPerson } from './person.js?v=person1';
+import { stickVector, walkSpeedForStick, stepStickSpeed, turnTowardDeg } from './walk-stick.js?v=walkstick1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=vehadd1';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
 import { createGarageUI } from './garage/garage-ui.js?v=phase4';
-import { CREDIT_GROUPS } from './credits.js?v=garage1';
+import { CREDIT_GROUPS } from './credits.js?v=walkstick1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
 import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=phase4';
 import { createGameState, formatMoney } from './core/game-state.js?v=phase7';
+import { MODEL_LRU_CAPS, lruTouch, lruEvict as lruEvictPure,
+  createDisposeQueue } from './core/model-lru.js?v=openworldlife1';
 import { createCustomUI } from './custom/custom-ui.js?v=phase4';
 import { applyCustomVisual } from './custom/custom-apply.js?v=phase4';
 import { tuneCarParams, tuneBikeParams, exhaustAudioScale, customSummary }
@@ -58,8 +61,8 @@ import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
-import { createMinimap } from './minimap.js?v=phase6';
-import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=phase6';
+import { createMinimap } from './minimap.js?v=openworldlife1';
+import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=openworldlife1';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
 import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=vehadd1';
@@ -112,8 +115,8 @@ let refreshGarageOccupants = () => {}; // Phase 2ガレージ表示の更新 (�
 const walletEl = document.createElement('div');
 walletEl.id = 'walletHud';
 walletEl.style.cssText = 'position:fixed;z-index:14;top:calc(env(safe-area-inset-top) + 66px);'
-  + 'right:calc(env(safe-area-inset-right) + 12px);background:#000a;color:#fff;'
-  + 'font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap';
+  + 'right:calc(env(safe-area-inset-right) + 12px);background:#0007;color:#fff;'
+  + 'font-size:11px;padding:3px 9px;border-radius:999px;pointer-events:none;white-space:nowrap;opacity:.9';
 walletEl.textContent = '所持金 …';
 document.body.appendChild(walletEl);
 // Phase 3: ゲーティング理由などの案内トースト
@@ -760,41 +763,17 @@ function maybeRecenter(cx, cz) {
 }
 box(app.root, MAT.marker, 0.5, 6, 0.5, 8, 3, 0); // 原点の目印（走行線から外す）
 
-// ---- 車両モデル LRU 破棄 (vehicles43) ----
-// 43台を順に乗り換え/近づくと生成済みモデルが無制限にGPUメモリへ
-// 残るため、保持上限を超えた古いモデルから破棄する。破棄は
-// catalog.js の disposePreviewEntity (共有プリミティブメッシュは
-// 壊さず、車両固有メッシュ/素材/テクスチャだけ解放)。
-// 読み込み中モデルが後から部品を足す場合に備え6秒遅延し、
-// 破棄待ちは最大3件 (カタログプレビューと同じ防御)。
-// 現在乗車中・表示中のキーは protectedKeys で必ず守る。
-const MODEL_LRU_CAPS = { car: 4, kmbBike: 2, garage: 6 }; // garage=表示3+α3
-const pendingModelDispose = [];
-function queueModelDispose(entity) {
-  if (!entity) return;
-  entity.enabled = false;
-  pendingModelDispose.push(entity);
-  setTimeout(() => {
-    const i = pendingModelDispose.indexOf(entity);
-    if (i >= 0) pendingModelDispose.splice(i, 1);
-    disposePreviewEntity(entity);
-  }, 6000);
-  while (pendingModelDispose.length > 3)
-    disposePreviewEntity(pendingModelDispose.shift());
-}
-// Map の挿入順=古い順として扱う。使うたびに lruTouch で末尾へ回す。
-const lruTouch = (map, key) => {
-  const v = map.get(key);
-  if (v !== undefined) { map.delete(key); map.set(key, v); }
-  return v;
-};
+// ---- 車両モデル LRU 破棄 (vehicles43、Phase 8で純粋ロジック化) ----
+// 保持上限 (車4・KMBバイク2・ガレージ6) を超えた古いモデルから
+// 破棄し、43台カタログ切替でメモリが膨らみ続けないようにする。
+// 破棄は catalog.js の disposePreviewEntity (共有プリミティブ
+// メッシュは壊さず、車両固有メッシュ/素材/テクスチャだけ解放)。
+// 読み込み中モデル対策で6秒遅延し、破棄待ちは最大3件。
+const disposeQueue = createDisposeQueue({ dispose: disposePreviewEntity });
+const queueModelDispose = (entity) => disposeQueue.queue(entity);
 function lruEvict(map, cap, protectedKeys, entityOf) {
-  for (const key of [...map.keys()]) {
-    if (map.size <= cap) break;
-    if (protectedKeys.has(key)) continue;
-    queueModelDispose(entityOf(map.get(key)));
-    map.delete(key);
-  }
+  for (const value of lruEvictPure(map, cap, protectedKeys))
+    queueModelDispose(entityOf(value));
 }
 
 // ---- バイク（黒い250ccフルカウル風。ロゴなし・人は乗せない） ----
@@ -1084,6 +1063,58 @@ for (const key of Object.keys(input)) {
   el.addEventListener('pointerleave', off);
   el.addEventListener('pointercancel', off);
 }
+
+// ---- 徒歩レバー（ジョイスティック）。徒歩中だけ左下に出し、乗車ボタンと置き換える ----
+const walkStickEl = document.getElementById('walkStick');
+const walkKnobEl = document.getElementById('walkKnob');
+const walkStick = { active: false, pointerId: null, x: 0, y: 0, mag: 0, angleDeg: 0 };
+let lastCamHeading = 0; // レバーの画面方向をワールド方向へ変換する基準（前フレームのカメラ向き）
+function resetWalkStick() {
+  walkStick.active = false; walkStick.pointerId = null;
+  walkStick.x = 0; walkStick.y = 0; walkStick.mag = 0; walkStick.angleDeg = 0;
+  if (walkKnobEl) walkKnobEl.style.transform = 'translate(-50%,-50%)';
+}
+function moveWalkStick(e) {
+  const r = walkStickEl.getBoundingClientRect();
+  const v = stickVector(e.clientX - (r.left + r.width / 2),
+    e.clientY - (r.top + r.height / 2), r.width / 2 - 6);
+  walkStick.x = v.x; walkStick.y = v.y; walkStick.mag = v.mag; walkStick.angleDeg = v.angleDeg;
+  const travel = r.width / 2 - 30;
+  walkKnobEl.style.transform =
+    `translate(calc(-50% + ${v.x * travel}px), calc(-50% + ${v.y * travel}px))`;
+}
+walkStickEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  walkStick.active = true; walkStick.pointerId = e.pointerId;
+  walkStickEl.setPointerCapture?.(e.pointerId);
+  moveWalkStick(e);
+});
+walkStickEl.addEventListener('pointermove', (e) => {
+  if (walkStick.active && e.pointerId === walkStick.pointerId) moveWalkStick(e);
+});
+for (const ev of ['pointerup', 'pointercancel']) {
+  walkStickEl.addEventListener(ev, (e) => {
+    if (e.pointerId === walkStick.pointerId) resetWalkStick();
+  });
+}
+let walkControlsShown = null;
+function syncWalkControls() {
+  if (walkControlsShown === walkMode) return;
+  walkControlsShown = walkMode;
+  walkStickEl.style.display = walkMode ? 'block' : 'none';
+  document.getElementById('padL').style.display = walkMode ? 'none' : 'flex';
+  document.getElementById('padR').style.display = walkMode ? 'none' : 'flex';
+  if (!walkMode) resetWalkStick();
+}
+
+// ---- HUDメニュー（道に戻る等の6ボタンは普段隠して☰で開く） ----
+const menuBtn = document.getElementById('menuBtn');
+const roadBtnsEl = document.getElementById('roadBtns');
+menuBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  roadBtnsEl.classList.toggle('open');
+});
+roadBtnsEl.addEventListener('pointerdown', () => roadBtnsEl.classList.remove('open'));
 
 // ---- 視点移動（キャンバス上のドラッグ/ピンチ/ホイール。ボタン上では開始しない） ----
 const orbit = createOrbit();
@@ -1956,9 +1987,9 @@ async function warpToGarage() {
 // 乗り換えボタン（下中央・速度表示の上。近づいた時とGT-R運転中だけ出す）
 const rideBtn = document.createElement('button');
 rideBtn.id = 'rideBtn';
-rideBtn.style.cssText = 'position:fixed;z-index:16;left:50%;transform:translateX(-50%);'
-  + 'bottom:calc(env(safe-area-inset-bottom) + 92px);min-height:52px;padding:12px 26px;border:0;'
-  + 'border-radius:999px;background:#b3001bcc;color:#fff;font-size:17px;font-weight:700;'
+rideBtn.style.cssText = 'position:fixed;z-index:16;right:calc(env(safe-area-inset-right) + 16px);'
+  + 'bottom:calc(env(safe-area-inset-bottom) + 108px);min-height:40px;padding:8px 18px;border:0;'
+  + 'border-radius:999px;background:#b3001bcc;color:#fff;font-size:14px;font-weight:700;'
   + 'touch-action:manipulation;display:none;box-shadow:0 2px 10px #0008';
 document.body.appendChild(rideBtn);
 let rideBtnShown = '';
@@ -2183,12 +2214,12 @@ if (destination) setDestination(destination);
 // 近くの実在施設HUD (施設データは既存 facilityLoader のもの)
 const facilityHud = document.createElement('div');
 facilityHud.id = 'facilityHud';
-facilityHud.style.cssText = 'position:fixed;z-index:15;'
-  + 'top:calc(env(safe-area-inset-top) + 244px);'
-  + 'left:calc(env(safe-area-inset-left) + 12px);max-width:52vw;'
+facilityHud.style.cssText = 'position:fixed;z-index:14;'
+  + 'top:calc(env(safe-area-inset-top) + 214px);'
+  + 'left:calc(env(safe-area-inset-left) + 12px);max-width:44vw;'
   + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'
-  + 'background:#000a;color:#fff;font-size:12px;padding:5px 11px;'
-  + 'border-radius:999px;pointer-events:none;display:none';
+  + 'background:#0007;color:#fff;font-size:11px;padding:3px 9px;'
+  + 'border-radius:999px;pointer-events:none;display:none;opacity:.9';
 document.body.appendChild(facilityHud);
 function updateFacilityHud() {
   const text = nearestFacilityText(lastFacilityData, pos.x, pos.z, heading);
@@ -2365,6 +2396,7 @@ function applyWetness() { // 雨濡れ+積雪を合成（乾・雪なしは従�
 applyWetness();
 
 app.on('update', (dt) => {
+  syncWalkControls();
   const rawDt = dt;
   dt = Math.min(dt, 0.05);
   if (!world) return;
@@ -2409,9 +2441,24 @@ app.on('update', (dt) => {
   let pr = { leanDeg: 0, driftDeg: 0, wheelieDeg: 0, pitchDeg: 0, suspFront: 0.025, suspRear: 0.025, slip: 0 };
   gasNow = gas && !inCar() && !walkMode; // 排気演出はバイクのみ
   if (walkMode) {
-    // 徒歩: アクセル保持で歩く→走る→全力疾走、ブレーキで後退、左右で向き変更
-    walkSpeed = stepWalkSpeed(walkSpeed, dt, { gas, brake });
-    heading += steer * (walkSpeed < -0.1 ? -70 : 95) * dt;
+    // 徒歩レバー: 倒した方向へ向き直り、倒し量で歩く→走る→全力疾走。
+    // キーボード(WASD/矢印)はレバー代わりの方向入力として残す。
+    let stickMag = walkStick.mag, stickAngle = walkStick.angleDeg;
+    if (stickMag <= 0) {
+      const kx = (input.right || k.isPressed(pc.KEY_D) || k.isPressed(pc.KEY_RIGHT) ? 1 : 0)
+        - (input.left || k.isPressed(pc.KEY_A) || k.isPressed(pc.KEY_LEFT) ? 1 : 0);
+      const ky = (brake ? 1 : 0) - (gas ? 1 : 0);
+      if (kx || ky) {
+        stickMag = 0.85;
+        stickAngle = Math.atan2(kx, -ky) * 180 / Math.PI;
+      }
+    }
+    if (stickMag > 0) {
+      // 画面上=カメラの向き。右倒しは右へ（headingは左回り+のため符号反転）
+      const targetHeading = lastCamHeading + orbit.state.yaw - stickAngle;
+      heading = turnTowardDeg(heading, targetHeading, (walkSpeed > 4.6 ? 300 : 460) * dt);
+    }
+    walkSpeed = stepStickSpeed(walkSpeed, walkSpeedForStick(stickMag), dt);
     const radW = heading * pc.math.DEG_TO_RAD;
     const nx = pos.x - Math.sin(radW) * walkSpeed * dt;
     const nz = pos.z - Math.cos(radW) * walkSpeed * dt;
@@ -2626,6 +2673,7 @@ app.on('update', (dt) => {
   if (!inCar() && !walkMode) body.setLocalPosition(sf.shakeX * 0.4, sf.shakeY * 0.5, 0); // 微振動のみ（沈み込みはサスペンション）
   orbit.update(rawDt, speed, performance.now() / 1000);
   const orb = orbit.state;
+  lastCamHeading = sf.camHeading;
   const camRad = (sf.camHeading + orb.yaw) * pc.math.DEG_TO_RAD;
   const camFwd = new pc.Vec3(-Math.sin(camRad), 0, -Math.cos(camRad));
   const camRight = new pc.Vec3(-camFwd.z, 0, camFwd.x);

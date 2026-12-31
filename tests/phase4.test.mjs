@@ -170,7 +170,7 @@ assert.equal(normalizeCustom(null).exhaust, 0);
 }
 
 // main/catalog/garage統合と版数
-assert.ok(index.includes('main.js?v=phase7'), 'cache bust phase4');
+assert.ok(index.includes('main.js?v=openworldlife1'), 'cache bust phase4');
 assert.ok(main.includes("from './custom/custom-ui.js?v=phase4'"));
 assert.ok(main.includes('watchCustom'), 'visual apply wired');
 assert.ok(main.includes('tuneCarParams') && main.includes('tuneBikeParams'));

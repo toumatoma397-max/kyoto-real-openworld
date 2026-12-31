@@ -35,4 +35,4 @@ export const CREDIT_GROUPS = [
 ];
 
 // 最下部の常時表示 (短縮版)。詳細は設定画面のクレジット一覧へ。
-export const CREDIT_LINE = '© OpenStreetMap contributors／3Dモデル各作者（CC BY 4.0）／出典一覧は設定⚙の「クレジット」へ';
+export const CREDIT_LINE = '© OpenStreetMap contributors／3Dモデル各作者（CC BY 4.0）'; // walkstick1: 最小表記（一覧は設定内）

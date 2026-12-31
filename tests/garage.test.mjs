@@ -109,7 +109,7 @@ assert(main.includes("switchBike(id, { summon: true })"), 'catalog bike summon')
 assert(main.includes('車両選択'), 'settings list retained');
 assert(main.includes('displayBays'), 'display LOD');
 // vehicles43: モデルLRU破棄 (車4/KMBバイク2/ガレージ6、表示・乗車中は保護)
-assert(main.includes('MODEL_LRU_CAPS = { car: 4, kmbBike: 2, garage: 6 }'), 'LRU caps');
+assert(main.includes("from './core/model-lru.js?v=openworldlife1'"), 'LRU module'); // Phase 8で抽出
 assert(main.includes('disposePreviewEntity'), 'shared-primitive-safe dispose');
 assert(main.includes('lruEvict(carModels'), 'car LRU');
 assert(main.includes('lruEvict(garageModels'), 'garage LRU');
@@ -119,7 +119,7 @@ assert(main.includes('createKmbBike(pc, app, lean, root, bay.id)'), 'garage kmb 
 assert(main.includes('createKmbBike(pc, app, lean, root, id)'), 'catalog kmb bike');
 assert.equal((main.match(/=== 'zx6r'/g) || []).length, 1, 'no zx6r hardcode branches');
 assert(index.includes('id="garageWarp"') && index.includes('id="summonVehicle"'), 'HUD buttons');
-assert(index.includes('main.js?v=phase7'), 'cache bust');
+assert(index.includes('main.js?v=openworldlife1'), 'cache bust');
 
 // クレジット: 設定画面に一覧、最下部は短縮しつつCC BY維持
 assert(main.includes('クレジット（出典一覧）'), 'credits section');

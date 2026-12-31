@@ -1,6 +1,8 @@
 // 全体マップ＋目的地設定（ChatGPT仕様をClaudeが補完実装。PDFに回答コードが無かったため）
 // 座標: X東+ Z南+ 1=1m、heading 0=北(-Z)。外部ライブラリなし。
+import { capCache } from './core/model-lru.js?v=openworldlife1';
 export const BIGMAP_MIN_RADIUS = 200;
+export const BIGMAP_TILE_CACHE_CAP = 300; // Phase 8: 区画キャッシュ上限
 export const BIGMAP_MAX_RADIUS = 15000;
 export const clampRadius = (r) => Math.min(BIGMAP_MAX_RADIUS, Math.max(BIGMAP_MIN_RADIUS, r));
 // 画面(px)→ワールド。view {cx,cz中心ワールド, radius表示半径m, w,h px}
@@ -93,6 +95,7 @@ export function createBigMap({ fetchTile, stations = [], onSetDestination, onClo
             else if (f.kind === 'waterway') lines.push({ kind: 'water', w: 5, major: true, p: f.pts });
           }
           cache.set(key, lines);
+          capCache(cache, BIGMAP_TILE_CACHE_CAP);
           if (openFlag) draw();
         } catch { cache.delete(key); }
       });
