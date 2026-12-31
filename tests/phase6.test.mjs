@@ -153,7 +153,7 @@ assert.equal(spotById('miyama-kayabuki').region, 'nantan');
 }
 
 // main統合: ボタン・パネル・発見通知・マップ表示・版数
-assert.ok(index.includes('main.js?v=walkfix1'), 'cache bust phase6');
+assert.ok(index.includes('main.js?v=paint1'), 'cache bust phase6');
 assert.ok(index.includes('id="exploreBtn"'), 'explore button');
 assert.ok(main.includes("from './explore/explore-ui.js?v=phase6'"));
 assert.ok(main.includes('createExplorePanel'), 'explore panel');

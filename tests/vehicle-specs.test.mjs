@@ -3,7 +3,7 @@ import { createCarPhysics } from '../src/car-physics.js';
 import { createPhysics } from '../src/physics.js';
 import { VEHICLE_SPECS, BIKE_SPECS, GAME_TOP_SPEED_CAP_MS,
   deriveCarParams, deriveBikeParams } from '../src/vehicle-specs.js';
-import { p1PaintClass, splitP1Part, parseKMB4, MATERIAL_PAINT,
+import { splitP1Part, parseKMB4, MATERIAL_PAINT,
   isKmbBike, kmbBikeGeometry, VEHICLE_DATA } from '../src/vehicles.js';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -141,12 +141,6 @@ for (const [id, spec] of Object.entries(VEHICLE_SPECS)) {
   }
 }
 // P1塗装判定: ボディ=オレンジ、キャノピー=ガラス、前後ライト帯は残す
-assert.equal(p1PaintClass('body', 0.8, 0.5, -1.0), 'paint');
-assert.equal(p1PaintClass('body', 0, 1.0, 0), 'glass');
-assert.equal(p1PaintClass('body', 0.7, 0.5, -2.1), 'lamp');
-assert.equal(p1PaintClass('body', 0, 0.6, 2.25), 'tail');
-assert.equal(p1PaintClass('wheelFL', 0, 0.33, 0), 'tire');
-assert.equal(p1PaintClass('wheelFL', 0, 0.1, 0), 'rim');
 // 実データ分割: 全クラスが出て、三角形数が保存される
 {
   let b64 = '';
@@ -166,5 +160,16 @@ assert.equal(p1PaintClass('wheelFL', 0, 0.1, 0), 'rim');
   for (const cls of ['paint', 'glass', 'lamp', 'tail', 'dark']) {
     assert(bodyClasses.includes(cls), `P1 body has ${cls}`);
   }
+}
+// 回らない部品の分離とタイヤの芯
+{
+  const { splitStatic, wheelCore } = await import('../src/vehicle-paint.js');
+  const quad = (cy, size) => ({ bucket: 'wheelFL', mat: 0, positions: new Float32Array([0, cy - size, -size, 0, cy + size, -size, 0, cy - size, size]), normals: new Float32Array(9), uvs: new Float32Array(6), indices: new Uint32Array([0, 1, 2]) });
+  assert.equal(splitStatic(quad(0, 0.3)).length, 1); // 車軸中心の部品は回る
+  assert.equal(splitStatic(quad(0.2, 0.2))[0].still, true); // 外れた大きな部品は回さない
+  const core = wheelCore([quad(0, 0.3)]);
+  assert.equal(core.indices.length / 3, 432);
+  const r = Math.hypot(0.3, 0.3);
+  for (let v = 0; v < core.positions.length; v += 3) assert(Math.hypot(core.positions[v + 1], core.positions[v + 2]) < r);
 }
 console.log('vehicle-specs ok');

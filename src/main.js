@@ -18,8 +18,8 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=vehadd1';
-import * as VEHICLES_NS from './vehicles.js?v=vehadd1';
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=paint1';
+import * as VEHICLES_NS from './vehicles.js?v=paint1';
 // KMB4バイク一般化 (分担B契約): createKmbBike(pc,app,leanParent,root,id) /
 // isKmbBike(id)。未着地の間は zx6r 専用実装へフォールバックし、
 // 名前付きimport欠落でモジュール全体が落ちないよう namespace 経由で取る。

@@ -67,5 +67,5 @@ const horizon = JSON.parse(fs.readFileSync('data/horizon.json', 'utf8'));
 assert.ok(horizon.z0 <= -48000, 'horizon covers northfinal');
 
 const index = fs.readFileSync('index.html', 'utf8');
-assert.ok(index.includes('main.js?v=walkfix1'), 'bridge2 cache bust');
+assert.ok(index.includes('main.js?v=paint1'), 'bridge2 cache bust');
 console.log('PASS northfinal');

@@ -3,12 +3,13 @@
 // 読み込みは選択された車両だけ (全部同時には読まない)。
 // 車の姿勢APIは gtr.js と同じ形 (entity/pose/setPose/place/setLights) で、
 // main.js の乗り換え制御をそのまま使える。バイクAPIは bike.js と同じ形。
+import { splitP1Part, splitR8Part, splitStatic, wheelCore, STATIC_IN_WHEEL, CORE_VEHICLES } from './vehicle-paint.js?v=paint1';
 import { VEHICLE_DATA } from './vehicle-data.js?v=vehadd1';
 import { CAR_GROUND, carGroundTarget, smoothGroundPose } from './grounding.js?v=carphys2';
 import { GTR_PARK } from './gtr.js?v=garagefix1';
 import { STEER_AXIS } from './bike.js?v=garagefix1';
 
-export { VEHICLE_DATA };
+export { VEHICLE_DATA, splitP1Part };
 const byId = Object.fromEntries(VEHICLE_DATA.map((v) => [v.id, v]));
 
 // 車の選択肢。既定は Ciasny GT-R (現行)、Meshy GT-R も残す
@@ -246,21 +247,7 @@ export const MATERIAL_PAINT = {
     'Metal.008': { color: [0.55, 0.57, 0.60], metal: 0.85, rough: 0.3 },
   },
 };
-// McLaren P1はボディ全体が単一素材・単一部品（白）で、素材では分けられない。
-// 三角形の重心位置でボディ/ガラス/ライト/下部エアロを推定して分ける。
-// 判定が怪しい領域はボディ色に寄せる（ライトを黒で埋めないため、
-// 前後端のライト帯だけ明色・赤色を残す）。
-export function p1PaintClass(bucket, cx, cy, cz) {
-  if (bucket !== 'body') { // 車輪: 外周タイヤ、内側リム
-    return Math.hypot(cy, cz) > 0.27 ? 'tire' : 'rim';
-  }
-  const ax = Math.abs(cx);
-  if (cz < -1.95 && cy > 0.32 && cy < 0.68 && ax > 0.42) return 'lamp';
-  if (cz > 2.20 && cy > 0.50 && cy < 0.72) return 'tail';
-  if (cy > 0.84 && ax < 0.72 && cz > -0.95 && cz < 1.25) return 'glass';
-  if (cy < 0.20) return 'dark';
-  return 'paint';
-}
+// McLaren P1の分類は vehicle-paint.js（連結部品の形・法線・高さ）。
 const P1_PAINT = {
   paint: { color: [0.95, 0.32, 0.02], metal: 0.1, gloss: 0.65 }, // オレンジ
   glass: { color: [0.05, 0.07, 0.09], metal: 0.2, gloss: 0.8 },
@@ -269,39 +256,14 @@ const P1_PAINT = {
   rim: { color: [0.35, 0.36, 0.38], metal: 0.7, gloss: 0.5 },
   lamp: { color: [0.85, 0.88, 0.92], metal: 0.1, gloss: 0.7, emissive: [0.9, 0.92, 1.0] },
   tail: { color: [0.45, 0.03, 0.03], metal: 0.1, gloss: 0.6, emissive: [1.0, 0.08, 0.08] },
+  caliper: { color: [0.75, 0.28, 0.03], metal: 0.2, gloss: 0.5 },
+  grille: { color: [0.035, 0.035, 0.04], metal: 0.2, gloss: 0.35 },
+  core: { color: [0.06, 0.06, 0.065], metal: 0, gloss: 0.2 },
 };
-// 部品を塗装クラスごとに分割する（頂点はクラス内で再マップ）
-export function splitP1Part(part) {
-  const classes = new Map();
-  const { positions, normals, uvs, indices } = part;
-  for (let t = 0; t < indices.length; t += 3) {
-    const vs = [indices[t], indices[t + 1], indices[t + 2]];
-    let cx = 0, cy = 0, cz = 0;
-    for (const v of vs) {
-      cx += positions[v * 3] / 3; cy += positions[v * 3 + 1] / 3; cz += positions[v * 3 + 2] / 3;
-    }
-    const cls = p1PaintClass(part.bucket, cx, cy, cz);
-    if (!classes.has(cls)) classes.set(cls, { map: new Map(), pos: [], nrm: [], uv: [], idx: [] });
-    const c = classes.get(cls);
-    for (const v of vs) {
-      if (!c.map.has(v)) {
-        c.map.set(v, c.pos.length / 3);
-        c.pos.push(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]);
-        c.nrm.push(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
-        c.uv.push(uvs[v * 2], uvs[v * 2 + 1]);
-      }
-      c.idx.push(c.map.get(v));
-    }
-  }
-  return [...classes.entries()].map(([cls, c]) => ({
-    bucket: part.bucket, paintClass: cls,
-    positions: new Float32Array(c.pos), normals: new Float32Array(c.nrm),
-    uvs: new Float32Array(c.uv), indices: new Uint32Array(c.idx),
-  }));
-}
-function buildP1Materials(pc, emissiveMats) {
+function buildPaintMaterials(pc, emissiveMats, used) {
   const mats = {};
   for (const [cls, def] of Object.entries(P1_PAINT)) {
+    if (!used.has(cls)) continue;
     const mat = new pc.StandardMaterial();
     mat.useMetalness = true;
     mat.diffuse = new pc.Color(...def.color);
@@ -420,6 +382,19 @@ function makeEnt(pc, app, part, material) {
   return e;
 }
 
+// 読み込んだ部品を塗り分け・分離する（純粋関数。テスト対象）
+export function prepareParts(id, header, rawParts) {
+  let parts = id === 'mclarenp1' ? rawParts.flatMap(splitP1Part)
+    : id === 'audir8' ? rawParts.flatMap((p) => splitR8Part(p, header.mats[p.mat]?.name)) : rawParts;
+  if (STATIC_IN_WHEEL.includes(id) && id !== 'mclarenp1') parts = parts.flatMap(splitStatic);
+  if (CORE_VEHICLES.includes(id)) {
+    for (const b of ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']) {
+      parts = [...parts, wheelCore(parts.filter((p) => p.bucket === b && !p.still))];
+    }
+  }
+  return parts;
+}
+
 // ---- 車 (gtr.js と同じ姿勢API) ----
 export function createCarModel(pc, app, parent, id) {
   const spec = byId[id];
@@ -513,9 +488,9 @@ export function createCarModel(pc, app, parent, id) {
       if (!root.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
       const built = buildMaterials(pc, app, header, images, id);
       emissiveMats = built.emissiveMats;
-      const p1Mats = id === 'mclarenp1' ? buildP1Materials(pc, emissiveMats) : null;
-      const parts = p1Mats ? rawParts.flatMap((p) => splitP1Part(p)) : rawParts;
-      const matOf = (p) => (p1Mats ? p1Mats[p.paintClass]
+      const parts = prepareParts(id, header, rawParts);
+      const paint = buildPaintMaterials(pc, emissiveMats, new Set(parts.map((p) => p.paintClass)));
+      const matOf = (p) => (p.paintClass ? paint[p.paintClass]
         : p.mat >= 0 ? built.mats[p.mat] : built.fallback);
       for (const part of parts) {
         if (part.bucket === 'body' || part.bucket === 'steer') {
@@ -538,8 +513,12 @@ export function createCarModel(pc, app, parent, id) {
         spin.setLocalEulerAngles(pose.spinDeg, 0, 0);
         spinPivots.push(spin);
         holder.addChild(spin);
+        // 回らない部品: キャリパーは操舵に追従、アーチ内張りなどは車体に固定
         for (const part of parts.filter((p) => p.bucket === bucket)) {
-          spin.addChild(makeEnt(pc, app, part, matOf(part)));
+          const ent = makeEnt(pc, app, part, matOf(part));
+          if (!part.still) spin.addChild(ent);
+          else if (holder !== root && part.paintClass === 'caliper') holder.addChild(ent);
+          else { ent.setLocalPosition(...axle.c); root.addChild(ent); }
         }
       }
       applyLights();
@@ -625,14 +604,15 @@ export function createKmbBike(pc, app, leanParent, root, id) {
     steerPivot.setLocalRotation(new pc.Quat().setFromAxisAngle(axis, steerDeg));
   };
   if (typeof fetch !== 'undefined') {
-    loadVehicle(spec).then(({ header, parts, images }) => {
+    loadVehicle(spec).then(({ header, parts: rawParts, images }) => {
       if (!sprung.parent) return; // 破棄済みプレビューへ部品を足さない (garagefix1)
       const built = buildMaterials(pc, app, header, images, id);
       emissiveMats = built.emissiveMats;
       const matOf = (p) => (p.mat >= 0 ? built.mats[p.mat] : built.fallback);
-      for (const part of parts) {
+      for (const part of prepareParts('zx6r', header, rawParts)) {
         const ent = makeEnt(pc, app, part, matOf(part));
-        if (part.bucket === 'body') sprung.addChild(ent);
+        if (part.still) (part.bucket === 'wheelF' ? frontAxle : rearAxle).addChild(ent); // 泥よけは回さない
+        else if (part.bucket === 'body') sprung.addChild(ent);
         else if (part.bucket === 'steer') steerPivot.addChild(ent);
         else if (part.bucket === 'wheelF') frontSpin.addChild(ent);
         else if (part.bucket === 'wheelR') rearSpin.addChild(ent);
