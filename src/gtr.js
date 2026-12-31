@@ -37,8 +37,9 @@ export function gtrVariant(params) {
 // モデル差し替え用レジストリ。第二候補 Ciasny「Nissan GTR R35」(Sketchfab,
 // CC BY 4.0, 2017後期型) は透摩がログインして入手し、ciasny1で統合した。
 // 透摩指示「軽くせずにね」「黒で」: 減面なし原寸566,475面のまま、ボディだけ黒、
-// 車輪切り分けのみ (tools/gtr_ciasny_pack.py)。既定はMeshyのまま。
-// ?gtr=ciasny で切替 (原寸のみなので light/mid指定でも full を読む)。
+// 車輪切り分けのみ (tools/gtr_ciasny_pack.py)。ciasny2で既定化
+// (透摩実機「かっけぇす」「よゆー」)。Meshyは ?gtr=meshy で切替
+// (mid/fullは ?gtrmodel=meshy&gtr=mid 等)。Ciasnyは原寸のみ。
 export const GTR_MODELS = {
   meshy: { label: 'Meshy生成 2011 DBA', available: true, prefix: 'gtr-r35' },
   ciasny: { label: 'Ciasny 2017後期型 (Sketchfab CC BY)', available: true, prefix: 'gtr-ciasny',
@@ -47,7 +48,7 @@ export const GTR_MODELS = {
 };
 export function gtrModel(params) {
   const v = params?.get('gtrmodel') || params?.get('gtr');
-  return v === 'ciasny' ? 'ciasny' : 'meshy';
+  return v === 'meshy' ? 'meshy' : 'ciasny';
 }
 
 export function createGtr(pc, app, parent) {
@@ -193,9 +194,9 @@ export function createGtr(pc, app, parent) {
   const loadVariant = spec.fullOnly ? 'full' : variant;
   const binUrls = loadVariant === 'full'
     ? Array.from({ length: spec.binParts || 2 },
-        (_, i) => new URL(`../assets/${prefix}-full.bin.gz.b64.part0${i}?v=ciasny1`, import.meta.url))
-    : [new URL(`../assets/${prefix}-${loadVariant}.bin.gz.b64?v=ciasny1`, import.meta.url)];
-  const texUrl = new URL(`../assets/${prefix}-tex-${loadVariant}.jpg.b64?v=ciasny1`, import.meta.url);
+        (_, i) => new URL(`../assets/${prefix}-full.bin.gz.b64.part0${i}?v=ciasny2`, import.meta.url))
+    : [new URL(`../assets/${prefix}-${loadVariant}.bin.gz.b64?v=ciasny2`, import.meta.url)];
+  const texUrl = new URL(`../assets/${prefix}-tex-${loadVariant}.jpg.b64?v=ciasny2`, import.meta.url);
   const fetchB64 = (urls) => Promise.all([].concat(urls).map((url) => fetch(url).then((r) => {
     if (!r.ok) throw new Error(`asset ${r.status}`);
     return r.text();

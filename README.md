@@ -1261,3 +1261,12 @@ bridge2.patch統合。src/bridges.js新設（橋の下部構造: 橋脚・橋台
 全長4.85m・全高1.42m・ミラー含む全幅2.11mとMeshy版より一回り大きい。
 566k面は京都駅窓全体（約74万面）に匹敵するため、iPhoneではFPS低下の可能性が高い。
 出典行にCiasny CC BYを追加。npm test全通過。実機確認は透摩待ち。
+
+## Ciasny GT-R既定化 ciasny2（2026-12-31）
+透摩実機確認「かっけぇす」「よゆー」を受け、黒・減面なし原寸566,475面の
+Ciasny版を既定化。`?gtr`指定なしでCiasny、Meshy版は`?gtr=meshy`
+（mid/fullは`?gtrmodel=meshy&gtr=mid`等）で切替可能。版数 ?v=ciasny2。
+透摩追加指摘「ライトが黒で埋まってる」対応: 元GLBの発光素材
+（Light=白発光/Red_Light=赤発光）の色をスウォッチへ復元し、
+ヘッド/テールのガラス面だけ明るいレンズ色にした（窓ガラスは黒のまま）。
+ライト面抽出はhead約7,100面・tail約6,268面を実測。

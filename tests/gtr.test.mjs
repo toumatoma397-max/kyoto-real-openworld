@@ -59,7 +59,9 @@ assert.equal(gtrVariant(q('gtr=mid')), 'mid');
 assert.equal(gtrVariant(q('gtr=full')), 'full');
 assert.equal(gtrVariant(q('gtr=off')), 'off');
 assert.equal(gtrVariant(q('gtr=ciasny')), 'light');
-assert.equal(gtrModel(q('')), 'meshy');
+assert.equal(gtrModel(q('')), 'ciasny');
+assert.equal(gtrModel(q('gtr=meshy')), 'meshy');
+assert.equal(gtrModel(q('gtrmodel=meshy&gtr=full')), 'meshy');
 assert.equal(gtrModel(q('gtr=ciasny')), 'ciasny');
 assert.equal(gtrModel(q('gtrmodel=ciasny&gtr=mid')), 'ciasny');
 // 第二候補Ciasny (ciasny1): 透摩が入手し統合済み。減面なし原寸566,475面・黒ボディ

@@ -54,6 +54,15 @@ COLORS['CarPaint'] = (18, 18, 20)        # 黒ボディ (透摩指示)
 COLORS['Carbon_Fiber'] = (22, 22, 24)    # 元テクスチャは黒カーボン
 COLORS['Nissan'] = (150, 150, 155)       # ロゴ
 COLORS['Mirror'] = (170, 180, 190)
+# ライト素材は元の発光色へ戻す (ciasny2、透摩指摘「ライトが黒で埋まってる」)。
+# 元GLBは Light/Light.001=白発光、Red_Light=赤発光だが baseColor は
+# 灰0.8/黒のため、そのままでは黒ボディに埋まる。昼のレンズ色としても使う。
+COLORS['Light'] = COLORS['Light.001'] = (238, 244, 252)
+COLORS['Red_Light'] = (235, 28, 18)
+# ライトのガラス面だけ明るいレンズ色 (窓ガラスは黒のまま)。
+# 疑似素材タイルをアトラス末尾へ足し、ノード名でUVを振り分ける。
+EXTRA = {'LampGlass': (206, 216, 226), 'TailGlass': (150, 22, 26)}
+mat_names = mat_names + list(EXTRA); COLORS.update(EXTRA)
 TILE = 64; COLS = 5; ROWS = (len(mat_names) + COLS - 1) // COLS
 tex_img = Image.new('RGB', (COLS * TILE, ROWS * TILE))
 dr = ImageDraw.Draw(tex_img)
@@ -86,7 +95,13 @@ for i, node in enumerate(g['nodes']):
     nw /= np.maximum(np.linalg.norm(nw, axis=1, keepdims=True), 1e-9)
     gp = to_game(w)
     gn = np.stack([-nw[:, 2], nw[:, 1], nw[:, 0]], 1)
-    uv = np.tile(np.array(uv_of[mat]), (len(pos), 1))
+    uv_key = mat
+    if mat in ('Glass', 'Glass.001'):
+        if any(k in node['name'] for k in ('Headlight', 'LedStript', 'Front Light')):
+            uv_key = 'LampGlass'
+        elif any(k in node['name'] for k in ('Tail', 'Rear Bumper Light')):
+            uv_key = 'TailGlass'
+    uv = np.tile(np.array(uv_of[uv_key]), (len(pos), 1))
     is_wheel = node['name'].startswith('Brakes')
     if not is_wheel:
         key = 'trim' if 'License Plate' in node['name'] else 'body'

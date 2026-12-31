@@ -55,5 +55,5 @@ const horizon = JSON.parse(fs.readFileSync('data/horizon.json', 'utf8'));
 assert.ok(horizon.z0 <= -28000 - 8000 + 150, 'horizon covers north phase4');
 
 const index = fs.readFileSync('index.html', 'utf8');
-assert.ok(index.includes('main.js?v=ciasny1'), 'north4 cache bust');
+assert.ok(index.includes('main.js?v=ciasny2'), 'north4 cache bust');
 console.log('PASS north4');
