@@ -1,7 +1,7 @@
 // 車両所有システム (Phase 1)。「所有している1台」のデータだけを扱い、
 // 物理・3Dモデルとは分離する。購入UI・販売店はPhase 2以降で、
 // ここでは所有の登録・照会・ガレージ保管の土台を提供する。
-import { registryEntry } from './vehicle-registry.js?v=phase2';
+import { registryEntry } from './vehicle-registry.js?v=phase3';
 
 let seq = 0;
 // 車両固有ID。同じ車種を複数所有しても区別できる。
@@ -48,6 +48,22 @@ export function addOwnedVehicle(player, modelId, opts = {}) {
   if (!vehicle) return { ok: false, reason: 'unknown-model' };
   player.vehicles.push(vehicle);
   garage.vehicleUids.push(vehicle.uid);
+  return { ok: true, vehicle };
+}
+
+// 所有車両を手放す (売却)。最後の1台は手放せない。
+// 現在車両を手放した場合は残りの所有車両へ現在車両を移す。
+// 戻り値: { ok:true, vehicle } / { ok:false, reason }
+export function removeOwnedVehicle(player, uid) {
+  const idx = player.vehicles.findIndex((v) => v.uid === uid && v.owned);
+  if (idx < 0) return { ok: false, reason: 'not-owned' };
+  if (ownedCount(player) <= 1) return { ok: false, reason: 'last-vehicle' };
+  const [vehicle] = player.vehicles.splice(idx, 1);
+  for (const g of player.garages)
+    g.vehicleUids = g.vehicleUids.filter((u) => u !== uid);
+  if (player.currentVehicleUid === uid)
+    player.currentVehicleUid =
+      player.vehicles.find((v) => v.owned)?.uid ?? null;
   return { ok: true, vehicle };
 }
 

@@ -1,9 +1,9 @@
 // セーブデータの検証・バージョン移行・破損時処理 (Phase 1)。
 // 読込んだ生データは必ずここを通し、壊れていれば null を返して
 // save-manager が初期データで起動する (元データは退避する)。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase2';
-import { createInitialPlayerData } from './player-data.js?v=phase2';
-import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase2';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
+import { createInitialPlayerData } from './player-data.js?v=phase3';
+import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase3';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -61,6 +61,9 @@ function sanitize(player) {
     topSpeedKmh: isNum(stats.topSpeedKmh) && stats.topSpeedKmh > 0 ? stats.topSpeedKmh : 0,
     driveTimeSec: isNum(stats.driveTimeSec) && stats.driveTimeSec > 0 ? stats.driveTimeSec : 0,
   };
+  // Phase 3: 走行距離報酬の受取済みkm (二重取得防止)
+  player.driveRewardKm = isNum(player.driveRewardKm) && player.driveRewardKm > 0
+    ? Math.floor(player.driveRewardKm) : 0;
   if (!Array.isArray(player.transactions)) player.transactions = [];
   player.transactions = player.transactions.filter((t) => t && typeof t.id === 'string');
   if (!player.save || typeof player.save !== 'object') player.save = base.save;

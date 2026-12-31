@@ -1,13 +1,14 @@
 // 大型ガレージの保管ロジック (Phase 2)。実在ワールドタワー駐車場
-// (src/garage.js の実ポリゴン・区画15面) を土台に、所有車両だけを
-// 並べる。所有が区画数を超えたらページングで切り替える
-// (1ページ=駐車場の区画数。51台以上でも同じ区画を使い回すため
+// (src/garage.js の実ポリゴン・区画43面=車38+バイク5) を土台に、
+// 所有車両だけを並べる。所有が区画数を超えたらページングで切り替える
+// (1ページ=駐車場の区画数。容量60台でも同じ区画を使い回すため
 // 描画負荷は増えない。実モデルは近傍のみ、という既存LOD方針を維持)。
 // 未所有車両はここへ入らない (呼び出し側が所有レコードだけ渡す)。
-import { kindOfModel, registryEntry } from '../vehicles/vehicle-registry.js?v=phase2';
+import { kindOfModel, registryEntry } from '../vehicles/vehicle-registry.js?v=phase3';
 
-// 1ページに並べる台数。既定は駐車場の区画数 (15) と同じ。
-export const GARAGE_PAGE_SIZE = 15;
+// 1ページに並べる台数。既定は駐車場の区画数 (車38+バイク5=43) と同じ。
+// main.js は実際の GARAGE_BAYS.length を渡す (車両データ追加に追従)。
+export const GARAGE_PAGE_SIZE = 43;
 
 // 保管一覧の並び順: お気に入り優先、その後は取得順 (安定ソート)。
 export function sortOwnedVehicles(vehicles) {

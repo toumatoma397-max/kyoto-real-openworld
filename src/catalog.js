@@ -1,8 +1,11 @@
 // 車両カタログ (catalog1): ChatGPT「車両選択方法」計画の3Dガレージ＋カタログ方式。
 // カテゴリー(車/バイク) → 横スワイプ一覧 → 詳細(360度回転・スペック) → 乗車。
-// 全車種を最初から選択でき、お気に入りと最後に乗っていた車両は端末保存。
+// お気に入りと最後に乗っていた車両は端末保存。
 // プレビューは選択中1台だけ読み込む (全車原寸同時読み込みはしない)。
 // 駐車場引き出し・どこでも呼び出し・クレジット一覧は main.js 側にそのまま残す。
+// Phase 3: カタログ内ショップ (販売店)。実在販売店の位置データが
+// 施設データに無いため、購入・売却はここで行う。価格は実車相場参考の
+// 推定。未所有はプレビュー/詳細/購入のみで乗車不可 (ゲーティング)。
 
 export const CATALOG_STAGE = { x: 0, y: 0, z: 10000 };
 
@@ -68,9 +71,11 @@ function loadFavorites() {
 
 export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
   carSpecs, bikeSpecs, createPreview, getCurrent, onRide,
-  getOwnership = () => null, getWallet = () => null }) {
-  // phase1: 所有/未所有と所持金の表示。未所有でも乗車は止めない
-  // (購入手段はPhase 2販売店。所有状態はデータとして正しく持つ)。
+  getOwnership = () => null, getWallet = () => null,
+  getPrice = () => null, onBuy = null, onSell = null }) {
+  // phase3: 所有/未所有・価格 (推定)・所持金の表示と購入/売却。
+  // 未所有は購入するまで乗車できない。購入/売却は2回タップ確認で
+  // 誤操作と二重決済を防ぐ (決済自体も取引ID・所有チェックで冪等)。
   const favorites = loadFavorites();
   let openState = false;
   let kind = 'car';
@@ -149,10 +154,13 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
       <div data-role="name" style="font-size:24px;font-weight:800;text-align:center;text-shadow:0 2px 6px #000"></div>
       <div data-role="grade" style="font-size:13px;text-align:center;color:#fffc;margin:2px 0 8px"></div>
       <div data-role="list" style="display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none"></div>
-      <div style="display:flex;gap:8px;justify-content:center;align-items:center">
+      <div data-role="shopmsg" style="font-size:14px;font-weight:700;text-align:center;
+        min-height:20px;color:#ffd75e;text-shadow:0 1px 3px #000"></div>
+      <div style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap">
         <button data-act="prev" style="${btnCss}">◀</button>
         <button data-act="detail" style="${btnCss}">詳細・360度</button>
         <button data-act="ride" style="${btnCss};background:#c8102e;font-size:17px;padding:11px 26px">乗車</button>
+        <button data-act="sell" style="${btnCss};display:none">売却</button>
         <button data-act="next" style="${btnCss}">▶</button>
       </div>
     </div>`;
@@ -165,6 +173,10 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
   const walletEl = q('[data-role="wallet"]');
   const gradeEl = q('[data-role="grade"]');
   const listEl = q('[data-role="list"]');
+  const shopMsgEl = q('[data-role="shopmsg"]');
+  const yen = (n) => `¥${Math.round(n).toLocaleString('ja-JP')}`;
+  let confirmAction = null; // 'buy' | 'sell' (2回タップ確認)
+  let shopMessage = '';
 
   const options = () => (kind === 'car' ? carOptions : bikeOptions);
   const current = () => options()[index];
@@ -184,12 +196,31 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
       b.style.background = b.dataset.cat === kind ? '#c8102e' : '#fff2';
     q('[data-act="fav"]').textContent = favorites.has(`${kind}:${o.id}`) ? '★ お気に入り' : '☆ お気に入り';
     const owned = getOwnership(kind, o.id);
+    const price = getPrice(kind, o.id);
     walletEl.textContent = getWallet() || '';
     nameEl.textContent = `${favorites.has(`${kind}:${o.id}`) ? '★ ' : ''}${o.label}`
       + (owned === true ? '（所有）' : owned === false ? '（未所有）' : '');
     gradeEl.textContent = (spec?.grade || '')
-      + (owned === false ? '　未所有（購入は今後追加）' : '');
-    q('[data-act="ride"]').textContent = owned === false ? '乗車（未所有）' : '乗車';
+      + (price && owned === false ? `　価格 ${yen(price.price)}（推定）` : '')
+      + (price && owned === true ? `　売却 ${yen(price.sellPrice)}（推定）` : '');
+    const rideBtn = q('[data-act="ride"]');
+    if (owned === false && price) {
+      rideBtn.textContent = confirmAction === 'buy'
+        ? `本当に購入する？ ${yen(price.price)}`
+        : `購入 ${yen(price.price)}（推定）`;
+      rideBtn.style.background = price.canAfford ? '#c8102e' : '#666';
+    } else {
+      rideBtn.textContent = '乗車';
+      rideBtn.style.background = '#c8102e';
+    }
+    const sellBtn = q('[data-act="sell"]');
+    if (owned === true && price && onSell) {
+      sellBtn.style.display = '';
+      sellBtn.textContent = confirmAction === 'sell'
+        ? `本当に売却する？ ${yen(price.sellPrice)}`
+        : `売却 ${yen(price.sellPrice)}`;
+    } else sellBtn.style.display = 'none';
+    shopMsgEl.textContent = shopMessage;
     specsEl.style.display = detail ? 'block' : 'none';
     specsEl.innerHTML = formatSpecs(kind, spec)
       .map(([k, v]) => `<div><span style="color:#9db8d8">${k}</span>　${v}</div>`).join('');
@@ -199,11 +230,15 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     options().forEach((opt, i) => {
       const b = document.createElement('button');
       const own = getOwnership(kind, opt.id);
+      const pr = getPrice(kind, opt.id);
       b.textContent = `${favorites.has(`${kind}:${opt.id}`) ? '★' : ''}${opt.label}`
-        + (own === true ? '・所有' : own === false ? '・未所有' : '');
+        + (own === true ? '・所有'
+          : own === false && pr ? `・${yen(pr.price)}` : '');
       b.style.cssText = btnCss + `;white-space:nowrap;font-size:13px;padding:7px 12px;min-height:36px;`
         + (i === index ? 'background:#c8102e' : '');
-      b.addEventListener('click', () => { index = i; refresh(); });
+      b.addEventListener('click', () => {
+        index = i; confirmAction = null; shopMessage = ''; refresh();
+      });
       listEl.appendChild(b);
     });
     listEl.children[index]?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -212,13 +247,30 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
 
   function move(delta) {
     index = nextIndex(index, delta, options().length);
+    confirmAction = null; shopMessage = '';
     refresh();
+  }
+  const SHOP_REASONS = {
+    'insufficient-funds': '残高不足で購入できません',
+    'already-owned': 'すでに所有しています',
+    'garage-full': 'ガレージが満杯です',
+    'last-vehicle': '最後の1台は売却できません',
+    'not-owned': '所有していない車両です',
+    'driving': '走行中は売却できません（停車してください）',
+    'duplicate': '処理済みです',
+  };
+  function shopResult(r, okText) {
+    confirmAction = null;
+    shopMessage = r?.ok ? okText
+      : (SHOP_REASONS[r?.reason] || '処理できませんでした');
+    refresh(false);
   }
 
   el.addEventListener('click', (e) => {
     const cat = e.target.closest('[data-cat]')?.dataset.cat;
     if (cat && cat !== kind) {
       kind = cat;
+      confirmAction = null; shopMessage = '';
       const cur = getCurrent();
       index = Math.max(0, options().findIndex((o) => o.id === (kind === 'car' ? cur.carId : cur.bikeId)));
       refresh();
@@ -236,8 +288,34 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
       refresh(false);
     } else if (act === 'ride') {
       const o = current();
+      const owned = getOwnership(kind, o.id);
+      if (owned === false && onBuy) { // 未所有: 購入 (2回タップ確認)
+        if (confirmAction !== 'buy') {
+          confirmAction = 'buy';
+          const price = getPrice(kind, o.id);
+          shopMessage = price && !price.canAfford
+            ? `残高不足です（価格 ${yen(price.price)}・推定）`
+            : 'もう一度タップで購入を確定します';
+          refresh(false);
+          return;
+        }
+        const r = onBuy(kind, o.id);
+        shopResult(r, '購入しました。そのまま乗車できます');
+        return;
+      }
       close();
       onRide(kind, o.id); // 乗車切替＋最後に乗っていた車両の保存は main 側
+    } else if (act === 'sell') {
+      const o = current();
+      if (!onSell) return;
+      if (confirmAction !== 'sell') {
+        confirmAction = 'sell';
+        shopMessage = 'もう一度タップで売却を確定します';
+        refresh(false);
+        return;
+      }
+      const r = onSell(kind, o.id);
+      shopResult(r, r?.ok ? `売却しました（${yen(r.price)}）` : '');
     }
   });
 
@@ -269,6 +347,7 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     kind = cur.kind === 'bike' ? 'bike' : 'car';
     index = Math.max(0, options().findIndex((o) => o.id === (kind === 'car' ? cur.carId : cur.bikeId)));
     detail = false;
+    confirmAction = null; shopMessage = '';
     rotY = -35;
     openState = true;
     stage.enabled = true;

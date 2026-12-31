@@ -25,4 +25,8 @@ export const GAME_CONFIG = {
   autosaveIntervalSec: 15,
   // 取引履歴の保持件数 (二重決済防止の冪等性判定にも使う)。
   transactionHistoryLimit: 200,
+  // Phase 3先行実装の収入手段: 走行距離報酬 [円/km]。1km到達ごとに
+  // 取引履歴へ記録して支払う (二重取得防止)。本格的な稼ぎ方は
+  // Phase 7で拡張する前提の簡易版。
+  driveRewardPerKm: 6000,
 };

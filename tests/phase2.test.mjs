@@ -73,10 +73,11 @@ assert.ok(GAME_CONFIG.garageCapacity >= 51, 'capacity 51+');
     }
   }
   assert.equal(seen.size, 55, 'all 55 assigned across pages');
-  // ページ範囲外は丸める
-  assert.equal(paginateOwned(p.vehicles, 99).page, first.pageCount - 1);
-  assert.equal(paginateOwned(p.vehicles, -3).page, 0);
-  assert.equal(GARAGE_PAGE_SIZE, 15);
+  // ページ範囲外は丸める (区画数=ページサイズで検証。既定43は下で確認)
+  assert.equal(paginateOwned(p.vehicles, 99, GARAGE_BAYS.length).page,
+    first.pageCount - 1);
+  assert.equal(paginateOwned(p.vehicles, -3, GARAGE_BAYS.length).page, 0);
+  assert.equal(GARAGE_PAGE_SIZE, 43); // vehicles43: 区画43面 (車38+バイク5)
 }
 
 // 未所有は並ばない: owned=false は一覧・区画から除外
@@ -141,7 +142,7 @@ for (const needle of ['refreshGarageOccupants', 'garage.setOccupants',
   'setCurrentVehicle(bay.uid)', 'currentGarageBays'])
   assert.ok(main.includes(needle), `main ${needle}`);
 assert.ok(garageSrc.includes('setOccupants'), 'garage occupants api');
-assert.ok(index.includes('main.js?v=phase2'), 'cache bust phase2');
+assert.ok(index.includes('main.js?v=phase3'), 'cache bust phase2');
 assert.ok(main.includes("from './season.js?v=particlefix2'"),
   'particlefix2 retained');
 console.log('phase2.test.mjs OK');

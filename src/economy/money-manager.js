@@ -4,7 +4,7 @@
 // 現実課金はなし。稼ぎ方 (探索・活動) と使い道 (購入・修理) は
 // Phase 2以降で接続する。
 import { hasTransaction, newTransactionId, recordTransaction }
-  from './transaction-manager.js?v=phase2';
+  from './transaction-manager.js?v=phase3';
 
 // 金額として妥当か (正の有限数。円単位で整数化する)。
 export function isValidAmount(amount) {

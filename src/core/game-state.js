@@ -1,12 +1,13 @@
 // ゲーム状態の窓口 (Phase 1)。プレイヤーデータ・経済・所有・統計・
 // セーブを束ね、main.js / catalog.js はここ経由で触る。
 // 物理・操作・カメラには関与しない。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase2';
-import { createSaveManager } from './save-manager.js?v=phase2';
-import { recordDriving } from './player-data.js?v=phase2';
-import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase2';
-import { addOwnedVehicle, isModelOwned, ownedCount }
-  from '../vehicles/vehicle-ownership.js?v=phase2';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
+import { createSaveManager } from './save-manager.js?v=phase3';
+import { recordDriving } from './player-data.js?v=phase3';
+import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase3';
+import { addOwnedVehicle, removeOwnedVehicle, findOwnedByModel,
+  isModelOwned, ownedCount } from '../vehicles/vehicle-ownership.js?v=phase3';
+import { priceOf, sellPriceOf } from '../economy/vehicle-prices.js?v=phase3';
 
 export const formatMoney = (yen) => `¥${Math.round(yen).toLocaleString('ja-JP')}`;
 
@@ -93,9 +94,48 @@ export async function createGameState(opts = {}) {
       dirty = true;
       return { ok: true, vehicle: added.vehicle, balance: player.money };
     },
+    // Phase 3販売店: 価格表の価格で購入する (buyVehicle経由。
+    // 残高不足・所有済み・ガレージ満杯は失敗し、支払いは返金される)。
+    buyPricedVehicle(modelId, o = {}) {
+      return this.buyVehicle(modelId, priceOf(modelId), o);
+    },
+    priceOf,
+    sellPriceOf,
+    // Phase 3売却: 購入価格の60%目安。最後の1台は売却不可。
+    // 現在車両の売却は残りの所有車両へ現在車両を移して安全に処理する。
+    sellVehicle(modelId, o = {}) {
+      const owned = findOwnedByModel(player, modelId);
+      if (!owned) return { ok: false, reason: 'not-owned' };
+      if (ownedCount(player) <= 1)
+        return { ok: false, reason: 'last-vehicle' };
+      const price = sellPriceOf(modelId);
+      const removed = removeOwnedVehicle(player, owned.uid);
+      if (!removed.ok) return removed;
+      const paid = earnMoney(player, price,
+        { ...o, reason: o.reason || `sell:${modelId}` });
+      if (!paid.ok) { // 入金失敗時は所有を戻す
+        player.vehicles.push(owned);
+        player.garages[0]?.vehicleUids.push(owned.uid);
+        return paid;
+      }
+      dirty = true;
+      return { ok: true, vehicle: owned, price, balance: player.money };
+    },
     recordDriving(sample) {
       recordDriving(player, sample);
       dirty = true;
+      // Phase 3収入手段 (簡易版): 走行1kmごとに報酬。受取済みkmを
+      // セーブに持ち、取引IDもkm範囲で決定的にして二重取得を防ぐ。
+      const km = Math.floor(player.stats.totalDistanceM / 1000);
+      const claimed = player.driveRewardKm || 0;
+      if (km > claimed) {
+        const amount = (km - claimed) * GAME_CONFIG.driveRewardPerKm;
+        const r = earnMoney(player, amount, {
+          reason: `drive-reward:${claimed + 1}-${km}km`,
+          transactionId: `drive-reward:${claimed + 1}-${km}`,
+        });
+        if (r.ok || r.reason === 'duplicate') player.driveRewardKm = km;
+      }
     },
     saveNow,
     get dirty() { return dirty; },
