@@ -1241,3 +1241,12 @@ motorway 25・trunk 113・primary 229・鉄道23・水系1,577。
 旧段階specテストを更新）。ローカル実装のみでGitHub未反映。
 公開予定URL ?v=northfinalaudiofix2、透摩の許可と実機確認待ち
 （美山・和知以北の接続・FPS）。北部拡張はこれで完了。
+
+## bridge2（2026-12-31）
+bridge2.patch統合。src/bridges.js新設（橋の下部構造: 橋脚・橋台・鉄道橋の桁。
+橋脚の位置・寸法はすべて推定、橋面高さ・路面判定・衝突は不変で見た目のみ）。
+端点を共有する橋を鎖として扱い、橋台は鎖の両端だけ、橋脚間隔・桁深さは鎖単位の
+規模で決める（区画で切れた橋でも一致）。下を通る道路・線路・水路の上には橋脚を
+立てない。world.jsはbuildBridges/bridgeChainsをimportし、従来の道路橋のみの
+橋脚生成を置換。tests/bridges.test.mjs追加、collisionテスト更新。
+版数 ?v=bridge2（northfinalaudiofix2の次）。npm test全通過。実機確認は透摩待ち。

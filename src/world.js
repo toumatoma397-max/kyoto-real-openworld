@@ -1,4 +1,5 @@
 // 地形・道路の形状生成と当たり判定（描画エンジン非依存）。9区画を一括処理し、継ぎ目と重複を構造的に無くす
+import { buildBridges, bridgeChains } from './bridges.js?v=bridge2';
 import { STATION_SKIP, stationSolids } from './station.js?v=stage10';
 import { clamp } from './util.js?v=util1';
 import { terrainColor } from './landuse.js?v=shadowwhite1';
@@ -453,14 +454,10 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     if (tunnelCap[k] !== Infinity) g = Math.min(g, tunnelCap[k]); // 平坦化で内空へ戻さない
     return g;
   });
-  // 橋の桁深さを規模で決める（描画セグメントと橋脚で一致させる）
-  for (const l of lines) {
-    if (!l.bridge || l.kind !== 'road') continue;
-    let total = 0;
-    for (let k = 1; k < l.p.length; k++) total += Math.hypot(l.p[k][0] - l.p[k - 1][0], l.p[k][1] - l.p[k - 1][1]);
-    const mid = l.p[Math.floor(l.p.length / 2)];
-    const clearance = (l.y[Math.floor(l.y.length / 2)] + LIFT) - tri(grid, mid[0], mid[1]);
-    l._girderDepth = girderDepth(bridgeClass(total, clearance));
+  // 橋の桁深さは鎖単位の規模で決める（bridges.js が同じ値を使う）
+  for (const [l, c] of bridgeChains(lines)) {
+    const m = l.p[Math.floor(l.p.length / 2)];
+    l._girderDepth = girderDepth(bridgeClass(c.total, l.y[Math.floor(l.y.length / 2)] + LIFT - tri(grid, m[0], m[1])));
   }
   // 4) 区画ごと・素材ごとに1メッシュへ結合（当たり判定も同一データから構築）
   const chunks = new Map();
@@ -662,61 +659,16 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
       m.indices.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
     }
   };
-  for (const l of lines) {
-    if (!l.bridge || l.kind !== 'road' || l.p.length < 2) continue;
-    const cum = [0];
-    for (let k = 1; k < l.p.length; k++) cum.push(cum[k - 1] + Math.hypot(l.p[k][0] - l.p[k - 1][0], l.p[k][1] - l.p[k - 1][1]));
-    const total = cum[cum.length - 1];
-    if (total < 4) continue;
-    const atDist = (d) => {
-      let k = 1; while (k < cum.length - 1 && cum[k] < d) k++;
-      const t = (d - cum[k - 1]) / Math.max(0.001, cum[k] - cum[k - 1]);
-      return { x: l.p[k - 1][0] + (l.p[k][0] - l.p[k - 1][0]) * t,
-               z: l.p[k - 1][1] + (l.p[k][1] - l.p[k - 1][1]) * t,
-               y: l.y[k - 1] + (l.y[k] - l.y[k - 1]) * t + LIFT,
-               ux: (l.p[k][0] - l.p[k - 1][0]), uz: (l.p[k][1] - l.p[k - 1][1]) };
-    };
-    const mid = atDist(total / 2);
-    const clearance = mid.y - tri(grid, mid.x, mid.z);
-    const cls = bridgeClass(total, clearance);
-    const depth = girderDepth(cls);
-    const chunkOf = (x, z) => {
+  // 橋脚・橋台・鉄道橋の桁（bridges.js。位置は推定）
+  const bridgeStats = buildBridges({
+    lines, ground: (x, z) => tri(grid, x, z), boxMesh, vert, lift: LIFT, closestOnSeg,
+    classOf: bridgeClass, offsetsOf: pierOffsets, depthOf: girderDepth,
+    chunkOf: (x, z) => {
       const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK);
       return (Math.abs(cx - center.cx) <= 1 && Math.abs(cz - center.cz) <= 1) ? get(cx, cz) : null;
-    };
-    // 橋台（両端）
-    for (const d of [0.6, total - 0.6]) {
-      const a = atDist(d), len = Math.hypot(a.ux, a.uz) || 1;
-      const chunk = chunkOf(a.x, a.z);
-      if (!chunk) continue;
-      const gy = tri(grid, a.x, a.z);
-      if (a.y - depth - gy < 0.3) continue;
-      boxMesh(chunk.bridge, a.x, a.z, gy - 0.5, a.y - depth + 0.1, a.ux / len, a.uz / len, 0.7, l.w / 2 + 0.4);
-    }
-    // 橋脚
-    for (const frac of pierOffsets(total, clearance)) {
-      const a = atDist(total * frac), len = Math.hypot(a.ux, a.uz) || 1;
-      const ux = a.ux / len, uz = a.uz / len;
-      const gy = tri(grid, a.x, a.z);
-      if (a.y - depth - gy < 2.2) continue; // 低い場所には立てない
-      // 川・線路・他道路の上を避ける
-      let blocked = false;
-      for (const o of lines) {
-        if (o === l) continue;
-        if (o.kind === 'road' && o.bridge) continue;
-        for (let k = 1; k < o.p.length && !blocked; k++) {
-          const c = closestOnSeg(a.x, a.z, o.p[k - 1][0], o.p[k - 1][1], o.p[k][0], o.p[k][1]);
-          if (c.dist < o.w / 2 + 1.6) blocked = true;
-        }
-        if (blocked) break;
-      }
-      if (blocked) continue;
-      const chunk = chunkOf(a.x, a.z);
-      if (!chunk) continue;
-      boxMesh(chunk.bridge, a.x, a.z, gy - 0.6, a.y - depth, ux, uz, 0.65, Math.min(2.4, l.w * 0.36));
-      bridgePiers++;
-    }
-  }
+    },
+  });
+  bridgePiers = bridgeStats.piers + bridgeStats.railPiers;
   // 描画四角形(q0,q2,q1 / q1,q2,q3)と同一の三角形補間＋カーブ継ぎ目用カプセル判定
   function roadAt(x, z, prevY) {
     // 改訂（路面埋没防止）: 描画四角形と同一データの候補から、
@@ -943,6 +895,6 @@ export function buildWorld(tiles, center = { cx: 0, cz: 0 }, landSample = null, 
     return null;
   }
 
-  const stats = { buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length, crossings: crossingHash.size };
+  const stats = { railBridgePiers: bridgeStats.railPiers, railGirders: bridgeStats.railGirders, buildings: buildings.length, buildingIgnoredRoofs, roadSegs, railSegs, waterSegs, bridgePiers, tunnels: lines.filter((l) => l.tunnel).length, crossings: crossingHash.size };
   return { buildings, chunks, heightAt, roadAt, surfaceAt, collisionAt, resolveMove, nearestRoad, lines, grid, center, limit: LIMIT, tri: (x, z) => tri(grid, x, z), stats, inCrossing, setCrossingColliders: (list) => { crossingColliders = list || []; } };
 }
