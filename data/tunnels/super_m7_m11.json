@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/43554195","highway":"trunk","name":"和知トンネル","ref":"27","layer":-1,"pts":[[-15918.4,-27324.5],[-16074.2,-27515.0],[-16319.9,-27943.9]],"len":740.4,"estimated":{"cls":"A","clearance":5.2,"coverMedian":33.3,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

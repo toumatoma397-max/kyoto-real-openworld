@@ -469,7 +469,7 @@ def dem_grid(imgs, x0, z0, gsi_imgs=None):
 def super_name(sx, sz):
     return f"super_{sx:+d}_{sz:+d}.json".replace("+", "p").replace("-", "m")
 
-def add_city(name, cache, prefix, relation, cz_min=None):
+def add_city(name, cache, prefix, relation, cz_min=None, final=False):
     """既存manifest/supertileを保ったまま、隣接市をマージ追加する。
     既存区画は再生成しない。新規区画だけOSM/DEMを取得し、
     既存supertileと重なる場合はそのtilesへ追記する（DEMは既存を流用）。"""
@@ -532,9 +532,13 @@ def add_city(name, cache, prefix, relation, cz_min=None):
     all_tiles = existing | dilated
     all_core = existing_core | core
     manifest["generated"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    phase = { -24: "phase1", -35: "phase2", -40: "phase3" }.get(cz_min, "phase?")
-    manifest["spec"] = (f"Kameoka + Kyoto city + Nantan/Kyotanba (north {phase}, cz>={cz_min}) 500m tiles (+1 dilation), packed 5x5 supertiles, "
-                        "EPSG:6674, X east+, Z south+, Y = height - H0, DEM 10m grid")
+    if final:  # 北部拡張最終段階: cz_min=None で市町全域
+        manifest["spec"] = ("Kameoka + Kyoto city + Nantan/Kyotanba full area (north final) 500m tiles (+1 dilation), packed 5x5 supertiles, "
+                            "EPSG:6674, X east+, Z south+, Y = height - H0, DEM 10m grid")
+    else:
+        phase = { -24: "phase1", -35: "phase2", -40: "phase3", -56: "phase4" }.get(cz_min, "phase?")
+        manifest["spec"] = (f"Kameoka + Kyoto city + Nantan/Kyotanba (north {phase}, cz>={cz_min}) 500m tiles (+1 dilation), packed 5x5 supertiles, "
+                            "EPSG:6674, X east+, Z south+, Y = height - H0, DEM 10m grid")
     manifest["boundary_relations"] = sorted(set(
         manifest.get("boundary_relations", [manifest.get("boundary_relation", "relation/357785")]) + [relation]))
     manifest["core_tiles"] = sorted((f"{cx},{cz}" for cx, cz in all_core),
@@ -624,8 +628,18 @@ if __name__ == "__main__":
                     help="北部拡張Phase2: 南丹市+京丹波町 cz>=-35（日吉まで）")
     ap.add_argument("--add-north-phase3", action="store_true",
                     help="北部拡張Phase3: 南丹市+京丹波町 cz>=-40（丹波IC/京丹波みずほICまで）")
+    ap.add_argument("--add-north-phase4", action="store_true",
+                    help="北部拡張Phase4: 南丹市+京丹波町 cz>=-56（和知まで）")
+    ap.add_argument("--add-north-final", action="store_true",
+                    help="北部拡張最終段階: 南丹市+京丹波町 全域（cz_min=None、美山・京丹波北部含む）")
     args = ap.parse_args()
-    if args.add_north_phase3:
+    if args.add_north_final:
+        add_city("南丹市", "boundary_nantan.json", "nantan", "relation/357246", cz_min=None, final=True)
+        add_city("京丹波町", "boundary_kyotanba.json", "kyotanba", "relation/357247", cz_min=None, final=True)
+    elif args.add_north_phase4:
+        add_city("南丹市", "boundary_nantan.json", "nantan", "relation/357246", cz_min=-56)
+        add_city("京丹波町", "boundary_kyotanba.json", "kyotanba", "relation/357247", cz_min=-56)
+    elif args.add_north_phase3:
         add_city("南丹市", "boundary_nantan.json", "nantan", "relation/357246", cz_min=-40)
         add_city("京丹波町", "boundary_kyotanba.json", "kyotanba", "relation/357247", cz_min=-40)
     elif args.add_north_phase2:

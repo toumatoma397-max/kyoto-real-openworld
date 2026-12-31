@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:44:26+0000",
+ "generated": "2026-12-30T18:16:41+0000",
  "spec": "OSM roadside objects per 2.5km supertile; codes in tools/fetch_roadside.py",
  "sources": [
   {
@@ -15,21 +15,21 @@
  ],
  "stats": {
   "points": {
-   "4": 2167,
-   "1": 1210,
-   "3": 11051,
+   "4": 2185,
+   "1": 1456,
+   "3": 11075,
    "2": 1466,
    "6": 330,
    "0": 498,
    "5": 17
   },
   "lines": {
-   "1": 2988,
-   "3": 2341,
-   "0": 90,
-   "2": 1859
+   "1": 2995,
+   "3": 2343,
+   "0": 105,
+   "2": 1870
   },
-  "dropped_outside": 322,
+  "dropped_outside": 0,
   "candidates": {
    "bus_stop": 3129,
    "vending_machine": 3064,
@@ -47,12 +47,30 @@
    "lines": 0
   },
   {
+   "file": "super_m10_m11.json",
+   "sx": -10,
+   "sz": -11,
+   "bytes": 176,
+   "sha256": "d1c7c254044161e1682a8469eca4ca6e62e2f6092361176c9488dd4e9d7648d9",
+   "points": 6,
+   "lines": 0
+  },
+  {
+   "file": "super_m10_m10.json",
+   "sx": -10,
+   "sz": -10,
+   "bytes": 272,
+   "sha256": "c6d78866a42c56d86ffbf0d2f26625af2a295850e1523e9f1b8d3394bae399d8",
+   "points": 11,
+   "lines": 0
+  },
+  {
    "file": "super_m10_m9.json",
    "sx": -10,
    "sz": -9,
-   "bytes": 115,
-   "sha256": "f50501822be1ea7b7d581746cf1ac8a26917fdaa0e04e0e58b8b07102b149468",
-   "points": 3,
+   "bytes": 310,
+   "sha256": "9240cf096ae85216fc1603f9b205ba35088f0a21146cc310623ad2b6e3ac3db1",
+   "points": 13,
    "lines": 0
   },
   {
@@ -62,6 +80,24 @@
    "bytes": 247,
    "sha256": "4f74cbf6cc38534bf7361b9670e9e436ff35637eaccd141c1a157781e410f1ad",
    "points": 10,
+   "lines": 0
+  },
+  {
+   "file": "super_m9_m12.json",
+   "sx": -9,
+   "sz": -12,
+   "bytes": 232,
+   "sha256": "b647366ada42f95729f5b738c3c6d8532d0ca99d3b528776b4596ddb12ff8c4d",
+   "points": 1,
+   "lines": 2
+  },
+  {
+   "file": "super_m9_m9.json",
+   "sx": -9,
+   "sz": -9,
+   "bytes": 71,
+   "sha256": "a8c9370191b81471c9b71144cd7f14cb9a51f20deba4addd26a8a87f8ae1619c",
+   "points": 1,
    "lines": 0
   },
   {
@@ -92,6 +128,24 @@
    "lines": 0
   },
   {
+   "file": "super_m8_m13.json",
+   "sx": -8,
+   "sz": -13,
+   "bytes": 193,
+   "sha256": "6426188253dfd5c685d0045d6b336b1533db83303f2a357aeeb036444919d80b",
+   "points": 7,
+   "lines": 0
+  },
+  {
+   "file": "super_m8_m12.json",
+   "sx": -8,
+   "sz": -12,
+   "bytes": 375,
+   "sha256": "123f4b7cf93aa5720329f4e2b834af41ed6f0ad91e30015ad4ae2f127debe052",
+   "points": 2,
+   "lines": 3
+  },
+  {
    "file": "super_m8_m8.json",
    "sx": -8,
    "sz": -8,
@@ -107,6 +161,42 @@
    "bytes": 93,
    "sha256": "ece006eac1301c07f57a5cccfc7a0a9afb250a5e38827004c86cffc2409d23fd",
    "points": 2,
+   "lines": 0
+  },
+  {
+   "file": "super_m7_m13.json",
+   "sx": -7,
+   "sz": -13,
+   "bytes": 247,
+   "sha256": "85353a5d8f965ffe75e89586d81b43e6142ee8e0d8ecd55d84ce2ca84b537fc1",
+   "points": 10,
+   "lines": 0
+  },
+  {
+   "file": "super_m7_m12.json",
+   "sx": -7,
+   "sz": -12,
+   "bytes": 579,
+   "sha256": "1a12cc280674a90a41f0c7a66a30c4f40606e7524c6962de26e836be2bba6e23",
+   "points": 12,
+   "lines": 5
+  },
+  {
+   "file": "super_m7_m11.json",
+   "sx": -7,
+   "sz": -11,
+   "bytes": 536,
+   "sha256": "79da3cf8edf9df2e15f03eebb2d1f3ce0e226c03fe6b9b751ebaefabdefc92c8",
+   "points": 16,
+   "lines": 2
+  },
+  {
+   "file": "super_m7_m10.json",
+   "sx": -7,
+   "sz": -10,
+   "bytes": 74,
+   "sha256": "9412791dce169efb9ef5829404d0878c4878d18a46b0054991a04c20a68c9216",
+   "points": 1,
    "lines": 0
   },
   {
@@ -137,13 +227,40 @@
    "lines": 0
   },
   {
+   "file": "super_m6_m12.json",
+   "sx": -6,
+   "sz": -12,
+   "bytes": 207,
+   "sha256": "56989100a6d6e2662d59823c922caba657f2206948203eaf3c9be284f3cbe932",
+   "points": 8,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m11.json",
+   "sx": -6,
+   "sz": -11,
+   "bytes": 392,
+   "sha256": "5b68441ad24bc54a71b0e40803de21b03270395c524ff39da9fa10e519823267",
+   "points": 18,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m10.json",
+   "sx": -6,
+   "sz": -10,
+   "bytes": 363,
+   "sha256": "4d6f4ac19fad37f19f43d9f8a4293decea217965165b72242ce4cc0de935a013",
+   "points": 12,
+   "lines": 1
+  },
+  {
    "file": "super_m6_m9.json",
    "sx": -6,
    "sz": -9,
-   "bytes": 73,
-   "sha256": "aaf26f18dfb930bbf23c29e2b5cdb8da6701cdd03940cff71def808855597dc1",
-   "points": 1,
-   "lines": 0
+   "bytes": 482,
+   "sha256": "d5b364fb0869eae9240d22b2ae38686d8ae66b844bc71f918ffcd58382fe2c0e",
+   "points": 16,
+   "lines": 2
   },
   {
    "file": "super_m6_m8.json",
@@ -214,6 +331,33 @@
    "sz": 0,
    "bytes": 70,
    "sha256": "421dbc2a1d1600b1ec0f11b0bfbdc52af06682b75d85a539638c88fdc21c37f1",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m12.json",
+   "sx": -5,
+   "sz": -12,
+   "bytes": 74,
+   "sha256": "aefd55e863dd9b29c85414898ba27cb13c061072612f59004a63079627ba9064",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m11.json",
+   "sx": -5,
+   "sz": -11,
+   "bytes": 335,
+   "sha256": "c0747c3f930581ed7e9bc44ac88312211f638fa12246d221d523921aa3180ed4",
+   "points": 15,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m10.json",
+   "sx": -5,
+   "sz": -10,
+   "bytes": 74,
+   "sha256": "b60140ae940958c449fe53917c9262d5f32ef8ba869be9eb62a99ee407cff291",
    "points": 1,
    "lines": 0
   },
@@ -299,12 +443,21 @@
    "lines": 0
   },
   {
+   "file": "super_m4_m10.json",
+   "sx": -4,
+   "sz": -10,
+   "bytes": 149,
+   "sha256": "2a29c0b4ede89e2911d05efe482b5a35a30eb0b0f20f5cc1298e4e543645315a",
+   "points": 5,
+   "lines": 0
+  },
+  {
    "file": "super_m4_m9.json",
    "sx": -4,
    "sz": -9,
-   "bytes": 94,
-   "sha256": "4516a745d1c0dda7a8c3d2241a74b738e33999c057bcfc6c483ad9d890ddbf65",
-   "points": 2,
+   "bytes": 271,
+   "sha256": "f095bb4b36f8415d0682ad4bb30bcecf32d194a06037568ce060f7898e4237fc",
+   "points": 11,
    "lines": 0
   },
   {
@@ -394,6 +547,42 @@
    "sz": 1,
    "bytes": 109,
    "sha256": "c5d41b9ab5b22c813fd8783769d2eb5d707dad9500831c4d1fb2997c298db644",
+   "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_m3_m12.json",
+   "sx": -3,
+   "sz": -12,
+   "bytes": 132,
+   "sha256": "8a88eabe0edc9f925fecc05dc4329f290a020131bd60c3eb4687c86c77656769",
+   "points": 4,
+   "lines": 0
+  },
+  {
+   "file": "super_m3_m11.json",
+   "sx": -3,
+   "sz": -11,
+   "bytes": 188,
+   "sha256": "b778b58f4306762175ff1267de6477be6bc009cabca82cc06ec9e536128f4f03",
+   "points": 7,
+   "lines": 0
+  },
+  {
+   "file": "super_m3_m10.json",
+   "sx": -3,
+   "sz": -10,
+   "bytes": 171,
+   "sha256": "4ab19e1c44b13c615f65b69269eeea9171491ca192473c21540a7b01752e4c98",
+   "points": 6,
+   "lines": 0
+  },
+  {
+   "file": "super_m3_m9.json",
+   "sx": -3,
+   "sz": -9,
+   "bytes": 105,
+   "sha256": "bfa5ec68ab31220c35c2b98303ee14c3e92b3f91d3924ca03e15be9848a472e0",
    "points": 3,
    "lines": 0
   },
@@ -497,6 +686,42 @@
    "lines": 1
   },
   {
+   "file": "super_m2_m15.json",
+   "sx": -2,
+   "sz": -15,
+   "bytes": 154,
+   "sha256": "a4d41f3d5486141250b4ee4d558e01e615b825e6084ffcc725b28bf89948345d",
+   "points": 5,
+   "lines": 0
+  },
+  {
+   "file": "super_m2_m14.json",
+   "sx": -2,
+   "sz": -14,
+   "bytes": 152,
+   "sha256": "5d198f4a84baa5deca379a64290a5fdf666178ae3099368dd8976a275294ab15",
+   "points": 5,
+   "lines": 0
+  },
+  {
+   "file": "super_m2_m13.json",
+   "sx": -2,
+   "sz": -13,
+   "bytes": 183,
+   "sha256": "77ebf11517f59a1d21bbb5499a7636ae26ada4788c9f4c451cc954654aed37d8",
+   "points": 7,
+   "lines": 0
+  },
+  {
+   "file": "super_m2_m12.json",
+   "sx": -2,
+   "sz": -12,
+   "bytes": 71,
+   "sha256": "6ed4ba49262e715e5f17b12b9aaf9c8b4b303d1dbb96c7786aceb72287aea5d7",
+   "points": 1,
+   "lines": 0
+  },
+  {
    "file": "super_m2_m7.json",
    "sx": -2,
    "sz": -7,
@@ -587,6 +812,51 @@
    "lines": 1
   },
   {
+   "file": "super_m1_m16.json",
+   "sx": -1,
+   "sz": -16,
+   "bytes": 185,
+   "sha256": "ec6eff8d039df98dd698463339348b5048ab5aa01c03226bfcb23f7c587ce4e4",
+   "points": 7,
+   "lines": 0
+  },
+  {
+   "file": "super_m1_m15.json",
+   "sx": -1,
+   "sz": -15,
+   "bytes": 88,
+   "sha256": "a6cb314b27c19d96a0503586563d7320d7e98478f946e568ad89637a306d8b57",
+   "points": 2,
+   "lines": 0
+  },
+  {
+   "file": "super_m1_m14.json",
+   "sx": -1,
+   "sz": -14,
+   "bytes": 73,
+   "sha256": "d27f591ee3398a055f1ff0f46da84ba5f16061f2f3159089bcefcbb7fccc786d",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m1_m12.json",
+   "sx": -1,
+   "sz": -12,
+   "bytes": 91,
+   "sha256": "79e333e96639bb1cd475ed3b597c9b6b9664b4cd03694e9e4c9ac83aa38a7496",
+   "points": 2,
+   "lines": 0
+  },
+  {
+   "file": "super_m1_m11.json",
+   "sx": -1,
+   "sz": -11,
+   "bytes": 74,
+   "sha256": "aea743cc68863e21050a43affec87633ab417cfa304132deb208d5fddeee665b",
+   "points": 1,
+   "lines": 0
+  },
+  {
    "file": "super_m1_m6.json",
    "sx": -1,
    "sz": -6,
@@ -673,6 +943,15 @@
    "sz": 4,
    "bytes": 88,
    "sha256": "016381a731ff8740bbba882983be52de807b2200114e5354abdce9decef280fb",
+   "points": 2,
+   "lines": 0
+  },
+  {
+   "file": "super_p0_m12.json",
+   "sx": 0,
+   "sz": -12,
+   "bytes": 90,
+   "sha256": "5afdc97ec9acd343cbfbbef07e4d91d0ee323830b58308c24a89c58a3d91fd84",
    "points": 2,
    "lines": 0
   },
@@ -803,12 +1082,57 @@
    "lines": 0
   },
   {
+   "file": "super_p1_m16.json",
+   "sx": 1,
+   "sz": -16,
+   "bytes": 92,
+   "sha256": "c90338164150b3bd80911b0370a4b5a3fa968b43bb5565f454ebb2178241588a",
+   "points": 2,
+   "lines": 0
+  },
+  {
+   "file": "super_p1_m15.json",
+   "sx": 1,
+   "sz": -15,
+   "bytes": 149,
+   "sha256": "e777470a05c63017f044dd8be9b26115e746c777ccb3c2da134b3353ff373f4f",
+   "points": 5,
+   "lines": 0
+  },
+  {
+   "file": "super_p1_m14.json",
+   "sx": 1,
+   "sz": -14,
+   "bytes": 1871,
+   "sha256": "0fc3a39d517923406a2a03f20d9a28c326a04ae54b633f491718f1784c0996e0",
+   "points": 24,
+   "lines": 20
+  },
+  {
+   "file": "super_p1_m13.json",
+   "sx": 1,
+   "sz": -13,
+   "bytes": 170,
+   "sha256": "1fe5840c93f2cda7b6e9b96965d60bcc00602f45e4cfc7fbd092f2e1b25982a0",
+   "points": 6,
+   "lines": 0
+  },
+  {
+   "file": "super_p1_m12.json",
+   "sx": 1,
+   "sz": -12,
+   "bytes": 304,
+   "sha256": "c4fa0f478bb72fbb8feb6fbb228d56e3ab330d6abfceb2420728b8dffdcf34c9",
+   "points": 13,
+   "lines": 0
+  },
+  {
    "file": "super_p1_m11.json",
    "sx": 1,
    "sz": -11,
-   "bytes": 228,
-   "sha256": "46dfd3eef61961afa14e46b70f67c4d34f5b051039df3a6f3d29f9ba8e61ed3b",
-   "points": 9,
+   "bytes": 285,
+   "sha256": "74735a6f8935bb07d5ad13d983403ec177134f0f35b4a909c93e36e0c64a2be0",
+   "points": 12,
    "lines": 0
   },
   {
@@ -938,6 +1262,33 @@
    "lines": 0
   },
   {
+   "file": "super_p2_m15.json",
+   "sx": 2,
+   "sz": -15,
+   "bytes": 112,
+   "sha256": "57b316387e9ec03c18457727a2a7e34893c23546dd276bfc6607b387f5873785",
+   "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_p2_m14.json",
+   "sx": 2,
+   "sz": -14,
+   "bytes": 187,
+   "sha256": "908648af8dc376dae05113faf297955114998b694058b2694421aa534a8955db",
+   "points": 7,
+   "lines": 0
+  },
+  {
+   "file": "super_p2_m13.json",
+   "sx": 2,
+   "sz": -13,
+   "bytes": 184,
+   "sha256": "61171a0324f21c5fd62897f57418f85be58840031135a3fe56525d2682d29d58",
+   "points": 7,
+   "lines": 0
+  },
+  {
    "file": "super_p2_m9.json",
    "sx": 2,
    "sz": -9,
@@ -1017,6 +1368,15 @@
    "sha256": "4cad06b011905061ece313f1fe7d906c0528c903c94102beeebffe50e5d90784",
    "points": 10,
    "lines": 66
+  },
+  {
+   "file": "super_p3_m15.json",
+   "sx": 3,
+   "sz": -15,
+   "bytes": 126,
+   "sha256": "c06d52b03709ba3c77e4c089afde212406e201aa4d86f7f39548b9d2910d1b9b",
+   "points": 4,
+   "lines": 0
   },
   {
    "file": "super_p3_m8.json",
@@ -1793,8 +2153,8 @@
    "lines": 0
   }
  ],
- "total_bytes": 810257,
- "total_gzip_bytes": 292304,
+ "total_bytes": 820396,
+ "total_gzip_bytes": 298406,
  "plateau_frn": {
   "dataset": "26100_frn_lod3 (京都市 都市設備 LOD3, 先斗町周辺のみ)",
   "added": {

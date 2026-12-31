@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:44:26+0000",
+ "generated": "2026-12-30T18:16:42+0000",
  "spec": "OSM real-position details per 2.5km supertile; codes in tools/fetch_details.py",
  "sources": [
   {
@@ -10,17 +10,17 @@
  ],
  "stats": {
   "points": {
-   "12": 1560,
-   "10": 590,
-   "8": 3121,
-   "7": 3054,
+   "12": 1568,
+   "10": 601,
+   "8": 3129,
+   "7": 3065,
    "11": 543,
-   "9": 3469
+   "9": 3484
   },
   "lines": {
-   "4": 1382
+   "4": 1408
   },
-  "dropped_outside": 79,
+  "dropped_outside": 0,
   "directed": 2,
   "height_tagged": 12
  },
@@ -53,6 +53,15 @@
    "lines": 0
   },
   {
+   "file": "super_m8_m12.json",
+   "sx": -8,
+   "sz": -12,
+   "bytes": 78,
+   "sha256": "673976f148cdc82987dfbccc7b58e8b151706272d93fe42aa67742f9c093e098",
+   "points": 1,
+   "lines": 0
+  },
+  {
    "file": "super_m8_m8.json",
    "sx": -8,
    "sz": -8,
@@ -67,6 +76,15 @@
    "sz": -1,
    "bytes": 76,
    "sha256": "ded4b10ec66053a430145d406113dfa4bb400b28d5907303927805e5e3dc971c",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m7_m11.json",
+   "sx": -7,
+   "sz": -11,
+   "bytes": 77,
+   "sha256": "a5d1e56cd8c437eb4b8997b56c0e0f5c89502240ee30dbce81e5d55b77e6145a",
    "points": 1,
    "lines": 0
   },
@@ -86,6 +104,24 @@
    "bytes": 122,
    "sha256": "b8f2e574a3af2fb62a0f36dea721720fef4e3b2b4c44156d8a2faab5ae01044f",
    "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m11.json",
+   "sx": -6,
+   "sz": -11,
+   "bytes": 123,
+   "sha256": "6e7d62341fb13c9905c568af913d02e8a16c7226496115c5c1a1ce176188fef7",
+   "points": 3,
+   "lines": 0
+  },
+  {
+   "file": "super_m6_m9.json",
+   "sx": -6,
+   "sz": -9,
+   "bytes": 78,
+   "sha256": "2daee244f3fb39b81392e0dece05dec6927796b5dd090258cdaec33e7f8c8c2a",
+   "points": 1,
    "lines": 0
   },
   {
@@ -158,6 +194,24 @@
    "bytes": 134,
    "sha256": "c2815f3a0988df394db51a37b02ac74f4cea83d656ac175be5f2c4f0c5f406c3",
    "points": 4,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m12.json",
+   "sx": -5,
+   "sz": -12,
+   "bytes": 78,
+   "sha256": "d82b5ec0608abb579c973f305b418f24d7d9dbbddf1d2b78e711271fce4960a8",
+   "points": 1,
+   "lines": 0
+  },
+  {
+   "file": "super_m5_m11.json",
+   "sx": -5,
+   "sz": -11,
+   "bytes": 251,
+   "sha256": "81c5f0319edd1ae4c86145022a03c9d7a51dba71c476dac721af914d16cb808d",
+   "points": 9,
    "lines": 0
   },
   {
@@ -368,6 +422,15 @@
    "lines": 0
   },
   {
+   "file": "super_m2_m12.json",
+   "sx": -2,
+   "sz": -12,
+   "bytes": 362,
+   "sha256": "8c4fefbbe0da624defaf18205d44b3b9641d6e670f195f2f08e74f595e09d3e0",
+   "points": 0,
+   "lines": 2
+  },
+  {
    "file": "super_m2_m6.json",
    "sx": -2,
    "sz": -6,
@@ -530,6 +593,15 @@
    "lines": 0
   },
   {
+   "file": "super_p0_m12.json",
+   "sx": 0,
+   "sz": -12,
+   "bytes": 96,
+   "sha256": "75e3b0aa7f0cf6adc6778f19068b8447887164650435adc5a28587fa4636a185",
+   "points": 2,
+   "lines": 0
+  },
+  {
    "file": "super_p0_m9.json",
    "sx": 0,
    "sz": -9,
@@ -618,6 +690,24 @@
    "sha256": "e61134990e1b1537a1dc4166752f37d92695b1269aec6865b2e516fde52eb01b",
    "points": 13,
    "lines": 0
+  },
+  {
+   "file": "super_p1_m14.json",
+   "sx": 1,
+   "sz": -14,
+   "bytes": 2268,
+   "sha256": "0a3650ad32e44552416cb337ea07ed9dd41710ff63ab9c2a96ae7717c3ab7789",
+   "points": 28,
+   "lines": 23
+  },
+  {
+   "file": "super_p1_m13.json",
+   "sx": 1,
+   "sz": -13,
+   "bytes": 419,
+   "sha256": "6fc219957033b34fc60aa578b4fd472bc6af2bb802edb495cf10a574d5c52b26",
+   "points": 6,
+   "lines": 2
   },
   {
    "file": "super_p1_m11.json",
@@ -1041,6 +1131,15 @@
    "sha256": "b867b8d2a29a08ce73314d8cde9b547eebb2ff8e3ddf8410c4d381f65fd20b93",
    "points": 26,
    "lines": 11
+  },
+  {
+   "file": "super_p5_m14.json",
+   "sx": 5,
+   "sz": -14,
+   "bytes": 76,
+   "sha256": "26c599efecb44e8aac2f38e35e95997882e8a9d0533e4ef1408d86e1f37a4687",
+   "points": 1,
+   "lines": 0
   },
   {
    "file": "super_p5_m11.json",
@@ -1610,6 +1709,6 @@
    "lines": 29
   }
  ],
- "total_bytes": 388144,
- "total_gzip_bytes": 134249
+ "total_bytes": 392050,
+ "total_gzip_bytes": 136315
 }

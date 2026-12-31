@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/39157421","highway":"trunk","name":"堀越トンネル","ref":"162","layer":-1,"pts":[[1579.2,-38635.5],[1540.0,-40026.8]],"len":1391.9,"estimated":{"cls":"A","clearance":5.2,"coverMedian":166.0,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

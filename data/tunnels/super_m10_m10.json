@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/146612136","highway":"trunk","name":"みずほトンネル","ref":"173","layer":-1,"pts":[[-23730.3,-24720.5],[-24152.0,-25099.9]],"len":567.3,"estimated":{"cls":"A","clearance":5.2,"coverMedian":40.6,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

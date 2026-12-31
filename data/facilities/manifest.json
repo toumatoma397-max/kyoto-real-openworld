@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T17:44:25+0000",
+ "generated": "2026-12-30T18:16:40+0000",
  "spec": "OSM explicit-tag facilities per 2.5km supertile; categories/brands in tools/fetch_facilities.py",
  "sources": [
   {
@@ -101,32 +101,32 @@
  ],
  "stats": {
   "counts": {
-   "station": 220,
-   "kindergarten": 245,
-   "nursery": 288,
-   "school_unknown": 385,
-   "post_office": 264,
-   "public_facility": 640,
-   "university": 380,
-   "junior_high_school": 107,
-   "elementary_school": 217,
-   "hospital": 243,
+   "station": 225,
+   "kindergarten": 246,
+   "nursery": 294,
+   "school_unknown": 387,
+   "post_office": 276,
+   "public_facility": 658,
+   "university": 381,
+   "junior_high_school": 109,
+   "elementary_school": 227,
+   "hospital": 244,
    "certified_childcare": 3,
-   "retail_store": 6500,
-   "convenience_store": 699,
-   "supermarket": 300,
-   "restaurant_chain": 4961,
-   "office": 1543,
+   "retail_store": 6518,
+   "convenience_store": 701,
+   "supermarket": 302,
+   "restaurant_chain": 4978,
+   "office": 1548,
    "clinic": 649,
-   "bank": 240,
-   "hotel": 952,
-   "parking": 9243,
+   "bank": 242,
+   "hotel": 958,
+   "parking": 9267,
    "shopping_center": 42,
    "electronics_store": 59,
-   "factory": 338,
-   "high_school": 69,
-   "warehouse": 235,
-   "parking_area": 9026,
+   "factory": 340,
+   "high_school": 71,
+   "warehouse": 236,
+   "parking_area": 9049,
    "hospital_area": 47,
    "elementary_school_area": 163,
    "junior_high_school_area": 73,
@@ -134,16 +134,16 @@
    "high_school_area": 40,
    "nursery_area": 61,
    "kindergarten_area": 53,
-   "university_area": 87,
+   "university_area": 88,
    "certified_childcare_area": 2,
    "drugstore": 73
   },
   "brands": {
-   "eneos": 59,
+   "eneos": 61,
    "7-eleven": 246,
    "idemitsu": 22,
    "ministop": 15,
-   "lawson": 197,
+   "lawson": 198,
    "gu": 9,
    "familymart": 202,
    "matsumoto": 16,
@@ -177,7 +177,7 @@
    "izumiya": 8,
    "kfc": 13,
    "life": 29,
-   "cosmo": 11,
+   "cosmo": 12,
    "matsumotokiyoshi": 3,
    "sugi": 16,
    "kokumin": 1,
@@ -219,6 +219,24 @@
    "areas": 0
   },
   {
+   "file": "super_m9_m12.json",
+   "sx": -9,
+   "sz": -12,
+   "bytes": 197,
+   "sha256": "a8d28055a876b8ddd8762dc3756f12add581ed82bb1454363a28728c7db19d55",
+   "points": 4,
+   "areas": 0
+  },
+  {
+   "file": "super_m9_m10.json",
+   "sx": -9,
+   "sz": -10,
+   "bytes": 161,
+   "sha256": "12ae000891ce27a79784d130d8d9cb3d2f347c280d41f6ea1a3d8b966a9e53cb",
+   "points": 3,
+   "areas": 0
+  },
+  {
    "file": "super_m9_m8.json",
    "sx": -9,
    "sz": -8,
@@ -233,6 +251,15 @@
    "sz": -6,
    "bytes": 87,
    "sha256": "b2e3b3b59ed963230876e0d0b9d514a1a4d80e870a48cd51296d379c53a16743",
+   "points": 1,
+   "areas": 0
+  },
+  {
+   "file": "super_m8_m12.json",
+   "sx": -8,
+   "sz": -12,
+   "bytes": 85,
+   "sha256": "5cb5d8a4ea9f9aa86df2e4a1b28222089ab8424dc43fa7caa720e401c717e216",
    "points": 1,
    "areas": 0
   },
@@ -253,6 +280,33 @@
    "sha256": "bc39808c7d35ac92f7a7383fb944c9735d74c1f01e5e80e775d7207c2f71f158",
    "points": 1,
    "areas": 1
+  },
+  {
+   "file": "super_m7_m12.json",
+   "sx": -7,
+   "sz": -12,
+   "bytes": 565,
+   "sha256": "f54488a670839139354b87f9641cf0267ade5fcf23a2c73749040ffec06507bb",
+   "points": 5,
+   "areas": 3
+  },
+  {
+   "file": "super_m7_m11.json",
+   "sx": -7,
+   "sz": -11,
+   "bytes": 823,
+   "sha256": "b49ea910d3b0bc5b6b9850ade4812544a4e4456e8cfcab928dc976af34fd9f9c",
+   "points": 13,
+   "areas": 3
+  },
+  {
+   "file": "super_m7_m9.json",
+   "sx": -7,
+   "sz": -9,
+   "bytes": 143,
+   "sha256": "38a4a73b0126d13dcfb77076f8b73242c3aa3649d6286fb6e0ab10a168539a88",
+   "points": 2,
+   "areas": 0
   },
   {
    "file": "super_m7_m8.json",
@@ -282,13 +336,31 @@
    "areas": 9
   },
   {
+   "file": "super_m6_m13.json",
+   "sx": -6,
+   "sz": -13,
+   "bytes": 100,
+   "sha256": "1c07ba6b8e3e910626451e517438700ee6b35cb617271ba4313198e44f3d0891",
+   "points": 1,
+   "areas": 0
+  },
+  {
+   "file": "super_m6_m11.json",
+   "sx": -6,
+   "sz": -11,
+   "bytes": 284,
+   "sha256": "ab8b87cdd026996ac6060ea5f774dc633553c04b68feb46da12c0b12b46f932a",
+   "points": 5,
+   "areas": 0
+  },
+  {
    "file": "super_m6_m9.json",
    "sx": -6,
    "sz": -9,
-   "bytes": 80,
-   "sha256": "de5174c126c972da09edf9ddea6176a899ebb31ac3e374cc03172d94d2449a64",
-   "points": 1,
-   "areas": 0
+   "bytes": 500,
+   "sha256": "79facab0d38666f72cfad8c4b260721c0fd8794155b005e413fa9ba3cdc1e2dc",
+   "points": 10,
+   "areas": 2
   },
   {
    "file": "super_m6_m8.json",
@@ -352,6 +424,15 @@
    "sha256": "2495515f81a011185722c3b54a6632fcfc3cf663c853655d785a14449e9b0451",
    "points": 1,
    "areas": 0
+  },
+  {
+   "file": "super_m5_m11.json",
+   "sx": -5,
+   "sz": -11,
+   "bytes": 279,
+   "sha256": "a20ba46bf8f1a15f91b7236dae456c23afeef8202a2d8efe29675fb27c6d3328",
+   "points": 4,
+   "areas": 1
   },
   {
    "file": "super_m5_m9.json",
@@ -498,6 +579,15 @@
    "areas": 2
   },
   {
+   "file": "super_m3_m12.json",
+   "sx": -3,
+   "sz": -12,
+   "bytes": 228,
+   "sha256": "c7a7ff7a38934435488808f22762f693f23a7b99b63d242bb6ffe423fd7c16b1",
+   "points": 4,
+   "areas": 0
+  },
+  {
    "file": "super_m3_m8.json",
    "sx": -3,
    "sz": -8,
@@ -577,6 +667,24 @@
    "sha256": "a06e64be401508af021b5523c6d9db63b78c95478fdb3a544061bd035a64e391",
    "points": 7,
    "areas": 1
+  },
+  {
+   "file": "super_m2_m12.json",
+   "sx": -2,
+   "sz": -12,
+   "bytes": 681,
+   "sha256": "4764374ab5dfcee32fc839c46ab74ae8893e2e69ba73a65047699feff302f691",
+   "points": 12,
+   "areas": 2
+  },
+  {
+   "file": "super_m2_m9.json",
+   "sx": -2,
+   "sz": -9,
+   "bytes": 144,
+   "sha256": "3c062c61cf0391f3646b0042507f9179bbc3deda972204aa81292d3a10f086ce",
+   "points": 2,
+   "areas": 0
   },
   {
    "file": "super_m2_m8.json",
@@ -660,6 +768,33 @@
    "areas": 2
   },
   {
+   "file": "super_m1_m14.json",
+   "sx": -1,
+   "sz": -14,
+   "bytes": 297,
+   "sha256": "e983f2baca8d78a653043d42badf6cc09ea5918d7743ebdc28aa919bb5dfb4d4",
+   "points": 6,
+   "areas": 0
+  },
+  {
+   "file": "super_m1_m12.json",
+   "sx": -1,
+   "sz": -12,
+   "bytes": 500,
+   "sha256": "eab3c11491434d187a157a2b5107974233d88cdd11dc7f778f89fb39ca842930",
+   "points": 9,
+   "areas": 1
+  },
+  {
+   "file": "super_m1_m11.json",
+   "sx": -1,
+   "sz": -11,
+   "bytes": 150,
+   "sha256": "a0507e8b62e360012295e81c7b936455905029a0b619332a768b1bc7cdfb77a3",
+   "points": 2,
+   "areas": 0
+  },
+  {
    "file": "super_m1_m6.json",
    "sx": -1,
    "sz": -6,
@@ -741,6 +876,15 @@
    "areas": 0
   },
   {
+   "file": "super_p0_m12.json",
+   "sx": 0,
+   "sz": -12,
+   "bytes": 1111,
+   "sha256": "a859c86726e12ff60ddf48a679babf912862bc516af03a4c96a7ec520f510719",
+   "points": 16,
+   "areas": 3
+  },
+  {
    "file": "super_p0_m6.json",
    "sx": 0,
    "sz": -6,
@@ -792,6 +936,24 @@
    "bytes": 793,
    "sha256": "8baa5928c5cb5e1931b4c3e5d9215a0f1941a1910a37b1df3089ee49c70c0006",
    "points": 5,
+   "areas": 3
+  },
+  {
+   "file": "super_p1_m14.json",
+   "sx": 1,
+   "sz": -14,
+   "bytes": 615,
+   "sha256": "e1ab1b71f5b0360bfe02f8ac38652a2542041679b2ff7cbd979645c79b179e42",
+   "points": 14,
+   "areas": 1
+  },
+  {
+   "file": "super_p1_m13.json",
+   "sx": 1,
+   "sz": -13,
+   "bytes": 782,
+   "sha256": "c73d65aaf340760aea68c2ec2497a7d2e2b028acf391386f7906b4b6d4186022",
+   "points": 10,
    "areas": 3
   },
   {
@@ -867,6 +1029,24 @@
    "areas": 2
   },
   {
+   "file": "super_p2_m14.json",
+   "sx": 2,
+   "sz": -14,
+   "bytes": 219,
+   "sha256": "f7f0324eb67f5a129b8b79c860fe20ef3e2bf103ab7167e312d2107ea8609ffd",
+   "points": 4,
+   "areas": 0
+  },
+  {
+   "file": "super_p2_m13.json",
+   "sx": 2,
+   "sz": -13,
+   "bytes": 623,
+   "sha256": "c6a78d1b0ad03c49b4e1c1c4fb61498005855e7153ad5d43dd0e808452c48efd",
+   "points": 6,
+   "areas": 4
+  },
+  {
    "file": "super_p2_m8.json",
    "sx": 2,
    "sz": -8,
@@ -937,6 +1117,15 @@
    "sha256": "de5a3d751262c8fa40500696cd460a4f51268deb2c2c544a3edb9ab901fa506d",
    "points": 13,
    "areas": 6
+  },
+  {
+   "file": "super_p3_m14.json",
+   "sx": 3,
+   "sz": -14,
+   "bytes": 82,
+   "sha256": "7252986810344b18674822a8f95b42188e53e41ed2365ab4ecb39c6af9768b75",
+   "points": 1,
+   "areas": 0
   },
   {
    "file": "super_p3_m9.json",
@@ -1027,6 +1216,24 @@
    "sha256": "9bcc66ca9ca6dcd4a8c266d2362354cc4a0dc1a0655a50edd1e17e64050bde92",
    "points": 14,
    "areas": 3
+  },
+  {
+   "file": "super_p4_m13.json",
+   "sx": 4,
+   "sz": -13,
+   "bytes": 109,
+   "sha256": "30afa3c4be9791af0939cf952d38bf291a822c3a8da557c5ee7d8252e93cc346",
+   "points": 2,
+   "areas": 0
+  },
+  {
+   "file": "super_p4_m12.json",
+   "sx": 4,
+   "sz": -12,
+   "bytes": 177,
+   "sha256": "a1e933e63d9f9a03d6695357fd06e87911be20bdc37b74c7a044208d2745da34",
+   "points": 3,
+   "areas": 0
   },
   {
    "file": "super_p4_m9.json",
@@ -1135,6 +1342,15 @@
    "sha256": "d2363321ebeed448a8c3c422338d0bb2e224123f50cf69d66271a7a239a8eead",
    "points": 99,
    "areas": 38
+  },
+  {
+   "file": "super_p5_m13.json",
+   "sx": 5,
+   "sz": -13,
+   "bytes": 288,
+   "sha256": "9446b3ed442d7b8b86302d28c32f4cab12fbffb7ac201faeb9fe7ad019dd38e4",
+   "points": 1,
+   "areas": 1
   },
   {
    "file": "super_p5_m11.json",

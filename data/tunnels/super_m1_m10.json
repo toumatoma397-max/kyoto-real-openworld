@@ -1,0 +1,1 @@
+{"tunnels":[{"id":"way/41864287","highway":"primary","name":"神楽坂トンネル","ref":"19","layer":-1,"pts":[[-872.8,-22738.2],[-855.9,-22783.8],[-842.5,-22831.0],[-645.2,-23659.4],[-640.9,-23688.3],[-638.3,-23718.4]],"len":1008.8,"estimated":{"cls":"A","clearance":4.8,"coverMedian":79.3,"basis":"cover=DEM-roadLinearInterp median; clearance=maxheight or by class"},"portals":[true,true]}]}

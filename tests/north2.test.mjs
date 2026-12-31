@@ -11,7 +11,7 @@ const fetchJson = async (url) => JSON.parse(fs.readFileSync(path.resolve(url.rep
 const city = createCityLoader(fetchJson);
 const manifest = await city.init();
 assert.ok(manifest.tiles.length >= 6102, 'north phase2 tiles retained');
-assert.ok(/phase[23]/.test(manifest.spec), 'north spec');
+assert.ok(/phase[234]|north final/.test(manifest.spec), 'north spec');
 for (const [name, cx, cz] of [['園部IC', -19, -23], ['日吉駅', -14, -33],
                               ['丹波IC付近', -27, -29], ['京丹波町南部', -30, -35]]) {
   assert.ok(city.has(cx, cz), `${name} tile present`);

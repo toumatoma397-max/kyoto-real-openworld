@@ -10,8 +10,8 @@ import { STATIONS } from '../src/stations.js';
 const fetchJson = async (url) => JSON.parse(fs.readFileSync(path.resolve(url.replace('./', '').split('?')[0]), 'utf8'));
 const city = createCityLoader(fetchJson);
 const manifest = await city.init();
-assert.equal(manifest.tiles.length, 6371, 'north phase3 tile count');
-assert.ok(manifest.spec.includes('phase3'), 'phase3 spec');
+assert.ok(manifest.tiles.length >= 6371, 'north phase3 tiles retained');
+assert.ok(/phase[34]|north final/.test(manifest.spec), 'north spec');
 for (const [name, cx, cz] of [['丹波IC', -27, -29], ['京丹波みずほIC', -39, -37],
                               ['鍼灸大学前駅', -17, -36], ['胡麻駅', -20, -40]]) {
   assert.ok(city.has(cx, cz), `${name} tile present`);
@@ -55,5 +55,5 @@ const horizon = JSON.parse(fs.readFileSync('data/horizon.json', 'utf8'));
 assert.ok(horizon.x0 <= -19668 - 8000 + 150, 'horizon covers west phase3');
 
 const index = fs.readFileSync('index.html', 'utf8');
-assert.ok(index.includes('main.js?v=north3'), 'north3 cache bust');
+assert.ok(index.includes('main.js?v=north'), 'north cache bust');
 console.log('PASS north3');
