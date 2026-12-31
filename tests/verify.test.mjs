@@ -17,7 +17,7 @@ assert.ok(!/for \(const e of (roadside|window|landmark|crossing)Entities\) e\.de
   'no bare entity destroy left for window meshes');
 assert.ok(main.includes("localStorage.getItem('kr-estimated') === 'on'"), 'estimated placement default OFF');
 assert.ok(main.includes("localStorage.getItem('kr-crossing') === 'on'"), 'crossing equipment default OFF');
-assert.ok(index.includes('main.js?v=carphys2'), 'treerealall1 cache bust');
+assert.ok(index.includes('main.js?v=phase1'), 'treerealall1 cache bust');
 
 // import参照の欠落チェック（起動エラー防止）
 for (const f of ['index.html', ...fs.readdirSync(path.join(root, 'src')).filter((x) => x.endsWith('.js')).map((x) => `src/${x}`)]) {

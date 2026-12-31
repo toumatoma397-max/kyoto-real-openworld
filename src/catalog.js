@@ -67,7 +67,10 @@ function loadFavorites() {
 }
 
 export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
-  carSpecs, bikeSpecs, createPreview, getCurrent, onRide }) {
+  carSpecs, bikeSpecs, createPreview, getCurrent, onRide,
+  getOwnership = () => null, getWallet = () => null }) {
+  // phase1: 所有/未所有と所持金の表示。未所有でも乗車は止めない
+  // (購入手段はPhase 2販売店。所有状態はデータとして正しく持つ)。
   const favorites = loadFavorites();
   let openState = false;
   let kind = 'car';
@@ -131,6 +134,7 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     <div style="display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px 6px">
       <button data-cat="car" style="${btnCss}">車</button>
       <button data-cat="bike" style="${btnCss}">バイク</button>
+      <div data-role="wallet" style="font-size:14px;font-weight:700;text-shadow:0 1px 3px #000;white-space:nowrap"></div>
       <div style="flex:1"></div>
       <button data-act="fav" style="${btnCss}">☆ お気に入り</button>
       <button data-act="close" style="${btnCss}">閉じる</button>
@@ -158,6 +162,7 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
   const specsEl = q('[data-role="specs"]');
   const hintEl = q('[data-role="hint"]');
   const nameEl = q('[data-role="name"]');
+  const walletEl = q('[data-role="wallet"]');
   const gradeEl = q('[data-role="grade"]');
   const listEl = q('[data-role="list"]');
 
@@ -178,8 +183,13 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     for (const b of el.querySelectorAll('[data-cat]'))
       b.style.background = b.dataset.cat === kind ? '#c8102e' : '#fff2';
     q('[data-act="fav"]').textContent = favorites.has(`${kind}:${o.id}`) ? '★ お気に入り' : '☆ お気に入り';
-    nameEl.textContent = `${favorites.has(`${kind}:${o.id}`) ? '★ ' : ''}${o.label}`;
-    gradeEl.textContent = spec?.grade || '';
+    const owned = getOwnership(kind, o.id);
+    walletEl.textContent = getWallet() || '';
+    nameEl.textContent = `${favorites.has(`${kind}:${o.id}`) ? '★ ' : ''}${o.label}`
+      + (owned === true ? '（所有）' : owned === false ? '（未所有）' : '');
+    gradeEl.textContent = (spec?.grade || '')
+      + (owned === false ? '　未所有（購入は今後追加）' : '');
+    q('[data-act="ride"]').textContent = owned === false ? '乗車（未所有）' : '乗車';
     specsEl.style.display = detail ? 'block' : 'none';
     specsEl.innerHTML = formatSpecs(kind, spec)
       .map(([k, v]) => `<div><span style="color:#9db8d8">${k}</span>　${v}</div>`).join('');
@@ -188,7 +198,9 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     listEl.innerHTML = '';
     options().forEach((opt, i) => {
       const b = document.createElement('button');
-      b.textContent = `${favorites.has(`${kind}:${opt.id}`) ? '★' : ''}${opt.label}`;
+      const own = getOwnership(kind, opt.id);
+      b.textContent = `${favorites.has(`${kind}:${opt.id}`) ? '★' : ''}${opt.label}`
+        + (own === true ? '・所有' : own === false ? '・未所有' : '');
       b.style.cssText = btnCss + `;white-space:nowrap;font-size:13px;padding:7px 12px;min-height:36px;`
         + (i === index ? 'background:#c8102e' : '');
       b.addEventListener('click', () => { index = i; refresh(); });

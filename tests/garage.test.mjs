@@ -76,7 +76,7 @@ assert(main.includes("switchBike(id, { summon: true })"), 'catalog bike summon')
 assert(main.includes('車両選択'), 'settings list retained');
 assert(main.includes('displayBays'), 'display LOD');
 assert(index.includes('id="garageWarp"') && index.includes('id="summonVehicle"'), 'HUD buttons');
-assert(index.includes('main.js?v=carphys2'), 'cache bust');
+assert(index.includes('main.js?v=phase1'), 'cache bust');
 
 // クレジット: 設定画面に一覧、最下部は短縮しつつCC BY維持
 assert(main.includes('クレジット（出典一覧）'), 'credits section');

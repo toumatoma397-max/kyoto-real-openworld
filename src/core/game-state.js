@@ -1,0 +1,86 @@
+// ゲーム状態の窓口 (Phase 1)。プレイヤーデータ・経済・所有・統計・
+// セーブを束ね、main.js / catalog.js はここ経由で触る。
+// 物理・操作・カメラには関与しない。
+import { GAME_CONFIG } from '../config/game-config.js?v=phase1';
+import { createSaveManager } from './save-manager.js?v=phase1';
+import { recordDriving } from './player-data.js?v=phase1';
+import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase1';
+import { addOwnedVehicle, isModelOwned, ownedCount }
+  from '../vehicles/vehicle-ownership.js?v=phase1';
+
+export const formatMoney = (yen) => `¥${Math.round(yen).toLocaleString('ja-JP')}`;
+
+export async function createGameState(opts = {}) {
+  const saveManager = opts.saveManager || createSaveManager(opts.backend);
+  const { player, created, recovered } = await saveManager.load();
+  let dirty = false;
+  let saving = null;
+
+  async function saveNow() {
+    if (saving) return saving;
+    dirty = false;
+    saving = saveManager.save(player).catch(() => { dirty = true; })
+      .finally(() => { saving = null; });
+    return saving;
+  }
+  // 自動保存 (ブラウザのみ)。手動保存は saveNow()。
+  let timer = null;
+  if (typeof setInterval !== 'undefined' && opts.autosave !== false) {
+    timer = setInterval(() => { if (dirty) saveNow(); },
+      GAME_CONFIG.autosaveIntervalSec * 1000);
+    timer?.unref?.(); // Nodeテストでプロセスを止めない
+  }
+
+  return {
+    player,
+    created, // 初回起動で初期データを作ったか
+    recovered, // 破損から復旧したか
+    backendName: saveManager.backendName,
+    get money() { return player.money; },
+    get ownedCount() { return ownedCount(player); },
+    isOwned: (modelId) => isModelOwned(player, modelId),
+    // 現在車両 (所有レコード)。未所有車両へ切り替えても所有は増えない。
+    get currentVehicle() {
+      return player.vehicles.find((v) => v.uid === player.currentVehicleUid) || null;
+    },
+    // 所有車両の車種へ切り替えた時に現在車両を合わせる (所有時のみ)。
+    noteCurrentModel(modelId) {
+      const v = player.vehicles.find((x) => x.modelId === modelId && x.owned);
+      if (v && v.uid !== player.currentVehicleUid) {
+        player.currentVehicleUid = v.uid;
+        dirty = true;
+      }
+    },
+    earn(amount, o) {
+      const r = earnMoney(player, amount, o);
+      if (r.ok) dirty = true;
+      return r;
+    },
+    spend(amount, o) {
+      const r = spendMoney(player, amount, o);
+      if (r.ok) dirty = true;
+      return r;
+    },
+    // 車両購入の土台 (Phase 2販売店が使う)。支払いと所有登録を一体で行い、
+    // どちらか失敗したら巻き戻す。取引IDで二重購入を防ぐ。
+    buyVehicle(modelId, price, o = {}) {
+      if (isModelOwned(player, modelId)) return { ok: false, reason: 'already-owned' };
+      const paid = spendMoney(player, price, { ...o, reason: o.reason || `buy:${modelId}` });
+      if (!paid.ok) return paid;
+      const added = addOwnedVehicle(player, modelId, o);
+      if (!added.ok) { // 返金して巻き戻す
+        earnMoney(player, price, { reason: `refund:${modelId}` });
+        return added;
+      }
+      dirty = true;
+      return { ok: true, vehicle: added.vehicle, balance: player.money };
+    },
+    recordDriving(sample) {
+      recordDriving(player, sample);
+      dirty = true;
+    },
+    saveNow,
+    get dirty() { return dirty; },
+    dispose() { if (timer) clearInterval(timer); },
+  };
+}

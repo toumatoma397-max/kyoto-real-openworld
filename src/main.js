@@ -30,7 +30,8 @@ import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
-import { createVehicleCatalog } from './catalog.js?v=garagefix1';
+import { createVehicleCatalog } from './catalog.js?v=phase1';
+import { createGameState, formatMoney } from './core/game-state.js?v=phase1';
 import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=carphys2';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
@@ -48,7 +49,7 @@ import { createPlaceLookup } from './place.js?v=placewarp1';
 import { STATIONS } from './stations.js?v=warp2';
 import { createPrecip } from './precip.js?v=precip3d1';
 import { SEASON_PRESETS, SEASON_LABELS, resolveSeason, particleKindFor, particleCapFor,
-  createSeasonParticles, waterFlowTexture } from './season.js?v=particlefix1';
+  createSeasonParticles, waterFlowTexture } from './season.js?v=particlefix2';
 
 
 const canvas = document.getElementById('app');
@@ -79,6 +80,28 @@ app.scene.fog.type = pc.FOG_LINEAR;
 app.scene.fog.color = new pc.Color(0.19, 0.31, 0.47); // 明るすぎると遠景の山が雪山みたいに白くなる
 app.scene.fog.start = 500; // 空気遠近法: 遠景の山並みを霞ませる
 app.scene.fog.end = 6500;
+
+// ---- Phase 1 プレイヤー基盤 (所持金・所有車両・統計・セーブ) ----
+// 初期所有はGT-R R35のみ・所持金100万円。未所有車両もPhase 1では
+// 乗車を止めない (購入はPhase 2販売店)。表示上は未所有と明示する。
+let gameState = null;
+let refreshPlayerUI = () => {};
+const walletEl = document.createElement('div');
+walletEl.id = 'walletHud';
+walletEl.style.cssText = 'position:fixed;z-index:14;top:calc(env(safe-area-inset-top) + 66px);'
+  + 'right:calc(env(safe-area-inset-right) + 12px);background:#000a;color:#fff;'
+  + 'font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap';
+walletEl.textContent = '所持金 …';
+document.body.appendChild(walletEl);
+createGameState().then((gs) => {
+  gameState = gs;
+  refreshPlayerUI();
+}).catch(() => { walletEl.textContent = 'セーブ読込失敗'; });
+// 離脱時に保存 (自動保存は15秒周期。iOSでタブが落ちても統計を残す)
+addEventListener('pagehide', () => { gameState?.saveNow(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') gameState?.saveNow();
+});
 
 const camera = new pc.Entity('camera');
 camera.addComponent('camera', { clearColor: new pc.Color(0.5, 0.64, 0.78), nearClip: 0.7, farClip: 9500, fov: 65, toneMapping: pc.TONEMAP_NEUTRAL, gammaCorrection: pc.GAMMA_SRGB });
@@ -670,6 +693,7 @@ function switchBike(id, opts = {}) {
   if (id === 'zx6r' && !zx6rBike) zx6rBike = createZx6rBike(pc, app, body, bike);
   meshyBike.setVisible(id !== 'zx6r');
   zx6rBike?.setVisible(id === 'zx6r');
+  gameState?.noteCurrentModel(id); // 所有バイクなら現在車両を合わせる
   try { localStorage.setItem('kr-bike-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 徒歩/車運転中は選択バイクを現在地近くへ出す
   if (opts.summon && (walkMode || inCar())) summonBike();
@@ -709,6 +733,7 @@ function switchCar(id, opts = {}) {
   gtr.entity.enabled = false;
   gtr = next;
   carId = id;
+  gameState?.noteCurrentModel(id); // 所有車なら現在車両を合わせる
   applyCarSpec(id);
   try { localStorage.setItem('kr-car-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 乗車中でなければ選択車を現在地近くへ呼び出す
@@ -1186,6 +1211,10 @@ const vehicleCatalog = createVehicleCatalog({
   pc, app, camera,
   carOptions: CAR_OPTIONS, bikeOptions: BIKE_OPTIONS,
   carSpecs: VEHICLE_SPECS, bikeSpecs: BIKE_SPECS,
+  // phase1: 所有/未所有と所持金 (読込前は表示なし)
+  getOwnership: (kind, id) => (gameState ? gameState.isOwned(id) : null),
+  getWallet: () => (gameState
+    ? `所持金 ${formatMoney(gameState.money)}・所有${gameState.ownedCount}台` : null),
   getCurrent: () => ({ kind: inCar() ? 'car' : 'bike', carId, bikeId }),
   createPreview(kind, id, holder) {
     if (kind === 'car') {
@@ -1239,11 +1268,31 @@ const vehicleCatalog = createVehicleCatalog({
   });
   mkBtn('選択中の車を呼び出す', () => { summonCar(); });
   mkBtn('選択中のバイクを呼び出す', () => { summonBike(); });
+  // phase1: プレイヤー情報 (所持金・所有台数・走行統計) と手動セーブ
+  const playerInfo = document.createElement('div');
+  playerInfo.style.cssText = 'color:#fffc;font-size:12px;padding:0 6px;line-height:1.7';
+  section.appendChild(playerInfo);
+  const saveBtn = mkBtn('セーブする', async () => {
+    if (!gameState) return;
+    await gameState.saveNow();
+    saveBtn.textContent = 'セーブ済み';
+    setTimeout(() => { saveBtn.textContent = 'セーブする'; }, 1500);
+    refresh();
+  });
   const refresh = () => {
     catalogBtn.textContent = `車両カタログを開く（車：${carLabel(carId)} / バイク：${BIKE_OPTIONS.find((o) => o.id === bikeId)?.label || ''}）`;
+    if (gameState) {
+      const s = gameState.player.stats;
+      walletEl.textContent = `所持金 ${formatMoney(gameState.money)}・所有${gameState.ownedCount}台`;
+      playerInfo.textContent = `所持金 ${formatMoney(gameState.money)} / 所有 ${gameState.ownedCount}台`
+        + ` / 総走行 ${(s.totalDistanceM / 1000).toFixed(1)}km`
+        + ` / 最高速 ${Math.round(s.topSpeedKmh)}km/h`
+        + ` / 走行時間 ${Math.floor(s.driveTimeSec / 60)}分`;
+    }
   };
   refresh();
   refreshVehicleUI = refresh;
+  refreshPlayerUI = refresh;
   settingsPanel.insertBefore(section, multiNameEl);
 }
 function updateMultiplayer(dt) {
@@ -2021,6 +2070,10 @@ app.on('update', (dt) => {
     groundAt: (x, z) => world.heightAt(x, z, pos.y),
   });
 
+  // phase1: 走行統計 (車・バイク運転中のみ。ワープ/呼び出しの移動は数えない)
+  if (gameState && !walkMode) gameState.recordDriving({
+    distanceM: Math.abs(speed) * dt, speedKmh: Math.abs(speed) * 3.6, dtSec: dt,
+  });
   fpsAcc += rawDt; fpsN++; hudTimer += rawDt; if (rawDt > 0.02) slowN++;
   if (hudTimer > 0.25) {
     if (perfEl.style.display === 'block') showPerf();

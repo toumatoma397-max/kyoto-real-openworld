@@ -25,5 +25,5 @@ assert.ok(treesReal.includes('m.diffuseVertexColor = true'), 'leaf card vertex c
 // 頂点色を使う主要素材が diffuse 白 + vertexColors の組になっていること
 for (const kind of ['canopy', 'sign', 'marking', 'signalLamp', 'bank', 'detail'])
   assert.ok(new RegExp(`${kind}:.*vertexColors: true`).test(main), `${kind} vertexColors`);
-assert.ok(index.includes('main.js?v=carphys2'), 'cache bust');
+assert.ok(index.includes('main.js?v=phase1'), 'cache bust');
 console.log('whitefix2 ok');
