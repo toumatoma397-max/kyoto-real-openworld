@@ -51,9 +51,11 @@ assert(Math.abs(MESHY_AXLES.front[2] + 0.68) < 0.02, 'front axle z');
 assert(Math.abs(MESHY_AXLES.rear[2] - 0.68) < 0.03, 'rear axle z');
 // 操舵はハンドル・フォーク・前輪一体で入力角と一致
 assert.equal(MESHY_STEER_SCALE, 1.0, 'steer scale');
-// CC BY 4.0 の出典表示がゲーム内にあること
+// CC BY 4.0 の出典表示がゲーム内にあること (garage1: 設定画面クレジット一覧へ集約、最下部は短縮)
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert(html.includes('Meshy AI（CC BY 4.0）'), 'Meshy credit in index.html');
+const vehSrc = fs.readFileSync(new URL('../src/vehicles.js', import.meta.url), 'utf8');
+assert(vehSrc.includes('Meshy AI (CC BY 4.0)'), 'Meshy credit in settings credits');
+assert(html.includes('CC BY 4.0'), 'CC BY kept in bottom line');
 // 切り替えパラメータが実装されていること
 const bikeSrc = fs.readFileSync(new URL('../src/bike.js', import.meta.url), 'utf8');
 assert(bikeSrc.includes("'mid', 'full'") && bikeSrc.includes("'legacy'"), 'bike variants');

@@ -25,6 +25,8 @@ import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createTireTracks, createSnowSpray, createGroundAO } from './snow.js?v=snow1'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
+import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=garage1';
+import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=takase1';
 import { createPerf } from './perf.js?v=stage6q';
@@ -543,8 +545,20 @@ async function loadWorld() {
     addStationName();
     pos.y = world.heightAt(pos.x, pos.z);
     gtr.place((x, z) => world.heightAt(x, z));
+    garage.reground((x, z) => world.heightAt(x, z));
     // 検証用: ?start=near-gtr でGT-Rの横、?start=gtr で乗った状態から始める
     const startParam = new URLSearchParams(location.search).get('start');
+    if (startParam === 'garage') { // 検証用: 駐車場入口から徒歩で開始
+      pos.set(GARAGE_LOT.entrance.x, 0, GARAGE_LOT.entrance.z);
+      pos.y = world.heightAt(pos.x, pos.z);
+      heading = GARAGE_LOT.entrance.headingDeg;
+      walkMode = true; parkedBike = { x: pos.x - 2, z: pos.z + 3, y: pos.y, heading };
+      bike.setPosition(parkedBike.x, parkedBike.y, parkedBike.z);
+      bike.setEulerAngles(0, heading, 0);
+      person.setMode('walk');
+      person.updateWalk(pos.x, pos.y, pos.z, heading, 0);
+      snapCameraBehind(5.76, 1.935);
+    }
     if (startParam === 'near-gtr' || startParam === 'gtr') {
       pos.set(GTR_PARK.x - 3.2, 0, GTR_PARK.z + 1.5);
       pos.y = world.heightAt(pos.x, pos.z);
@@ -606,13 +620,15 @@ const bikeModel = {
   setSteer: (deg) => activeBike().setSteer(deg),
   setLights: (level, brake) => activeBike().setLights(level, brake),
 };
-function switchBike(id) {
+function switchBike(id, opts = {}) {
   if (!BIKE_OPTIONS.some((o) => o.id === id)) return;
   bikeId = id;
   if (id === 'zx6r' && !zx6rBike) zx6rBike = createZx6rBike(pc, app, body, bike);
   meshyBike.setVisible(id !== 'zx6r');
   zx6rBike?.setVisible(id === 'zx6r');
   try { localStorage.setItem('kr-bike-model', id); } catch { /* 保存できなくても切替は効く */ }
+  // 設定選択はどこでも有効: 徒歩/車運転中は選択バイクを現在地近くへ出す
+  if (opts.summon && (walkMode || inCar())) summonBike();
 }
 if (bikeId === 'zx6r') switchBike('zx6r');
 // 人物 Street Runner（vinish.dev、CC BY 4.0）。乗車姿勢・徒歩・ヘルメット。
@@ -639,8 +655,9 @@ function createCarById(id) {
 }
 let gtr = createCarById(carId); // 駅ロータリーに駐車。乗り換えで運転可能
 carModels.set(carId, gtr);
-function switchCar(id) {
-  if (!CAR_OPTIONS.some((o) => o.id === id) || id === carId) return;
+function switchCar(id, opts = {}) {
+  if (!CAR_OPTIONS.some((o) => o.id === id)) return;
+  if (id === carId) { if (opts.summon && !inCar()) summonCar(); return; }
   let next = carModels.get(id);
   if (!next) { next = createCarById(id); carModels.set(id, next); }
   next.entity.enabled = true;
@@ -650,7 +667,61 @@ function switchCar(id) {
   gtr = next;
   carId = id;
   try { localStorage.setItem('kr-car-model', id); } catch { /* 保存できなくても切替は効く */ }
+  // 設定選択はどこでも有効: 乗車中でなければ選択車を現在地近くへ呼び出す
+  if (opts.summon && !inCar()) summonCar();
   updateRideButton(true);
+}
+
+// ---- GTA風駐車場ガレージ (garage1) ----
+// 実在駐車場に全車両を並べ、近づいて引き出す。遠くはシルエット+名札、
+// 近い車両だけ実モデル表示 (全車原寸同時表示は約270万面で重すぎるため)。
+// 設定選択+どこでも呼び出しも併用する (駐車場固定にしない)。
+const garageLabels = Object.fromEntries([
+  ...CAR_OPTIONS.map((o) => [o.id, o.label]),
+  ...BIKE_OPTIONS.map((o) => [o.id, o.label]),
+]);
+const garage = buildGarage(pc, app, garageLabels, null);
+const garageModels = new Map(); // bayId -> {entity, setVisible} 実モデル表示用
+let garageTimer = 0;
+function createGarageDisplay(bay) {
+  if (bay.kind === 'car') {
+    const m = bay.id === 'gtr-ciasny' ? createGtr(pc, app, app.root, { model: 'ciasny' })
+      : bay.id === 'gtr-meshy' ? createGtr(pc, app, app.root, { model: 'meshy' })
+      : createCarModel(pc, app, app.root, bay.id);
+    m.setPose({ x: bay.x, z: bay.z, y: 0, headingDeg: bay.headingDeg, steerDeg: 0, spinDeg: 0 },
+      world ? (x, z, refY) => world.heightAt(x, z, refY) : null, true);
+    return { entity: m.entity, model: m };
+  }
+  const root = new pc.Entity(`garage-bike-${bay.id}`);
+  root.setPosition(bay.x, world ? world.heightAt(bay.x, bay.z) : 0, bay.z);
+  root.setEulerAngles(0, bay.headingDeg, 0);
+  app.root.addChild(root);
+  const lean = new pc.Entity('garage-bike-lean');
+  root.addChild(lean);
+  const m = bay.id === 'zx6r' ? createZx6rBike(pc, app, lean, root) : createBike(pc, app, lean, root);
+  return { entity: root, model: m };
+}
+function updateGarage(dt) {
+  garageTimer += dt;
+  if (garageTimer < 0.4 || !world) return;
+  garageTimer = 0;
+  const nearLot = Math.hypot(pos.x - 25, pos.z - GARAGE_LOT.aisleZ) < 90;
+  // 使用中 (選択中の車/バイク) の区画は空。実モデルは近い順に上限まで
+  const outIds = [carId, bikeId];
+  const show = nearLot ? displayBays(pos.x, pos.z, {
+    maxDist: 34, maxCount: mode === 'lite' ? 2 : 3, outIds,
+  }) : [];
+  const showIds = new Set(show.map((b) => b.id));
+  for (const bay of GARAGE_BAYS) {
+    const isOut = outIds.includes(bay.id);
+    garage.setSilhouetteVisible(bay.id, !isOut && !showIds.has(bay.id));
+    let disp = garageModels.get(bay.id);
+    if (showIds.has(bay.id) && !disp) {
+      disp = createGarageDisplay(bay);
+      garageModels.set(bay.id, disp);
+    }
+    if (disp) disp.entity.enabled = showIds.has(bay.id);
+  }
 }
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
@@ -1061,7 +1132,10 @@ const multiBtn = actionButton('みんなで走る：切', 0, async (el) => {
   }
 });
 settingsPanel.append(multiNameEl, multiPassEl, multiStatusEl);
-// 車両選択 (vehicles1): バイク2種・車13種。選択した車両だけ読み込む
+// 車両選択 (vehicles1+garage1): バイク2種・車13種。選択した車両だけ読み込む。
+// 設定選択はどこでも有効 (選択車/バイクを現在地近くへ呼び出す)。
+// 駐車場ガレージは追加の楽しみ方で、固定にはしない。
+let refreshVehicleUI = () => {};
 {
   const section = document.createElement('div');
   section.style.cssText = 'display:flex;flex-direction:column;gap:8px';
@@ -1076,8 +1150,14 @@ settingsPanel.append(multiNameEl, multiPassEl, multiStatusEl);
     section.appendChild(el);
     return el;
   };
-  const bikeBtns = BIKE_OPTIONS.map((o) => mkBtn('', () => { switchBike(o.id); refresh(); }));
-  const carBtns = CAR_OPTIONS.map((o) => mkBtn('', () => { switchCar(o.id); refresh(); }));
+  mkBtn('駐車場へ行く（車両を引き出す）', () => {
+    settingsPanel.style.display = 'none';
+    warpToGarage();
+  });
+  mkBtn('選択中の車を呼び出す', () => { summonCar(); });
+  mkBtn('選択中のバイクを呼び出す', () => { summonBike(); });
+  const bikeBtns = BIKE_OPTIONS.map((o) => mkBtn('', () => { switchBike(o.id, { summon: true }); refresh(); }));
+  const carBtns = CAR_OPTIONS.map((o) => mkBtn('', () => { switchCar(o.id, { summon: true }); refresh(); }));
   const refresh = () => {
     BIKE_OPTIONS.forEach((o, i) => {
       bikeBtns[i].textContent = `バイク：${o.label}${o.id === bikeId ? ' ✓' : ''}`;
@@ -1087,11 +1167,7 @@ settingsPanel.append(multiNameEl, multiPassEl, multiStatusEl);
     });
   };
   refresh();
-  const credit = document.createElement('div');
-  credit.textContent = VEHICLE_CREDITS.join('\n');
-  credit.style.cssText = 'color:#fffc;font-size:11px;line-height:1.6;padding:2px 6px;'
-    + 'white-space:pre-line;max-width:260px';
-  section.appendChild(credit);
+  refreshVehicleUI = refresh;
   settingsPanel.insertBefore(section, multiNameEl);
 }
 function updateMultiplayer(dt) {
@@ -1172,6 +1248,28 @@ actionButton(`川辺植生：${showRiverside ? '入' : '切'}`, 0, (el) => {
   if (world) addRoadside(lastRoadsideObjects);
 });
 const seasonParticles = createSeasonParticles(pc, app);
+// クレジット一覧 (garage1): 出典表示を設定画面へまとめる。最下部は短い1行のみ。
+{
+  const section = document.createElement('div');
+  section.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+  const toggle = document.createElement('button');
+  toggle.textContent = 'クレジット（出典一覧）';
+  const body = document.createElement('div');
+  body.style.cssText = 'display:none;color:#fffc;font-size:11px;line-height:1.65;'
+    + 'padding:2px 6px;white-space:pre-line;max-width:280px';
+  const groups = [
+    { title: '車両3Dモデル', lines: VEHICLE_CREDITS },
+    ...CREDIT_GROUPS,
+  ];
+  body.textContent = groups
+    .map((g) => `【${g.title}】\n${g.lines.join('\n')}`)
+    .join('\n\n');
+  toggle.addEventListener('click', () => {
+    body.style.display = body.style.display === 'none' ? 'block' : 'none';
+  });
+  section.append(toggle, body);
+  settingsPanel.appendChild(section);
+}
 
 // 雨・雪は実空間の3D粒子（src/precip.js）。近い粒は大きく速く、遠い粒は小さく、
 // 建物の後ろでは隠れる。雪は揺れ・回転・個体差、雨は落下方向の筋＋地面の水しぶき
@@ -1240,6 +1338,112 @@ function alightCar() {
   updateRideButton(true);
   return true;
 }
+// どこでも呼び出し (garage1): 選択車/バイクを現在地近くの道路へ出す。
+// 駐車場固定にしないための併用方式 (透摩指摘「その方式やとどこでも出せへんやん？」)
+function summonCar() {
+  if (!world || inCar()) return false;
+  const pose = summonPose(pos, heading, world.nearestRoad(pos.x, pos.z, heading));
+  const rad = pose.heading * pc.math.DEG_TO_RAD;
+  pose.x += Math.sin(rad) * 4.5; pose.z += Math.cos(rad) * 4.5; // 自分の後方へ
+  pose.y = world.heightAt(pose.x, pose.z, pose.y);
+  ride.state.carPark = { x: pose.x, z: pose.z, y: pose.y, heading: pose.heading };
+  gtr.entity.enabled = true;
+  gtr.setPose({ x: pose.x, z: pose.z, y: pose.y, headingDeg: pose.heading, steerDeg: 0, spinDeg: 0 },
+    (x, z, refY) => world.heightAt(x, z, refY), true);
+  updateRideButton(true);
+  return true;
+}
+function summonBike() {
+  if (!world || (!walkMode && !inCar())) return false; // 乗車中は不要
+  if (inCar() && Math.abs(carPhys.state.speed) > CAR.alightMaxSpeed) return false;
+  const pose = summonPose(pos, heading, world.nearestRoad(pos.x, pos.z, heading));
+  const rad = heading * pc.math.DEG_TO_RAD;
+  pose.x += Math.cos(rad) * 2.5; pose.z += -Math.sin(rad) * 2.5; // 左脇へ
+  pose.y = world.heightAt(pose.x, pose.z, pose.y);
+  parkedBike = { x: pose.x, z: pose.z, y: pose.y, heading: pose.heading };
+  ride.state.bikePark = { ...parkedBike };
+  bike.setPosition(pose.x, pose.y, pose.z);
+  bike.setEulerAngles(0, pose.heading, 0);
+  parkBikeVisual();
+  updateRideButton(true);
+  return true;
+}
+// 駐車場の区画から引き出す (GTA風)。車はそのまま乗車、バイクは跨る
+function boardFromGarage(bay) {
+  if (!world || !bay || inCar()) return false;
+  if (bay.kind === 'car') {
+    if (!walkMode && Math.abs(speed) >= 0.5) return false;
+    switchCar(bay.id);
+    const y = world.heightAt(bay.x, bay.z);
+    ride.state.carPark = { x: bay.x, z: bay.z, y, heading: bay.headingDeg };
+    gtr.entity.enabled = true;
+    gtr.setPose({ x: bay.x, z: bay.z, y, headingDeg: bay.headingDeg, steerDeg: 0, spinDeg: 0 },
+      (x, z, refY) => world.heightAt(x, z, refY), true);
+    const ok = boardCar();
+    if (ok) refreshVehicleUI();
+    return ok;
+  }
+  if (!walkMode && Math.abs(speed) >= 0.5) return false;
+  switchBike(bay.id);
+  walkMode = false; walkSpeed = 0; speed = 0;
+  heading = bay.headingDeg;
+  pos.set(bay.x, world.heightAt(bay.x, bay.z), bay.z);
+  parkedBike = null;
+  ride.state.bikePark = { x: pos.x, z: pos.z, y: pos.y, heading };
+  if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading);
+  bike.setPosition(pos);
+  bike.setEulerAngles(0, heading, 0);
+  parkBikeVisual();
+  person.setMode('ride');
+  snapCameraBehind(5.76, 1.935);
+  refreshVehicleUI();
+  updateRideButton(true);
+  return true;
+}
+const garageBayNear = () => {
+  const b = nearestBay(pos.x, pos.z);
+  return b && b.id !== carId && b.id !== bikeId ? b : null; // 使用中の区画は空
+};
+// 駐車場へワープ (駅ワープと同じく区画を読み込んでから着地)
+async function warpToGarage() {
+  if (warping) return;
+  warping = true;
+  try {
+    if (centerTile.cx !== 0 || centerTile.cz !== 0) {
+      if (!city.ready()) await city.init();
+      loadingTile = { cx: 0, cz: 0 };
+      const loaded = await loadTilesAndLand(0, 0,
+        coreTiles ? Promise.resolve(coreTiles) : city.getWindow(0, 0));
+      centerTile = { cx: 0, cz: 0 };
+      buildWindow(loaded.tiles, centerTile, loaded.land, loaded.tunnels, loaded.crossings);
+      loadingTile = null;
+      garage.reground((x, z) => world.heightAt(x, z));
+    }
+    const e = GARAGE_LOT.entrance;
+    heading = e.headingDeg;
+    pos.set(e.x, world.heightAt(e.x, e.z), e.z);
+    speed = 0; walkSpeed = 0;
+    if (inCar()) {
+      carPhys.reset(pos.x, pos.z, pos.y, heading);
+      gtr.setPose({ x: pos.x, z: pos.z, y: pos.y, headingDeg: heading, steerDeg: 0 },
+        (x, z, refY) => world.heightAt(x, z, refY), true);
+    } else if (walkMode) {
+      person.updateWalk(pos.x, pos.y, pos.z, heading, 0);
+    } else {
+      if (phys.reset) phys.reset(pos.x, pos.z, pos.y, heading);
+      bike.setPosition(pos);
+      bike.setEulerAngles(0, heading, 0);
+    }
+    snapCameraBehind(inCar() ? 9.8 : 5.76, inCar() ? 2.9 : 1.935);
+    placeEl.textContent = '車両駐車場';
+    updateRideButton(true);
+  } catch (err) {
+    window.__showError?.(`駐車場ワープ失敗: ${err.message}`);
+  } finally {
+    loadingTile = null;
+    warping = false;
+  }
+}
 // 乗り換えボタン（下中央・速度表示の上。近づいた時とGT-R運転中だけ出す）
 const rideBtn = document.createElement('button');
 rideBtn.id = 'rideBtn';
@@ -1252,10 +1456,13 @@ let rideBtnShown = '';
 function updateRideButton(force = false) {
   let label = '';
   if (world) {
+    const bay = garageBayNear();
     if (walkMode) {
-      if (parkedBike && Math.hypot(pos.x - parkedBike.x, pos.z - parkedBike.z) < 3.2) label = 'バイクに乗る';
+      if (bay) label = `${garageLabels[bay.id]}を引き出す`;
+      else if (parkedBike && Math.hypot(pos.x - parkedBike.x, pos.z - parkedBike.z) < 3.2) label = 'バイクに乗る';
       else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = `${carLabel(carId)}に乗る`;
     } else if (inCar()) label = Math.abs(carPhys.state.speed) <= CAR.alightMaxSpeed ? '降りる' : '降りる（停車して）';
+    else if (bay && Math.abs(speed) < 0.5) label = `${garageLabels[bay.id]}を引き出す`;
     else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = `${carLabel(carId)}に乗る`;
     else if (Math.abs(speed) < 0.5) label = '降りる';
   }
@@ -1293,6 +1500,7 @@ function mountBike() { // 駐車中のバイクへ戻る
 }
 rideBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (!inCar() && boardFromGarage(garageBayNear())) return;
   if (walkMode) { if (!mountBike()) boardCar(); }
   else if (inCar()) alightCar();
   else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) boardCar();
@@ -1300,6 +1508,7 @@ rideBtn.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'KeyE' && e.code !== 'KeyF') return;
+  if (!inCar() && boardFromGarage(garageBayNear())) return;
   if (walkMode) { if (!mountBike()) boardCar(); }
   else if (inCar()) alightCar();
   else if (ride.nearCar(pos.x, pos.z)) boardCar();
@@ -1326,6 +1535,11 @@ function returnToRoad() {
   camPos.set(pos.x + Math.sin(rad) * back, pos.y + (inCar() ? 2.9 : 1.935), pos.z + Math.cos(rad) * back); // カメラも後ろへ瞬間移動
 }
 document.getElementById('returnRoad').addEventListener('pointerdown', (e) => { e.preventDefault(); returnToRoad(); });
+document.getElementById('garageWarp')?.addEventListener('pointerdown', (e) => { e.preventDefault(); warpToGarage(); });
+document.getElementById('summonVehicle')?.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (inCar()) summonBike(); else summonCar(); // どこでも呼び出し
+});
 window.addEventListener('keydown', (e) => { if (e.code === 'KeyR') returnToRoad(); });
 
 // 現在地名（OSM Nominatim逆ジオ。120m以上動いた時だけ・5秒に1回まで問い合わせ）
@@ -1612,6 +1826,7 @@ app.on('update', (dt) => {
   pitchDeg += (pc.math.clamp(wantPitch, -25, 25) - pitchDeg) * (1 - Math.pow(0.001, dt));
   if (!inCar() && !walkMode) body.setLocalEulerAngles(pitchDeg + pr.wheelieDeg, 0, pr.leanDeg);
   person.update(); // 乗車姿勢CCD（徒歩・非表示時は内部で何もしない） // リーン+坂+ウィリー/ストッピー
+  updateGarage(rawDt);
   updateRideButton();
 
   const cx = Math.round(pos.x / CHUNK), cz = Math.round(pos.z / CHUNK);
