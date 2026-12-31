@@ -72,7 +72,8 @@ function loadFavorites() {
 export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
   carSpecs, bikeSpecs, createPreview, getCurrent, onRide,
   getOwnership = () => null, getWallet = () => null,
-  getPrice = () => null, onBuy = null, onSell = null }) {
+  getPrice = () => null, onBuy = null, onSell = null, onCustom = null }) {
+  // Phase 4: 所有車両だけ「カスタム」ボタンが出る (未所有はプレビューのみ)
   // phase3: 所有/未所有・価格 (推定)・所持金の表示と購入/売却。
   // 未所有は購入するまで乗車できない。購入/売却は2回タップ確認で
   // 誤操作と二重決済を防ぐ (決済自体も取引ID・所有チェックで冪等)。
@@ -161,6 +162,7 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
         <button data-act="detail" style="${btnCss}">詳細・360度</button>
         <button data-act="ride" style="${btnCss};background:#c8102e;font-size:17px;padding:11px 26px">乗車</button>
         <button data-act="sell" style="${btnCss};display:none">売却</button>
+        <button data-act="custom" style="${btnCss};display:none;background:#2e7dc8">カスタム</button>
         <button data-act="next" style="${btnCss}">▶</button>
       </div>
     </div>`;
@@ -220,6 +222,8 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
         ? `本当に売却する？ ${yen(price.sellPrice)}`
         : `売却 ${yen(price.sellPrice)}`;
     } else sellBtn.style.display = 'none';
+    const customBtn = q('[data-act="custom"]');
+    customBtn.style.display = owned === true && onCustom ? '' : 'none';
     shopMsgEl.textContent = shopMessage;
     specsEl.style.display = detail ? 'block' : 'none';
     specsEl.innerHTML = formatSpecs(kind, spec)
@@ -305,6 +309,10 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
       }
       close();
       onRide(kind, o.id); // 乗車切替＋最後に乗っていた車両の保存は main 側
+    } else if (act === 'custom') {
+      // Phase 4: 所有車両のカスタマイズ (未所有ではボタン自体が出ない)
+      if (onCustom && getOwnership(kind, current().id) === true)
+        onCustom(kind, current().id);
     } else if (act === 'sell') {
       const o = current();
       if (!onSell) return;
@@ -368,5 +376,6 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     camera.lookAt(CATALOG_STAGE.x, 0.75, CATALOG_STAGE.z);
   }
 
-  return { open, close, update, get isOpen() { return openState; } };
+  return { open, close, update, refresh: () => refresh(false),
+    get isOpen() { return openState; } };
 }

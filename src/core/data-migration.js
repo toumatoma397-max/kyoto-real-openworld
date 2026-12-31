@@ -3,7 +3,8 @@
 // save-manager が初期データで起動する (元データは退避する)。
 import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
 import { createInitialPlayerData } from './player-data.js?v=phase3';
-import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase3';
+import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase4';
+import { normalizeCustom } from '../custom/custom-catalog.js?v=phase4';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -29,7 +30,7 @@ function sanitize(player) {
     (v) => v && typeof v.uid === 'string' && isKnownModel(v.modelId));
   for (const v of player.vehicles) {
     v.owned = v.owned !== false;
-    if (!v.custom || typeof v.custom !== 'object') v.custom = {};
+    v.custom = normalizeCustom(v.custom); // Phase 4: 不正値は純正へ
     if (v.color !== null && typeof v.color !== 'string') v.color = null;
     if (v.garageId !== null && typeof v.garageId !== 'string') v.garageId = null;
     v.favorite = v.favorite === true; // Phase 2お気に入り

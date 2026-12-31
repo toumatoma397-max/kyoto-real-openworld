@@ -2,7 +2,9 @@
 // 乗り換え・ページ切替を出すパネル。実在駐車場 (ワールドタワー
 // 駐車場) の区画表示とページが連動する (main.js が両方を更新)。
 // 未所有車両はここに出ない (購入はカタログ/販売店、Phase 3)。
-export function createGarageUI({ getView, onPage, onRide, onToggleFavorite, onWarp }) {
+export function createGarageUI({ getView, onPage, onRide, onToggleFavorite, onWarp,
+  onCustom = null }) {
+  // Phase 4: 所有車両ごとに「カスタム」ボタン (onCustom指定時)
   const el = document.createElement('div');
   el.id = 'garagePanel';
   el.style.cssText = 'position:fixed;inset:0;z-index:31;display:none;flex-direction:column;'
@@ -69,7 +71,16 @@ export function createGarageUI({ getView, onPage, onRide, onToggleFavorite, onWa
         + ';background:#c8102e;padding:6px 18px;font-size:14px;min-height:36px';
       ride.textContent = '乗り換える';
       ride.addEventListener('click', () => { close(); onRide(item); });
-      head.append(name, kind, fav, ride);
+      head.append(name, kind, fav);
+      if (onCustom) {
+        const custom = document.createElement('button');
+        custom.style.cssText = btnCss
+          + ';background:#2e7dc8;padding:6px 14px;font-size:13px;min-height:36px';
+        custom.textContent = 'カスタム';
+        custom.addEventListener('click', () => onCustom(item));
+        head.appendChild(custom);
+      }
+      head.appendChild(ride);
       row.appendChild(head);
       if (selected && item.detailRows?.length) {
         const detail = document.createElement('div');

@@ -10,7 +10,7 @@ const src = readFileSync(new URL('../src/speedfx.js', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 assert.ok(src.includes("audioSession.type = 'playback'"), 'playback session missing');
 assert.ok(main.includes('音テスト'), 'test button missing in settings');
-assert.ok(main.includes('speedfx.js?v=audiofix2'), 'cache bust missing');
+assert.ok(main.includes('speedfx.js?v=phase4'), 'cache bust missing');
 
 const listeners = {};
 const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });

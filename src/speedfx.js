@@ -59,15 +59,18 @@ export function rpmNorm(kmh, gas) {
   return clamp(0.26 + v / 260 + (t - 0.5) * 0.18 + (gas ? 0.07 : -0.03), 0.10, 1);
 }
 // 音の純粋パラメータ（テスト可能に分離）。風切りは常用域から聞こえ始め、超高速で頭打ち
-export function audioParams(kmh, gas) {
+// exhaust: Phase 4マフラーの上乗せ係数 (custom-catalog exhaustAudioScale)。
+// 省略時は全て1で従来の音と完全一致する。
+export function audioParams(kmh, gas, exhaust = null) {
   const v = Math.abs(kmh);
   const rpm = rpmNorm(v, gas);
   const windT = clamp((v - 20) / 115, 0, 1);
+  const ex = exhaust || { hz: 1, filterHz: 1, engGain: 1 };
   return {
     rpm,
-    hz: 42 + rpm * 165,
-    filterHz: 420 + rpm * 2400 + (gas ? 500 : 0),
-    engGain: 0.10 + rpm * 0.16 + (gas ? 0.05 : 0),
+    hz: (42 + rpm * 165) * ex.hz,
+    filterHz: (420 + rpm * 2400 + (gas ? 500 : 0)) * ex.filterHz,
+    engGain: (0.10 + rpm * 0.16 + (gas ? 0.05 : 0)) * ex.engGain,
     windGain: windT ** 1.6 * 0.24,
     windHz: 380 + v * 7,
   };
@@ -164,6 +167,7 @@ export function createEngineAudio() {
   let ctx = null, master, engOsc, engOsc2, engGain, engFilter, windGain, windFilter, muted = false, started = false;
   let rainLowGain, rainHighGain, rainLowFilter, rainHighFilter, rainIntensity = 0, noiseBuf = null, lastLandingAt = -1;
   let lastGear = 0, shiftUntil = 0; // 変速の瞬間に一瞬だけ回転と音量を落とす
+  let exhaustScale = null; // Phase 4マフラー (null=純正の音)
   // 環境音の状態。env は main.js が場所・時刻・天候から渡す
   let ambEnabled = true;
   let ambEnv = { hour: 12, weather: 'clear', urban: 0.4, waterDist: Infinity };
@@ -394,6 +398,9 @@ export function createEngineAudio() {
       return this.state;
     },
     setRain(intensity) { rainIntensity = clamp(intensity || 0, 0, 1); applyRain(0); },
+    // Phase 4: マフラー交換でエンジン音を変える (係数はcustom側で決める)
+    setExhaust(scale) { exhaustScale = scale && scale.level > 0 ? scale : null; },
+    get exhaustLevel() { return exhaustScale?.level || 0; },
     get rainIntensity() { return rainIntensity; },
     // 環境音: 場所・時刻・天候を渡す（main.js が約0.5秒ごとに更新）
     setAmbient(env = {}) { ambEnv = { ...ambEnv, ...env }; },
@@ -437,9 +444,9 @@ export function createEngineAudio() {
       const t = ctx.currentTime;
       if (gear !== lastGear) { if (gas && gear > lastGear) shiftUntil = t + 0.16; lastGear = gear; }
       const shifting = t < shiftUntil;
-      const p = audioParams(kmh, gas);
+      const p = audioParams(kmh, gas, exhaustScale);
       const rpm = p.rpm * (shifting ? 0.86 : 1);
-      const hz = 42 + rpm * 165; // アイドル〜高回転の基本周波数（推定の演出値）
+      const hz = (42 + rpm * 165) * (exhaustScale?.hz || 1); // アイドル〜高回転の基本周波数（推定の演出値）
       engOsc.frequency.setTargetAtTime(hz, t, 0.045);
       engOsc2.frequency.setTargetAtTime(hz * 0.5, t, 0.045);
       engFilter.frequency.setTargetAtTime(p.filterHz, t, 0.06);

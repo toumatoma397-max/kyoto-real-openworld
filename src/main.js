@@ -18,8 +18,8 @@ import { buildTunnelShell, createTunnelLoader } from './tunnel.js?v=bridge3';
 import { buildCrossings, createCrossingLoader } from './crossing.js?v=crossing1';
 import { createBike } from './bike.js?v=garagefix1';
 import { CAR_OPTIONS, BIKE_OPTIONS, VEHICLE_CREDITS, resolveCarId, resolveBikeId,
-  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=bikefix2';
-import * as VEHICLES_NS from './vehicles.js?v=bikefix2';
+  carLabel, createCarModel, createZx6rBike } from './vehicles.js?v=phase4';
+import * as VEHICLES_NS from './vehicles.js?v=phase4';
 // KMB4バイク一般化 (分担B契約): createKmbBike(pc,app,leanParent,root,id) /
 // isKmbBike(id)。未着地の間は zx6r 専用実装へフォールバックし、
 // 名前付きimport欠落でモジュール全体が落ちないよう namespace 経由で取る。
@@ -27,23 +27,27 @@ const createKmbBike = VEHICLES_NS.createKmbBike
   || ((pc_, app_, lean, root, id) => createZx6rBike(pc_, app_, lean, root));
 const isKmbBike = VEHICLES_NS.isKmbBike || ((id) => id === 'zx6r');
 import { createGtr, GTR_PARK } from './gtr.js?v=garagefix1'; // GT-R 駐車配置＋姿勢API (src/gtr.js)
-import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=carphys2';
+import { createCarPhysics, createRideSwitch, CAR } from './car.js?v=phase4';
 import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
-import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=phase3';
+import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=phase4';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
-import { createGarageUI } from './garage/garage-ui.js?v=phase3';
+import { createGarageUI } from './garage/garage-ui.js?v=phase4';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
-import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=phase3';
-import { createGameState, formatMoney } from './core/game-state.js?v=phase3';
+import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=phase4';
+import { createGameState, formatMoney } from './core/game-state.js?v=phase4';
+import { createCustomUI } from './custom/custom-ui.js?v=phase4';
+import { applyCustomVisual } from './custom/custom-apply.js?v=phase4';
+import { tuneCarParams, tuneBikeParams, exhaustAudioScale, customSummary }
+  from './custom/custom-catalog.js?v=phase4';
 import { canUseVehicle, accessDeniedMessage, firstOwnedModel }
   from './vehicles/vehicle-access.js?v=phase3';
-import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=carphys2';
+import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=phase4';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
 import { lightingFor, nextPreset, TIME_PRESETS, WEATHER_PRESETS, TIME_LABELS, WEATHER_LABELS, fogEndCombined, HEADLIGHT_BEAM } from './timeweather.js?v=stage10';
@@ -51,9 +55,9 @@ import { createMinimap } from './minimap.js?v=batch1';
 import { createBigMap, destinationBearing, formatDistance, hasArrived } from './bigmap.js?v=batch1';
 import { createOrbit, orbitDistance } from './camera-orbit.js?v=batch2';
 import { updateWetness, wetMaterialParams, wetFrictionScale } from './wetness.js?v=batch1';
-import { createPhysics, createLegacyPhysics } from './physics.js?v=vehsp1';
+import { createPhysics, createLegacyPhysics, PHYS } from './physics.js?v=phase4';
 import { createExhaust } from './exhaust.js?v=exhaust1';
-import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=audiofix2';
+import { createSpeedFx, createEngineAudio, counterSteerDeg, rainIntensityForWeather, gearForKmh } from './speedfx.js?v=phase4';
 import { urbanFactor, nearestWaterDistance } from './ambient.js?v=ambient1';
 import { createMotionBlur } from './motionblur.js?v=whitefix1';
 import { createPlaceLookup } from './place.js?v=placewarp1';
@@ -126,11 +130,57 @@ function gateVehicle(modelId) {
   if (!r.ok) showToast(accessDeniedMessage(modelId));
   return r.ok;
 }
+// ---- Phase 4 カスタマイズ反映 ----
+// モデルは非同期読込のため、部品がそろうまで再適用する。
+// 素材は個体ごとに複製してから変更する (custom-apply.js)。
+let lastCatalogPreview = null; // {entity, kind, id}
+function watchCustom(entity, kind, modelId) {
+  if (!entity) return;
+  let lastCount = -1, stable = 0, tries = 0;
+  const tick = () => {
+    if (tries > 0 && !entity.parent) return; // 破棄済み
+    const r = applyCustomVisual(pc, entity,
+      gameState?.customOfModel(modelId), kind);
+    if (r.instances === lastCount) stable++;
+    else { stable = 0; lastCount = r.instances; }
+    tries++;
+    if (stable < 2 && tries < 40) setTimeout(tick, 500);
+  };
+  tick();
+}
+function refreshCustomVisuals(modelId = null) {
+  for (const [id, m] of carModels)
+    if (!modelId || id === modelId) watchCustom(m.entity, 'car', id);
+  if (!modelId || modelId === 'meshy') watchCustom(body, 'bike', 'meshy');
+  for (const [id, entry] of kmbBikeModels)
+    if (!modelId || id === modelId) watchCustom(entry.holders[0], 'bike', id);
+  for (const [uid, disp] of garageModels) {
+    const bay = currentGarageBays.find((b) => b.uid === uid);
+    if (bay && (!modelId || bay.id === modelId))
+      watchCustom(disp.entity, bay.kind, bay.id);
+  }
+  if (lastCatalogPreview && vehicleCatalog.isOpen
+    && (!modelId || lastCatalogPreview.id === modelId))
+    watchCustom(lastCatalogPreview.entity,
+      lastCatalogPreview.kind, lastCatalogPreview.id);
+}
+function refreshExhaust() {
+  const id = inCar() ? carId : bikeId;
+  const level = gameState?.customOfModel(id)?.exhaust || 0;
+  engineAudio.setExhaust(exhaustAudioScale(level));
+}
+function refreshCustomAll(modelId = null) {
+  refreshCustomVisuals(modelId);
+  applyCarSpec(carId);
+  applyBikeSpec(bikeId);
+  refreshExhaust();
+}
 createGameState().then((gs) => {
   gameState = gs;
   refreshPlayerUI();
   refreshGarageOccupants(); // 所有車両だけを駐車場へ並べ直す
   applyOwnershipStart(); // Phase 3: 未所有車両に乗った開始状態を是正
+  refreshCustomAll(); // Phase 4: 保存済みカスタムを見た目・物理・音へ反映
 }).catch(() => { walletEl.textContent = 'セーブ読込失敗'; });
 // 離脱時に保存 (自動保存は15秒周期。iOSでタブが落ちても統計を残す)
 addEventListener('pagehide', () => { gameState?.saveNow(); });
@@ -789,6 +839,8 @@ function switchBike(id, opts = {}) {
     (entry) => { entry.model.setVisible(false);
       queueModelDispose(entry.holders[1]); return entry.holders[0]; });
   gameState?.noteCurrentModel(id); // 所有バイクなら現在車両を合わせる
+  refreshCustomVisuals(id); // Phase 4: カスタム見た目
+  refreshExhaust();
   refreshGarageOccupants();
   try { localStorage.setItem('kr-bike-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 徒歩/車運転中は選択バイクを現在地近くへ出す
@@ -838,6 +890,8 @@ function switchCar(id, opts = {}) {
   gameState?.noteCurrentModel(id); // 所有車なら現在車両を合わせる
   refreshGarageOccupants();
   applyCarSpec(id);
+  refreshCustomVisuals(id); // Phase 4: カスタム見た目
+  refreshExhaust();
   try { localStorage.setItem('kr-car-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 乗車中でなければ選択車を現在地近くへ呼び出す
   if (opts.summon && !inCar()) summonCar();
@@ -913,6 +967,7 @@ function updateGarage(dt) {
     if (showUids.has(bay.uid) && !disp) {
       disp = createGarageDisplay(bay);
       garageModels.set(bay.uid, disp);
+      watchCustom(disp.entity, bay.kind, bay.id); // Phase 4
     }
     if (showUids.has(bay.uid)) lruTouch(garageModels, bay.uid);
     if (disp) {
@@ -1145,7 +1200,12 @@ document.getElementById('perfreset').addEventListener('click', () => { perf.rese
 let heading = -17.4;    // 度。0=北(-Z)。開始道路（駅南口T字路から南へ延びる道）の北向きに合わせる
 const LEGACY_PHYS = new URLSearchParams(location.search).get('phys') === 'legacy';
 const phys = LEGACY_PHYS ? createLegacyPhysics() : createPhysics(bikeId); // 剛体物理（?phys=legacyで旧物理へ退避）
-applyBikeSpec = (id) => { if (phys.setSpec) phys.setSpec(id); };
+applyBikeSpec = (id) => {
+  if (!phys.setSpec) return;
+  const base = { ...PHYS, topSpeedMs: 44, powerFadeTopMs: 50,
+    ...deriveBikeParams(id) };
+  phys.setSpec(tuneBikeParams(base, gameState?.customOfModel(id)));
+};
 let speed = 0;          // m/s（phys.state.speed の写し）
 let gasNow = false;
 createExhaust(pc, app, bikeModel.sprung, camera, () => ({
@@ -1416,6 +1476,8 @@ const vehicleCatalog = createVehicleCatalog({
       m.entity.setLocalPosition(0, 0, 0);
       m.entity.setLocalEulerAngles(0, 0, 0);
       m.setLights(0.7, false);
+      lastCatalogPreview = { entity: m.entity, kind, id };
+      watchCustom(m.entity, kind, id); // Phase 4: 所有車両はカスタム反映
       return m;
     }
     const root = new pc.Entity(`catalog-bike-${id}`);
@@ -1425,7 +1487,16 @@ const vehicleCatalog = createVehicleCatalog({
     const m = isKmbBike(id)
       ? createKmbBike(pc, app, lean, root, id) : createBike(pc, app, lean, root);
     m.setLights(0.7, false);
+    lastCatalogPreview = { entity: root, kind, id };
+    watchCustom(root, kind, id); // Phase 4: 所有車両はカスタム反映
     return m;
+  },
+  // Phase 4: 所有車両のカスタマイズを開く (未所有はボタンが出ない)
+  onCustom(kind, id) {
+    const v = gameState?.ownedVehicles().find((x) => x.modelId === id);
+    if (!v) { showToast('未所有車両はカスタムできません（購入後に可能です）'); return; }
+    customUI.open({ uid: v.uid, modelId: id, kind,
+      label: garageLabels[id] || id });
   },
   onRide(kind, id) {
     // 乗車切替。最後に乗っていた車両の保存は switchCar/switchBike が行う
@@ -1458,6 +1529,7 @@ const garageUI = createGarageUI({
             ['保管先', 'ワールドタワー駐車場（マイガレージ）'],
             ['取得日', v.acquiredAt
               ? new Date(v.acquiredAt).toLocaleDateString('ja-JP') : '不明'],
+            ['カスタム', customSummary(v.custom)],
           ],
         };
       }),
@@ -1480,6 +1552,52 @@ const garageUI = createGarageUI({
     gameState?.saveNow();
   },
   onWarp() { warpToGarage(); },
+  // Phase 4: 所有車両のカスタマイズ (マイガレージから)
+  onCustom(item) {
+    customUI.open({ uid: item.uid, modelId: item.id, kind: item.kind,
+      label: item.label });
+  },
+});
+// カスタマイズUI (Phase 4)。支払い・保存は gameState 経由、
+// 反映は見た目 (カタログ/ガレージ/乗車中)・物理チューン・マフラー音。
+const customUI = createCustomUI({
+  getState(uid) {
+    if (!gameState) return null;
+    const custom = gameState.customOf(uid);
+    return custom ? { custom, money: gameState.money } : null;
+  },
+  onApply(uid, patch) {
+    if (!gameState) return { ok: false, reason: 'loading' };
+    const r = gameState.applyCustom(uid, patch);
+    if (r.ok) {
+      refreshCustomAll(r.vehicle.modelId);
+      refreshVehicleUI();
+      vehicleCatalog.refresh();
+      garageUI.refresh();
+      gameState.saveNow();
+    }
+    return r;
+  },
+  onReset(uid) {
+    if (!gameState) return { ok: false, reason: 'loading' };
+    const r = gameState.resetCustom(uid);
+    if (r.ok) {
+      refreshCustomAll(r.vehicle.modelId);
+      refreshVehicleUI();
+      vehicleCatalog.refresh();
+      garageUI.refresh();
+      gameState.saveNow();
+    }
+    return r;
+  },
+  // 選択中の仮プレビュー (カタログ表示中のみ。確定前は保存しない)
+  onPreview(custom, target) {
+    if (!lastCatalogPreview || !vehicleCatalog.isOpen) return;
+    if (lastCatalogPreview.id !== target.modelId) return;
+    applyCustomVisual(pc, lastCatalogPreview.entity,
+      custom ?? gameState?.customOfModel(target.modelId),
+      lastCatalogPreview.kind);
+  },
 });
 {
   const section = document.createElement('div');
@@ -1654,7 +1772,10 @@ const camPos = new pc.Vec3(-5.7, 3, 12.3); // 開始位置の後方（南側）
 // ---- バイク⇔GT-R乗り換え ----
 // pos/heading/speed は「今乗っている車両」の状態。降りた車両は駐車位置に残る。
 const carPhys = createCarPhysics(carId); // 選択車種の実データ物理
-applyCarSpec = (id) => carPhys.setSpec(id);
+applyCarSpec = (id) => {
+  const base = { ...CAR, ...deriveCarParams(id) };
+  carPhys.setSpec(tuneCarParams(base, gameState?.customOfModel(id)));
+};
 const ride = createRideSwitch(
   { x: pos.x, z: pos.z, y: pos.y, heading },
   { x: GTR_PARK.x, z: GTR_PARK.z, y: 0, heading: GTR_PARK.headingDeg });
@@ -1683,6 +1804,7 @@ function boardCar() {
     (x, z, refY) => world.heightAt(x, z, refY));
   speed = 0;
   walkMode = false; person.setMode('hidden');
+  refreshExhaust(); // Phase 4: 車のマフラー音へ
   snapCameraBehind(9.8, 2.9);
   updateRideButton(true);
   return true;
@@ -1702,6 +1824,7 @@ function alightCar() {
   parkBikeVisual();
   speed = 0;
   person.setMode('ride');
+  refreshExhaust(); // Phase 4: バイクのマフラー音へ
   snapCameraBehind(5.76, 1.935);
   updateRideButton(true);
   return true;

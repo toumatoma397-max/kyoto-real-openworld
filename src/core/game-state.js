@@ -1,13 +1,15 @@
 // ゲーム状態の窓口 (Phase 1)。プレイヤーデータ・経済・所有・統計・
 // セーブを束ね、main.js / catalog.js はここ経由で触る。
 // 物理・操作・カメラには関与しない。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase4';
 import { createSaveManager } from './save-manager.js?v=phase3';
 import { recordDriving } from './player-data.js?v=phase3';
 import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase3';
 import { addOwnedVehicle, removeOwnedVehicle, findOwnedByModel,
   isModelOwned, ownedCount } from '../vehicles/vehicle-ownership.js?v=phase3';
 import { priceOf, sellPriceOf } from '../economy/vehicle-prices.js?v=phase3';
+import { planCustomChange, planCustomReset, normalizeCustom }
+  from '../custom/custom-catalog.js?v=phase4';
 
 export const formatMoney = (yen) => `¥${Math.round(yen).toLocaleString('ja-JP')}`;
 
@@ -120,6 +122,50 @@ export async function createGameState(opts = {}) {
       }
       dirty = true;
       return { ok: true, vehicle: owned, price, balance: player.money };
+    },
+    // Phase 4カスタマイズ: 所有車両個体ごとに保存。費用は所持金から
+    // 支払い、残高不足は拒否 (カスタムも残高も変えない)。
+    // 取引履歴へ記録する。未所有・不正値は拒否。
+    customOf(uid) {
+      const v = player.vehicles.find((x) => x.uid === uid && x.owned);
+      return v ? normalizeCustom(v.custom) : null;
+    },
+    customOfModel(modelId) {
+      const v = findOwnedByModel(player, modelId);
+      return v ? normalizeCustom(v.custom) : null;
+    },
+    applyCustom(uid, patch, o = {}) {
+      const v = player.vehicles.find((x) => x.uid === uid && x.owned);
+      if (!v) return { ok: false, reason: 'not-owned' };
+      const kind = v.category === 'MOTORCYCLE' ? 'bike' : 'car';
+      const plan = planCustomChange(v.custom, patch, kind);
+      if (!plan.ok) return plan;
+      if (plan.cost === 0) return { ok: false, reason: 'no-change' };
+      const paid = spendMoney(player, plan.cost,
+        { ...o, reason: o.reason || `custom:${v.modelId}` });
+      if (!paid.ok) return paid;
+      v.custom = plan.custom;
+      // ボディ色は所有レコードの color 欄にも写す (Phase 1の塗装欄)
+      v.color = plan.custom.bodyColor;
+      dirty = true;
+      return { ok: true, vehicle: v, custom: plan.custom,
+        cost: plan.cost, balance: player.money };
+    },
+    // 純正復元 (有料。既に純正なら費用なしで変更なし)
+    resetCustom(uid, o = {}) {
+      const v = player.vehicles.find((x) => x.uid === uid && x.owned);
+      if (!v) return { ok: false, reason: 'not-owned' };
+      const kind = v.category === 'MOTORCYCLE' ? 'bike' : 'car';
+      const plan = planCustomReset(v.custom, kind);
+      if (plan.cost === 0) return { ok: false, reason: 'no-change' };
+      const paid = spendMoney(player, plan.cost,
+        { ...o, reason: o.reason || `custom-reset:${v.modelId}` });
+      if (!paid.ok) return paid;
+      v.custom = plan.custom;
+      v.color = null;
+      dirty = true;
+      return { ok: true, vehicle: v, custom: plan.custom,
+        cost: plan.cost, balance: player.money };
     },
     recordDriving(sample) {
       recordDriving(player, sample);
