@@ -34,14 +34,16 @@ export function gtrVariant(params) {
   const v = params?.get('gtr');
   return ['mid', 'full', 'off'].includes(v) ? v : 'light';
 }
-// モデル差し替え用レジストリ。第二候補 Ciasny「Nissan GTR R35」(Sketchfab, CC BY,
-// 566,557面, 2017後期型) はダウンロードにアカウント必須で、透摩は年齢制限のため
-// アカウントを作れず現時点では未入手。回避策は使わない。入手できたら同じ補正
-// パイプライン (減面・車輪切り分け・黒化・12部品KMB3化) を通して
-// assets/gtr-ciasny-<variant>.bin.gz.b64 等を置くだけで ?gtr=ciasny で切り替わる。
+// モデル差し替え用レジストリ。第二候補 Ciasny「Nissan GTR R35」(Sketchfab,
+// CC BY 4.0, 2017後期型) は透摩がログインして入手し、ciasny1で統合した。
+// 透摩指示「軽くせずにね」「黒で」: 減面なし原寸566,475面のまま、ボディだけ黒、
+// 車輪切り分けのみ (tools/gtr_ciasny_pack.py)。既定はMeshyのまま。
+// ?gtr=ciasny で切替 (原寸のみなので light/mid指定でも full を読む)。
 export const GTR_MODELS = {
   meshy: { label: 'Meshy生成 2011 DBA', available: true, prefix: 'gtr-r35' },
-  ciasny: { label: 'Ciasny 2017後期型 (Sketchfab CC BY)', available: false, prefix: 'gtr-ciasny' },
+  ciasny: { label: 'Ciasny 2017後期型 (Sketchfab CC BY)', available: true, prefix: 'gtr-ciasny',
+    fullOnly: true, binParts: 4, skipLiner: true, neutralMats: true,
+    axles: { front: { x: 0.873, y: 0.385, z: -1.403 }, rear: { x: 0.873, y: 0.385, z: 1.461 } } },
 };
 export function gtrModel(params) {
   const v = params?.get('gtrmodel') || params?.get('gtr');
@@ -185,12 +187,15 @@ export function createGtr(pc, app, parent) {
   root.addChild(shadow);
 
   // 既定は軽量版(29,998面)。?gtr=mid は約10万面、?gtr=full は原寸142,446面。
-  // アセットはバイクと同じくbase64テキストで置き、ここで復号する。
-  const prefix = GTR_MODELS[model].prefix;
-  const binUrls = variant === 'full'
-    ? [0, 1].map((i) => new URL(`../assets/${prefix}-full.bin.gz.b64.part0${i}?v=gtr1`, import.meta.url))
-    : [new URL(`../assets/${prefix}-${variant}.bin.gz.b64?v=gtr1`, import.meta.url)];
-  const texUrl = new URL(`../assets/${prefix}-tex-${variant}.jpg.b64?v=gtr1`, import.meta.url);
+  // Ciasny版は減面なし原寸566,475面のみ (fullOnly)。アセットはbase64テキスト。
+  const spec = GTR_MODELS[model];
+  const prefix = spec.prefix;
+  const loadVariant = spec.fullOnly ? 'full' : variant;
+  const binUrls = loadVariant === 'full'
+    ? Array.from({ length: spec.binParts || 2 },
+        (_, i) => new URL(`../assets/${prefix}-full.bin.gz.b64.part0${i}?v=ciasny1`, import.meta.url))
+    : [new URL(`../assets/${prefix}-${loadVariant}.bin.gz.b64?v=ciasny1`, import.meta.url)];
+  const texUrl = new URL(`../assets/${prefix}-tex-${loadVariant}.jpg.b64?v=ciasny1`, import.meta.url);
   const fetchB64 = (urls) => Promise.all([].concat(urls).map((url) => fetch(url).then((r) => {
     if (!r.ok) throw new Error(`asset ${r.status}`);
     return r.text();
@@ -213,7 +218,10 @@ export function createGtr(pc, app, parent) {
       img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     })),
   ]).then(([buffer, img]) => {
-    const { parts } = fixParts(parseMeshyBike(buffer), GTR_LAYOUT);
+    // Ciasny版のタイヤは元から閉じた形状なので裏打ち芯 (meshfix) は入れない
+    const { parts } = spec.skipLiner
+      ? { parts: parseMeshyBike(buffer) }
+      : fixParts(parseMeshyBike(buffer), GTR_LAYOUT);
     if (parts.length !== GTR_PART_COUNT) throw new Error(`gtr parts ${parts.length}`);
     const texture = new pc.Texture(app.graphicsDevice, {
       format: pc.PIXELFORMAT_SRGBA8, mipmaps: true, anisotropy: 4, flipY: false,
@@ -227,10 +235,12 @@ export function createGtr(pc, app, parent) {
       return m;
     };
     // 黒メタリック塗装は反射を抑えて真っ黒に潰れないように。タイヤは艶なし黒ゴム (透けない)
-    const bodyMat = mkMat({ diffuse: new pc.Color(0.98, 0.98, 0.98), metalness: 0.08, gloss: 0.58 });
+    // Ciasny版は素材色をテクスチャ側に持つので diffuse で暗くしない
+    const nd = spec.neutralMats ? 1 : null;
+    const bodyMat = mkMat({ diffuse: new pc.Color(nd ?? 0.98, nd ?? 0.98, nd ?? 0.98), metalness: 0.08, gloss: 0.58 });
     bodyMat.envMapIntensity = 0.4; bodyMat.update();
-    const trimMat = mkMat({ diffuse: new pc.Color(0.30, 0.30, 0.33), metalness: 0.3, gloss: 0.5 });
-    const rimMat = mkMat({ diffuse: new pc.Color(0.20, 0.21, 0.26), metalness: 0.65, gloss: 0.62 });
+    const trimMat = mkMat({ diffuse: new pc.Color(nd ?? 0.30, nd ?? 0.30, nd ?? 0.33), metalness: 0.3, gloss: 0.5 });
+    const rimMat = mkMat({ diffuse: new pc.Color(nd ?? 0.20, nd ?? 0.21, nd ?? 0.26), metalness: 0.65, gloss: 0.62 });
     rimMat.envMapIntensity = 0.5; rimMat.update();
     const tireMat = mkMat({ diffuseMap: null, diffuse: new pc.Color(0.09, 0.09, 0.095), metalness: 0, gloss: 0.22 });
     tireMat.envMapIntensity = 0.1; tireMat.update();
@@ -263,7 +273,8 @@ export function createGtr(pc, app, parent) {
     const frontSides = [[-1, 2, 4, 5], [1, 3, 6, 7]]; // [左右符号, steer, tire, rim]
     for (const [side, steerIdx, tireIdx, rimIdx] of frontSides) {
       const pivot = new pc.Entity(side < 0 ? 'gtrSteerFL' : 'gtrSteerFR');
-      pivot.setLocalPosition(side * GTR_AXLES.front.x, GTR_AXLES.front.y, GTR_AXLES.front.z);
+      const axF = spec.axles?.front || GTR_AXLES.front;
+      pivot.setLocalPosition(side * axF.x, axF.y, axF.z);
       pivot.setLocalEulerAngles(0, pose.steerDeg, 0);
       steerPivots.push(pivot);
       root.addChild(pivot);
@@ -279,7 +290,8 @@ export function createGtr(pc, app, parent) {
     const rearSides = [[-1, 8, 9], [1, 10, 11]];
     for (const [side, tireIdx, rimIdx] of rearSides) {
       const spin = new pc.Entity(side < 0 ? 'gtrSpinRL' : 'gtrSpinRR');
-      spin.setLocalPosition(side * GTR_AXLES.rear.x, GTR_AXLES.rear.y, GTR_AXLES.rear.z);
+      const axR = spec.axles?.rear || GTR_AXLES.rear;
+      spin.setLocalPosition(side * axR.x, axR.y, axR.z);
       spin.setLocalEulerAngles(pose.spinDeg, 0, 0);
       spinPivots.push(spin);
       root.addChild(spin);

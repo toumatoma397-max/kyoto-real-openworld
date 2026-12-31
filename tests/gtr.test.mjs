@@ -62,9 +62,28 @@ assert.equal(gtrVariant(q('gtr=ciasny')), 'light');
 assert.equal(gtrModel(q('')), 'meshy');
 assert.equal(gtrModel(q('gtr=ciasny')), 'ciasny');
 assert.equal(gtrModel(q('gtrmodel=ciasny&gtr=mid')), 'ciasny');
-// 第二候補Ciasnyは未入手 (アカウント必須・年齢制限)。入手まではMeshyへフォールバック
-assert.equal(GTR_MODELS.ciasny.available, false);
+// 第二候補Ciasny (ciasny1): 透摩が入手し統合済み。減面なし原寸566,475面・黒ボディ
+assert.equal(GTR_MODELS.ciasny.available, true);
 assert.equal(GTR_MODELS.meshy.available, true);
+{
+  const b64 = [0, 1, 2, 3].map((i) =>
+    fs.readFileSync(new URL(`../assets/gtr-ciasny-full.bin.gz.b64.part0${i}`, import.meta.url), 'utf8')).join('');
+  const buf = zlib.gunzipSync(Buffer.from(b64.replace(/\s/g, ''), 'base64'));
+  const cp = parseMeshyBike(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  assert.equal(cp.length, GTR_PART_COUNT, 'ciasny 12 parts');
+  assert.equal(cp.reduce((s, p) => s + p.indices.length / 3, 0), 566475, 'ciasny full tris (no decimation)');
+  for (const p of cp) assert(p.positions.every(Number.isFinite), 'ciasny finite');
+  const cb = bounds([cp[0], cp[1]]);
+  assert(cb.lo[2] < -2.3 && cb.hi[2] > 2.4, `ciasny length ${cb.hi[2] - cb.lo[2]}`);
+  assert(Math.abs(cb.hi[1] - 1.415) < 0.02, `ciasny height ${cb.hi[1]}`);
+  // 車輪が4輪とも切り分けられ、タイヤ下端が接地面付近
+  for (const t of [4, 6, 8, 10]) {
+    const wb = bounds([cp[t]]);
+    assert(wb.hi[2] - wb.lo[2] > 0.7, 'tire diameter');
+    assert(Math.abs((GTR_MODELS.ciasny.axles.front.y + wb.lo[1])) < 0.02, 'tire ground');
+  }
+  console.log('ciasny gtr ok');
+}
 console.log('gtr.test.mjs OK');
 
 // ライト(lampface1): スポット位置は実測した元ヘッドライト面（重心z-1.88・y0.61）

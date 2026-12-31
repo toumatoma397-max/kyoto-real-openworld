@@ -1250,3 +1250,14 @@ bridge2.patch統合。src/bridges.js新設（橋の下部構造: 橋脚・橋台
 立てない。world.jsはbuildBridges/bridgeChainsをimportし、従来の道路橋のみの
 橋脚生成を置換。tests/bridges.test.mjs追加、collisionテスト更新。
 版数 ?v=bridge2（northfinalaudiofix2の次）。npm test全通過。実機確認は透摩待ち。
+
+## Ciasny GT-R統合 ciasny1（2026-12-31、実機未確認）
+
+透摩がSketchfabにログインして入手した第二候補 Ciasny「Nissan GTR R35」
+（CC BY 4.0、2017後期型、原寸39MB）を統合。透摩指示「そのままで実装して」
+「軽くせずにね」「黒で」により、減面なし原寸566,475面のまま、ボディだけ黒、
+変更は操舵・回転のための車輪切り分けのみ（tools/gtr_ciasny_pack.py）。
+既定はMeshy版のまま、`?gtr=ciasny` で切替（原寸のみ、追加読み込み約6.6MB）。
+全長4.85m・全高1.42m・ミラー含む全幅2.11mとMeshy版より一回り大きい。
+566k面は京都駅窓全体（約74万面）に匹敵するため、iPhoneではFPS低下の可能性が高い。
+出典行にCiasny CC BYを追加。npm test全通過。実機確認は透摩待ち。
