@@ -51,7 +51,7 @@ assert.ok(main.includes("localStorage.setItem('kr-bike-model', id)"), 'last bike
 assert.ok(main.includes('駐車場へ行く（車両を引き出す）'), 'garage retained');
 assert.ok(main.includes('選択中の車を呼び出す') && main.includes('選択中のバイクを呼び出す'), 'summon retained');
 assert.ok(main.includes('クレジット（出典一覧）'), 'credits retained');
-assert.ok(index.includes('main.js?v=phase1'), 'cache bust');
+assert.ok(index.includes('main.js?v=phase2'), 'cache bust');
 // garagefix1: 共有プリミティブメッシュ (接地影plane等) は破棄しない
 {
   const destroyed = [];

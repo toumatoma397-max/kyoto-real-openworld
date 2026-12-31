@@ -2,9 +2,9 @@
 // localStorage、それも無ければメモリ (保存は効かないが起動はする)。
 // 保存時は直前のデータをバックアップへ退避し、読込で壊れていたら
 // 元データを破損退避キーへ移して初期データで起動する。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase1';
-import { createInitialPlayerData } from './player-data.js?v=phase1';
-import { parsePlayerData } from './data-migration.js?v=phase1';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase2';
+import { createInitialPlayerData } from './player-data.js?v=phase2';
+import { parsePlayerData } from './data-migration.js?v=phase2';
 
 const KEYS = {
   main: 'main', backup: 'backup', corrupt: 'corrupt',

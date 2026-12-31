@@ -25,13 +25,15 @@ import { createMultiplayer, sanitizeName, MULTI } from './multi.js?v=multifix1';
 import { createPerson, stepWalkSpeed } from './person.js?v=person1';
 import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTexture,
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
-import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=garagefix1';
+import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=phase2';
+import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase2';
+import { createGarageUI } from './garage/garage-ui.js?v=phase2';
 import { CREDIT_GROUPS } from './credits.js?v=garage1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
-import { createVehicleCatalog } from './catalog.js?v=phase1';
-import { createGameState, formatMoney } from './core/game-state.js?v=phase1';
+import { createVehicleCatalog, formatSpecs } from './catalog.js?v=phase2';
+import { createGameState, formatMoney } from './core/game-state.js?v=phase2';
 import { VEHICLE_SPECS, BIKE_SPECS } from './vehicle-specs.js?v=carphys2';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
@@ -86,6 +88,7 @@ app.scene.fog.end = 6500;
 // 乗車を止めない (購入はPhase 2販売店)。表示上は未所有と明示する。
 let gameState = null;
 let refreshPlayerUI = () => {};
+let refreshGarageOccupants = () => {}; // Phase 2ガレージ表示の更新 (後で実体)
 const walletEl = document.createElement('div');
 walletEl.id = 'walletHud';
 walletEl.style.cssText = 'position:fixed;z-index:14;top:calc(env(safe-area-inset-top) + 66px);'
@@ -96,6 +99,7 @@ document.body.appendChild(walletEl);
 createGameState().then((gs) => {
   gameState = gs;
   refreshPlayerUI();
+  refreshGarageOccupants(); // 所有車両だけを駐車場へ並べ直す
 }).catch(() => { walletEl.textContent = 'セーブ読込失敗'; });
 // 離脱時に保存 (自動保存は15秒周期。iOSでタブが落ちても統計を残す)
 addEventListener('pagehide', () => { gameState?.saveNow(); });
@@ -694,6 +698,7 @@ function switchBike(id, opts = {}) {
   meshyBike.setVisible(id !== 'zx6r');
   zx6rBike?.setVisible(id === 'zx6r');
   gameState?.noteCurrentModel(id); // 所有バイクなら現在車両を合わせる
+  refreshGarageOccupants();
   try { localStorage.setItem('kr-bike-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 徒歩/車運転中は選択バイクを現在地近くへ出す
   if (opts.summon && (walkMode || inCar())) summonBike();
@@ -734,6 +739,7 @@ function switchCar(id, opts = {}) {
   gtr = next;
   carId = id;
   gameState?.noteCurrentModel(id); // 所有車なら現在車両を合わせる
+  refreshGarageOccupants();
   applyCarSpec(id);
   try { localStorage.setItem('kr-car-model', id); } catch { /* 保存できなくても切替は効く */ }
   // 設定選択はどこでも有効: 乗車中でなければ選択車を現在地近くへ呼び出す
@@ -741,17 +747,34 @@ function switchCar(id, opts = {}) {
   updateRideButton(true);
 }
 
-// ---- GTA風駐車場ガレージ (garage1) ----
-// 実在駐車場に全車両を並べ、近づいて引き出す。遠くはシルエット+名札、
-// 近い車両だけ実モデル表示 (全車原寸同時表示は約270万面で重すぎるため)。
+// ---- 大型ガレージ (garage1 + Phase 2) ----
+// 実在ワールドタワー駐車場に所有車両だけを並べ、近づいて引き出す。
+// 未所有は並ばない。区画15面を超える所有はページングで切り替える
+// (容量60台・51台以上対応)。遠くはシルエット+名札、近い車両だけ
+// 実モデル表示 (全車原寸同時表示は重すぎるため既存LOD方針を維持)。
 // 設定選択+どこでも呼び出しも併用する (駐車場固定にしない)。
 const garageLabels = Object.fromEntries([
   ...CAR_OPTIONS.map((o) => [o.id, o.label]),
   ...BIKE_OPTIONS.map((o) => [o.id, o.label]),
 ]);
 const garage = buildGarage(pc, app, garageLabels, null);
-const garageModels = new Map(); // bayId -> {entity, setVisible} 実モデル表示用
+const garageModels = new Map(); // uid -> {entity, model, kind} 実モデル表示用
 let garageTimer = 0;
+let garagePage = 0; // 表示中ページ (マイガレージUIと連動)
+let currentGarageBays = []; // 現在ページの区画割り当て (assignBays結果)
+refreshGarageOccupants = () => {
+  // 読込前は初期所有GT-Rだけを暫定表示 (読込後に所有一覧へ差し替え)
+  const owned = gameState ? gameState.ownedVehicles()
+    : [{ uid: 'provisional-gtr', modelId: 'gtr-ciasny', owned: true, acquiredAt: 0 }];
+  const page = paginateOwned(owned, garagePage, GARAGE_BAYS.length);
+  garagePage = page.page;
+  currentGarageBays = assignBays(page.items, GARAGE_BAYS, {
+    currentVehicleUid: gameState?.player.currentVehicleUid
+      || (gameState ? null : 'provisional-gtr'),
+  });
+  garage.setOccupants(currentGarageBays);
+};
+refreshGarageOccupants();
 function createGarageDisplay(bay) {
   if (bay.kind === 'car') {
     const m = bay.id === 'gtr-ciasny' ? createGtr(pc, app, app.root, { model: 'ciasny' })
@@ -775,23 +798,40 @@ function updateGarage(dt) {
   if (garageTimer < 0.4 || !world) return;
   garageTimer = 0;
   const nearLot = Math.hypot(pos.x - 25, pos.z - GARAGE_LOT.aisleZ) < 90;
-  // 使用中 (選択中の車/バイク) の区画は空。実モデルは近い順に上限まで
+  // 使用中 (選択中の車/バイク) の区画は実モデルを出さない (重複回避)。
+  // 実モデルは近い順に上限まで (既存LOD方針)。
   const outIds = [carId, bikeId];
   const show = nearLot ? displayBays(pos.x, pos.z, {
     maxDist: 34, maxCount: mode === 'lite' ? 2 : 3, outIds,
+    bays: currentGarageBays,
   }) : [];
-  const showIds = new Set(show.map((b) => b.id));
-  for (const bay of GARAGE_BAYS) {
+  const showUids = new Set(show.map((b) => b.uid));
+  for (const bay of currentGarageBays) {
     // 選択中車両の区画もシルエットは出す (空区画に見えて引き出せないと
     // 誤解されるため。実モデル表示だけ重複読み込み回避で外す)
-    garage.setSilhouetteVisible(bay.id, !showIds.has(bay.id));
-    let disp = garageModels.get(bay.id);
-    if (showIds.has(bay.id) && !disp) {
+    garage.setSilhouetteVisible(bay.slot, !showUids.has(bay.uid));
+    let disp = garageModels.get(bay.uid);
+    if (showUids.has(bay.uid) && !disp) {
       disp = createGarageDisplay(bay);
-      garageModels.set(bay.id, disp);
+      garageModels.set(bay.uid, disp);
     }
-    if (disp) disp.entity.enabled = showIds.has(bay.id);
+    if (disp) {
+      disp.entity.enabled = showUids.has(bay.uid);
+      if (disp.entity.enabled) { // ページ切替で区画が変わったら追従
+        if (bay.kind === 'car') disp.model.setPose(
+          { x: bay.x, z: bay.z, y: 0, headingDeg: bay.headingDeg, steerDeg: 0, spinDeg: 0 },
+          (x, z, refY) => world.heightAt(x, z, refY), true);
+        else {
+          disp.entity.setPosition(bay.x, world.heightAt(bay.x, bay.z), bay.z);
+          disp.entity.setEulerAngles(0, bay.headingDeg, 0);
+        }
+      }
+    }
   }
+  // 現在ページに無い車両の実モデルは隠す
+  const pageUids = new Set(currentGarageBays.map((b) => b.uid));
+  for (const [uid, disp] of garageModels)
+    if (!pageUids.has(uid)) disp.entity.enabled = false;
 }
 const fx = createFx(pc, app, camera, sun, bike);
 fx.setQuality(false, roadMat);
@@ -1244,6 +1284,53 @@ const vehicleCatalog = createVehicleCatalog({
     refreshVehicleUI();
   },
 });
+// マイガレージUI (Phase 2): 所有車両の一覧・詳細・お気に入り・乗り換え。
+// ページは実在駐車場の区画表示と連動する。
+const garageUI = createGarageUI({
+  getView() {
+    if (!gameState) return null;
+    const page = paginateOwned(gameState.ownedVehicles(), garagePage, GARAGE_BAYS.length);
+    const cap = garageCapacityInfo(gameState.player);
+    return {
+      ...page,
+      capacity: cap.capacity,
+      moneyText: `所持金 ${formatMoney(gameState.money)}`,
+      items: page.items.map((v) => {
+        const kind = v.category === 'MOTORCYCLE' ? 'bike' : 'car';
+        const spec = (kind === 'car' ? VEHICLE_SPECS : BIKE_SPECS)[v.modelId];
+        return {
+          uid: v.uid, id: v.modelId, kind,
+          label: garageLabels[v.modelId] || v.modelId,
+          favorite: v.favorite === true,
+          current: v.uid === gameState.player.currentVehicleUid,
+          detailRows: [
+            ...formatSpecs(kind, spec),
+            ['保管先', 'ワールドタワー駐車場（マイガレージ）'],
+            ['取得日', v.acquiredAt
+              ? new Date(v.acquiredAt).toLocaleDateString('ja-JP') : '不明'],
+          ],
+        };
+      }),
+    };
+  },
+  onPage(delta) {
+    garagePage += delta;
+    refreshGarageOccupants(); // 駐車場の区画表示も同じページへ
+  },
+  onRide(item) {
+    gameState?.setCurrentVehicle(item.uid);
+    if (item.kind === 'car') switchCar(item.id, { summon: true });
+    else switchBike(item.id, { summon: true });
+    refreshGarageOccupants();
+    refreshVehicleUI();
+  },
+  onToggleFavorite(uid) {
+    gameState?.toggleFavorite(uid);
+    refreshGarageOccupants();
+    gameState?.saveNow();
+  },
+  onWarp() { warpToGarage(); },
+});
 {
   const section = document.createElement('div');
   section.style.cssText = 'display:flex;flex-direction:column;gap:8px';
@@ -1261,6 +1348,10 @@ const vehicleCatalog = createVehicleCatalog({
   const catalogBtn = mkBtn('', () => {
     settingsPanel.style.display = 'none';
     vehicleCatalog.open();
+  });
+  mkBtn('マイガレージ（所有車両）', () => {
+    settingsPanel.style.display = 'none';
+    garageUI.open();
   });
   mkBtn('駐車場へ行く（車両を引き出す）', () => {
     settingsPanel.style.display = 'none';
@@ -1506,7 +1597,11 @@ function boardFromGarage(bay) {
     gtr.setPose({ x: bay.x, z: bay.z, y, headingDeg: bay.headingDeg, steerDeg: 0, spinDeg: 0 },
       (x, z, refY) => world.heightAt(x, z, refY), true);
     const ok = boardCar();
-    if (ok) refreshVehicleUI();
+    if (ok) {
+      if (bay.uid) gameState?.setCurrentVehicle(bay.uid);
+      refreshGarageOccupants();
+      refreshVehicleUI();
+    }
     return ok;
   }
   if (!walkMode && Math.abs(speed) >= 0.5) return false;
@@ -1522,11 +1617,13 @@ function boardFromGarage(bay) {
   parkBikeVisual();
   person.setMode('ride');
   snapCameraBehind(5.76, 1.935);
+  if (bay.uid) gameState?.setCurrentVehicle(bay.uid);
+  refreshGarageOccupants();
   refreshVehicleUI();
   updateRideButton(true);
   return true;
 }
-const garageBayNear = () => nearestBay(pos.x, pos.z);
+const garageBayNear = () => nearestBay(pos.x, pos.z, 7.5, currentGarageBays);
 // 選択中車両の区画からも引き出せる (その車両がここへ出てくる)
 // 駐車場へワープ (駅ワープと同じく区画を読み込んでから着地)
 async function warpToGarage() {
@@ -1582,11 +1679,11 @@ function updateRideButton(force = false) {
   if (world) {
     const bay = garageBayNear();
     if (walkMode) {
-      if (bay) label = `${garageLabels[bay.id]}を引き出す`;
+      if (bay) label = `${bay.label || garageLabels[bay.id]}を引き出す`;
       else if (parkedBike && Math.hypot(pos.x - parkedBike.x, pos.z - parkedBike.z) < 3.2) label = 'バイクに乗る';
       else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = `${carLabel(carId)}に乗る`;
     } else if (inCar()) label = Math.abs(carPhys.state.speed) <= CAR.alightMaxSpeed ? '降りる' : '降りる（停車して）';
-    else if (bay && Math.abs(speed) < 0.5) label = `${garageLabels[bay.id]}を引き出す`;
+    else if (bay && Math.abs(speed) < 0.5) label = `${bay.label || garageLabels[bay.id]}を引き出す`;
     else if (gtr.variant !== 'off' && ride.nearCar(pos.x, pos.z)) label = `${carLabel(carId)}に乗る`;
     else if (Math.abs(speed) < 0.5) label = '降りる';
   }
@@ -1787,6 +1884,10 @@ app.on('update', (dt) => {
   dt = Math.min(dt, 0.05);
   if (!world) return;
   if (bigmap?.isOpen()) { // マップ表示中は走行入力停止
+    applyTimeWeather(rawDt);
+    return;
+  }
+  if (garageUI.isOpen) { // マイガレージ表示中は走行入力停止
     applyTimeWeather(rawDt);
     return;
   }

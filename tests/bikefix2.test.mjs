@@ -38,5 +38,5 @@ const gallardo = VEHICLE_DATA.find((v) => v.id === 'gallardo');
 assert.ok(gallardo, 'gallardo exists');
 
 const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(index.includes('main.js?v=phase1'), 'cache bust');
+assert.ok(index.includes('main.js?v=phase2'), 'cache bust');
 console.log('bikefix2 ok');

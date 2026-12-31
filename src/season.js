@@ -221,6 +221,9 @@ export function createSeasonParticles(pc, app) {
   const mesh = new pc.Mesh(app.graphicsDevice);
   mesh.setPositions(positions); mesh.setColors(colors, 4);
   mesh.setUvs(0, uvs); mesh.setIndices(indices);
+  // particlefix2: MeshInstanceは生成時の頂点バッファからUV・頂点色の有無を決める。
+  // 先にupdate()しないとテクスチャも頂点アルファも使われず、白い正方形になる。
+  mesh.update(pc.PRIMITIVE_TRIANGLES);
   const mat = new pc.StandardMaterial();
   mat.useLighting = false;
   mat.diffuse = new pc.Color(0, 0, 0);
@@ -287,7 +290,10 @@ export function createSeasonParticles(pc, app) {
           p.z += Math.cos(time * 1.1 + p.ph) * dt * 0.45;
           if (p.y < y + 0.08) p.life = Math.min(p.life, 0.5);
         }
-        const a = p.life > 0 ? Math.min(0.95, p.life) : 0;
+        // カメラ至近の粒子は実寸でも画面を覆うため、1.5m以内でフェードアウト
+        const camDist = Math.hypot(cam.x - p.x, cam.y - p.y, cam.z - p.z);
+        const nearFade = Math.min(1, Math.max(0, (camDist - 0.5) / 1.0));
+        const a = p.life > 0 ? Math.min(0.95, p.life) * nearFade : 0;
         let ux = cam.x - p.x, uz = cam.z - p.z;
         const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
         const rx = -uz, rz = ux;

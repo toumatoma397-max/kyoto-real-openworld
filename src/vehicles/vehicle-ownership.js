@@ -1,7 +1,7 @@
 // 車両所有システム (Phase 1)。「所有している1台」のデータだけを扱い、
 // 物理・3Dモデルとは分離する。購入UI・販売店はPhase 2以降で、
 // ここでは所有の登録・照会・ガレージ保管の土台を提供する。
-import { registryEntry } from './vehicle-registry.js?v=phase1';
+import { registryEntry } from './vehicle-registry.js?v=phase2';
 
 let seq = 0;
 // 車両固有ID。同じ車種を複数所有しても区別できる。
@@ -22,6 +22,7 @@ export function createOwnedVehicle(modelId, opts = {}) {
     color: opts.color || null, // 塗装 (Phase 4カスタマイズで使用)
     custom: opts.custom || {}, // パーツ等のカスタム情報 (Phase 4)
     garageId: opts.garageId || null, // 保管ガレージID
+    favorite: opts.favorite === true, // お気に入り (Phase 2ガレージ)
     acquiredAt: opts.now ?? Date.now(),
   };
 }

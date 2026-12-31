@@ -1,12 +1,12 @@
 // ゲーム状態の窓口 (Phase 1)。プレイヤーデータ・経済・所有・統計・
 // セーブを束ね、main.js / catalog.js はここ経由で触る。
 // 物理・操作・カメラには関与しない。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase1';
-import { createSaveManager } from './save-manager.js?v=phase1';
-import { recordDriving } from './player-data.js?v=phase1';
-import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase1';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase2';
+import { createSaveManager } from './save-manager.js?v=phase2';
+import { recordDriving } from './player-data.js?v=phase2';
+import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase2';
 import { addOwnedVehicle, isModelOwned, ownedCount }
-  from '../vehicles/vehicle-ownership.js?v=phase1';
+  from '../vehicles/vehicle-ownership.js?v=phase2';
 
 export const formatMoney = (yen) => `¥${Math.round(yen).toLocaleString('ja-JP')}`;
 
@@ -39,6 +39,24 @@ export async function createGameState(opts = {}) {
     get money() { return player.money; },
     get ownedCount() { return ownedCount(player); },
     isOwned: (modelId) => isModelOwned(player, modelId),
+    // Phase 2ガレージ: 所有車両レコード一覧 (未所有は含まれない)
+    ownedVehicles: () => player.vehicles.filter((v) => v.owned),
+    // お気に入り切替 (セーブ連携)。戻り値: 切替後の状態 / null
+    toggleFavorite(uid) {
+      const v = player.vehicles.find((x) => x.uid === uid && x.owned);
+      if (!v) return null;
+      v.favorite = v.favorite !== true;
+      dirty = true;
+      return v.favorite;
+    },
+    // 現在車両を所有レコード単位で合わせる (ガレージ乗り換え用)
+    setCurrentVehicle(uid) {
+      const v = player.vehicles.find((x) => x.uid === uid && x.owned);
+      if (!v) return false;
+      player.currentVehicleUid = v.uid;
+      dirty = true;
+      return true;
+    },
     // 現在車両 (所有レコード)。未所有車両へ切り替えても所有は増えない。
     get currentVehicle() {
       return player.vehicles.find((v) => v.uid === player.currentVehicleUid) || null;

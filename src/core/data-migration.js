@@ -1,9 +1,9 @@
 // セーブデータの検証・バージョン移行・破損時処理 (Phase 1)。
 // 読込んだ生データは必ずここを通し、壊れていれば null を返して
 // save-manager が初期データで起動する (元データは退避する)。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase1';
-import { createInitialPlayerData } from './player-data.js?v=phase1';
-import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase1';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase2';
+import { createInitialPlayerData } from './player-data.js?v=phase2';
+import { isKnownModel } from '../vehicles/vehicle-registry.js?v=phase2';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -32,11 +32,14 @@ function sanitize(player) {
     if (!v.custom || typeof v.custom !== 'object') v.custom = {};
     if (v.color !== null && typeof v.color !== 'string') v.color = null;
     if (v.garageId !== null && typeof v.garageId !== 'string') v.garageId = null;
+    v.favorite = v.favorite === true; // Phase 2お気に入り
   }
   if (!Array.isArray(player.garages) || !player.garages.length)
     player.garages = base.garages;
   for (const g of player.garages) {
-    if (!isNum(g.capacity) || g.capacity < 0) g.capacity = GAME_CONFIG.garageCapacity;
+    // Phase 2: 旧セーブの容量30も大型ガレージ容量 (60) へ引き上げる
+    if (!isNum(g.capacity) || g.capacity < GAME_CONFIG.garageCapacity)
+      g.capacity = GAME_CONFIG.garageCapacity;
     if (!Array.isArray(g.vehicleUids)) g.vehicleUids = [];
     // 実在しない車両への参照は落とす
     const uids = new Set(player.vehicles.map((v) => v.uid));

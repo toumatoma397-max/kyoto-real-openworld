@@ -1,4 +1,7 @@
 // GTA風「駐車場から引き出す」車両ガレージ (garage1、透摩提案)。
+// Phase 2: 所有車両だけが並ぶ大型ガレージへ拡張。区画15面はページングで
+// 使い回し (src/garage/garage-system.js が所有車両を割り当てる)、
+// 未所有車両は並ばない。所有1台 (初期GT-Rのみ) でも成立する。
 // 場所は実在のワールドタワー駐車場 (OSM way/577842336、amenity=parking、
 // parking=surface、亀岡駅南)。garagefix1で透摩指示「実際にある駐車場に
 // してせめて」により、敷地外形はOSM実ポリゴンそのまま、区画列は
@@ -82,9 +85,9 @@ export const bayFor = (id) => GARAGE_BAYS.find((b) => b.id === id) || null;
 // 届かず「右側が引き出せない」状態だった (透摩報告)。通路から前面に
 // 近づいた位置 (中心から約5-7m) でも出るよう7.5mへ。通路中央 (9.5m)
 // では出ず、隣区画とは近い方が選ばれる。
-export function nearestBay(x, z, maxDist = 7.5) {
+export function nearestBay(x, z, maxDist = 7.5, bays = GARAGE_BAYS) {
   let best = null;
-  for (const b of GARAGE_BAYS) {
+  for (const b of bays) {
     const d = Math.hypot(x - b.x, z - b.z);
     if (d <= maxDist && (!best || d < best.dist)) best = { ...b, dist: d };
   }
@@ -93,10 +96,12 @@ export function nearestBay(x, z, maxDist = 7.5) {
 
 // 実モデル表示の対象: 近い順に maxCount 台まで (負荷対策)。
 // 使用中 (outIds) の区画は空として扱い、表示対象から外す。
-export function displayBays(x, z, { maxDist = 34, maxCount = 3, outIds = [] } = {}) {
+export function displayBays(x, z,
+  { maxDist = 34, maxCount = 3, outIds = [], outUids = [], bays = GARAGE_BAYS } = {}) {
   const out = new Set(outIds);
-  return GARAGE_BAYS
-    .filter((b) => !out.has(b.id))
+  const outUid = new Set(outUids);
+  return bays
+    .filter((b) => !out.has(b.id) && !(b.uid && outUid.has(b.uid)))
     .map((b) => ({ ...b, dist: Math.hypot(x - b.x, z - b.z) }))
     .filter((b) => b.dist <= maxDist)
     .sort((a, b) => a.dist - b.dist)
@@ -197,10 +202,11 @@ export function buildGarage(pc, app, labels, heightAt) {
   const accentEnt = box(root, mats.accent, 56, 0.02, 0.18,
     GARAGE_CENTER.x, cy + 0.11, GARAGE_CENTER.z, -GARAGE_AXIS_DEG);
 
-  const silhouettes = new Map();
-  for (const bay of GARAGE_BAYS) {
+  const silhouettes = new Map(); // slot -> シルエットEntity
+  const bayViews = []; // slot -> { sil, plate, plateMat, plateTex, pole }
+  for (const [slot, bay] of GARAGE_BAYS.entries()) {
     const y = groundY(bay.x, bay.z);
-    const g = new pc.Entity(`garage-bay-${bay.id}`);
+    const g = new pc.Entity(`garage-bay-${slot}`);
     g.setPosition(bay.x, y, bay.z);
     g.setEulerAngles(0, bay.headingDeg, 0);
     root.addChild(g);
@@ -209,7 +215,7 @@ export function buildGarage(pc, app, labels, heightAt) {
     for (const s of [-1, 1]) box(g, mats.line, 0.12, 0.02, bl, s * bw / 2, 0.075, 0);
     box(g, mats.line, bw, 0.02, 0.12, 0, 0.075, bl / 2); // 奥の線 (頭側は開ける)
     // シルエット (実モデル表示時はmain側で隠す)
-    const sil = new pc.Entity(`garage-sil-${bay.id}`);
+    const sil = new pc.Entity(`garage-sil-${slot}`);
     g.addChild(sil);
     if (bay.kind === 'car') {
       box(sil, mats.body, 1.84, 0.52, 4.55, 0, 0.46, 0);
@@ -235,7 +241,7 @@ export function buildGarage(pc, app, labels, heightAt) {
         sil.addChild(w);
       }
     }
-    silhouettes.set(bay.id, sil);
+    silhouettes.set(slot, sil);
     // 名札 (区画の奥、通路から読める向き)
     const label = labels[bay.id] || bay.id;
     const tex = plateTexture(pc, app, label);
@@ -246,8 +252,8 @@ export function buildGarage(pc, app, labels, heightAt) {
       cull: pc.CULLFACE_NONE,
     });
     pm.update();
-    box(g, mats.pole, 0.07, 1.5, 0.07, 0, 0.75, bl / 2 + 0.35);
-    const plate = new pc.Entity(`garage-plate-${bay.id}`);
+    const pole = box(g, mats.pole, 0.07, 1.5, 0.07, 0, 0.75, bl / 2 + 0.35);
+    const plate = new pc.Entity(`garage-plate-${slot}`);
     plate.addComponent('render', { type: 'plane', material: pm, castShadows: false });
     plate.setLocalScale(2.6, 1, 0.49);
     // 区画の奥 (車両後方) に置き、通路側 (車両前方) へ向ける
@@ -260,6 +266,9 @@ export function buildGarage(pc, app, labels, heightAt) {
     plate.lookAt(px + fx * 10, y + 1.72, pz + fz * 10);
     plate.rotateLocal(90, 0, 0); // planeを立てて通路へ向ける
     plate._bay = bay; plate._px = px; plate._pz = pz;
+    bayViews[slot] = { sil, plate, plateMat: pm, plateTex: tex, pole, label };
+    // Phase 2: 初期状態は空区画。所有車両は setOccupants で並べる
+    sil.enabled = false; plate.enabled = false; pole.enabled = false;
   }
   // 入口サイン
   const signTex = plateTexture(pc, app, 'P 車両駐車場');
@@ -281,12 +290,39 @@ export function buildGarage(pc, app, labels, heightAt) {
   sign.lookAt(GARAGE_LOT.entrance.x - 12, ey + 2.9, GARAGE_LOT.entrance.z - 4);
   sign.rotateLocal(90, 0, 0);
 
+  let occupants = []; // assignBays の結果 (slot付き)。空区画は並ばない
   return {
     root,
-    // 使用中・実モデル表示中の区画はシルエットを隠す
-    setSilhouetteVisible(id, visible) {
-      const s = silhouettes.get(id);
-      if (s) s.enabled = !!visible;
+    // Phase 2: 所有車両 (現在ページ分) を区画へ並べる。未所有は渡されない。
+    // occupants: [{ slot, uid, id, label, favorite, current }]
+    setOccupants(next) {
+      occupants = next || [];
+      const bySlot = new Map(occupants.map((o) => [o.slot, o]));
+      for (const [slot, view] of bayViews.entries()) {
+        const occ = bySlot.get(slot);
+        view.sil.enabled = !!occ;
+        view.plate.enabled = !!occ;
+        view.pole.enabled = !!occ;
+        if (occ) {
+          const label = `${occ.favorite ? '★' : ''}${occ.label || occ.id}`
+            + `${occ.current ? ' ●' : ''}`;
+          if (label !== view.label) {
+            const tex = plateTexture(pc, app, label);
+            view.plateMat.emissiveMap = tex;
+            view.plateMat.opacityMap = tex;
+            view.plateMat.update();
+            view.plateTex.destroy();
+            view.plateTex = tex;
+            view.label = label;
+          }
+        }
+      }
+    },
+    get occupants() { return occupants; },
+    // 使用中・実モデル表示中の区画はシルエットを隠す (slot番号で指定)
+    setSilhouetteVisible(slot, visible) {
+      const s = silhouettes.get(slot);
+      if (s) s.enabled = !!visible && occupants.some((o) => o.slot === slot);
     },
     // 地形読み込み後に接地し直す (起動時はworld未読込のため)
     reground(heightAtFn) {
@@ -296,10 +332,10 @@ export function buildGarage(pc, app, labels, heightAt) {
       const ey2 = heightAtFn(GARAGE_LOT.entrance.x - 2, GARAGE_LOT.entrance.z - 2);
       signPole.setPosition(GARAGE_LOT.entrance.x - 2, ey2 + 1.3, GARAGE_LOT.entrance.z - 2);
       sign.setPosition(GARAGE_LOT.entrance.x - 2, ey2 + 2.9, GARAGE_LOT.entrance.z - 2);
-      for (const bay of GARAGE_BAYS) {
-        const g = root.findByName(`garage-bay-${bay.id}`);
+      for (const [slot, bay] of GARAGE_BAYS.entries()) {
+        const g = root.findByName(`garage-bay-${slot}`);
         if (g) g.setPosition(bay.x, heightAtFn(bay.x, bay.z), bay.z);
-        const plate = root.findByName(`garage-plate-${bay.id}`);
+        const plate = root.findByName(`garage-plate-${slot}`);
         if (plate) plate.setPosition(plate._px, heightAtFn(plate._px, plate._pz) + 1.72, plate._pz);
       }
     },
