@@ -1,7 +1,7 @@
 // 取引履歴と二重決済防止 (Phase 1)。
 // 取引ID (transactionId) が同じ取引は1回だけ適用する冪等性を持つ。
 // 履歴はプレイヤーデータ内に保持し、セーブ/ロードをまたいでも効く。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase7';
 
 let seq = 0;
 export function newTransactionId(now = Date.now()) {

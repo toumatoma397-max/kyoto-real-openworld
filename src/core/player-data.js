@@ -1,9 +1,10 @@
 // プレイヤーデータ (Phase 1)。ID・所持金・所有車両・現在車両・
 // ガレージ・走行統計・セーブ情報を持つ純粋データと、その初期生成。
 // 保存方法は save-manager.js、形式の移行は data-migration.js。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase7';
 import { createGarage, addOwnedVehicle } from '../vehicles/vehicle-ownership.js?v=phase3';
 import { createExploration } from '../explore/exploration.js?v=phase6';
+import { createChallenges } from '../economy/challenges.js?v=phase7';
 
 let seq = 0;
 export function newPlayerId(now = Date.now()) {
@@ -30,6 +31,7 @@ export function createInitialPlayerData(opts = {}) {
     transactions: [], // 取引履歴 (transaction-manager.js)
     driveRewardKm: 0, // 走行距離報酬を受け取った累計km (Phase 3)
     exploration: createExploration(), // Phase 6 京都探索 (発見・お気に入り)
+    challenges: createChallenges(), // Phase 7 チャレンジ (ベスト・回数・報酬)
     save: { createdAt: now, updatedAt: now, saveCount: 0 },
   };
   const added = addOwnedVehicle(player, GAME_CONFIG.initialVehicleModelId, {

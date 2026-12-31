@@ -119,7 +119,7 @@ assert(main.includes('createKmbBike(pc, app, lean, root, bay.id)'), 'garage kmb 
 assert(main.includes('createKmbBike(pc, app, lean, root, id)'), 'catalog kmb bike');
 assert.equal((main.match(/=== 'zx6r'/g) || []).length, 1, 'no zx6r hardcode branches');
 assert(index.includes('id="garageWarp"') && index.includes('id="summonVehicle"'), 'HUD buttons');
-assert(index.includes('main.js?v=phase6'), 'cache bust');
+assert(index.includes('main.js?v=phase7'), 'cache bust');
 
 // クレジット: 設定画面に一覧、最下部は短縮しつつCC BY維持
 assert(main.includes('クレジット（出典一覧）'), 'credits section');

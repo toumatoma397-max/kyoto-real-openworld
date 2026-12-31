@@ -131,9 +131,9 @@ assert.equal(spotById('miyama-kayabuki').region, 'nantan');
 {
   const backend = memoryBackend();
   const gs = await createGameState({ backend, autosave: false });
-  const found = gs.checkDiscovery(0, 8);
+  const { found } = gs.checkDiscovery(0, 8); // Phase 7で報酬も返す
   assert.ok(found.some((s) => s.id === 'kameoka-station'));
-  assert.equal(gs.checkDiscovery(0, 8).length, 0, 'second time none');
+  assert.equal(gs.checkDiscovery(0, 8).found.length, 0, 'second time none');
   assert.equal(gs.toggleSpotFavorite('kameoka-station'), true);
   assert.equal(gs.setHintMode('show'), true);
   assert.equal(gs.setHintMode('bogus'), false);
@@ -153,7 +153,7 @@ assert.equal(spotById('miyama-kayabuki').region, 'nantan');
 }
 
 // main統合: ボタン・パネル・発見通知・マップ表示・版数
-assert.ok(index.includes('main.js?v=phase6'), 'cache bust phase6');
+assert.ok(index.includes('main.js?v=phase7'), 'cache bust phase6');
 assert.ok(index.includes('id="exploreBtn"'), 'explore button');
 assert.ok(main.includes("from './explore/explore-ui.js?v=phase6'"));
 assert.ok(main.includes('createExplorePanel'), 'explore panel');

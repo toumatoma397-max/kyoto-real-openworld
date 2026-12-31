@@ -40,7 +40,7 @@ import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
 import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=phase4';
-import { createGameState, formatMoney } from './core/game-state.js?v=phase6';
+import { createGameState, formatMoney } from './core/game-state.js?v=phase7';
 import { createCustomUI } from './custom/custom-ui.js?v=phase4';
 import { applyCustomVisual } from './custom/custom-apply.js?v=phase4';
 import { tuneCarParams, tuneBikeParams, exhaustAudioScale, customSummary }
@@ -49,6 +49,9 @@ import { nearestFacilities, nearestFacilityText, bearingLabel }
   from './player/facility-info.js?v=phase5';
 import { createActionPanel } from './player/action-panel.js?v=phase5';
 import { createExplorePanel } from './explore/explore-ui.js?v=phase6';
+import { renderEconomyTab, renderHistoryTab }
+  from './economy/challenge-ui.js?v=phase7';
+import { formatTime, MEDAL_LABELS } from './economy/challenges.js?v=phase7';
 import { canUseVehicle, accessDeniedMessage, firstOwnedModel }
   from './vehicles/vehicle-access.js?v=phase3';
 import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=vehadd1';
@@ -2243,7 +2246,20 @@ document.getElementById('actionBtn')?.addEventListener('pointerdown', (e) => {
 // (placeTimer と同じ周期) で、スポット一覧UI・全体/ミニマップ表示と
 // セーブ連携を持つ。未発見は既定でヒントのみ (名前を伏せる)。
 const explorePanel = createExplorePanel({
-  getView: () => gameState?.explorationView(pos.x, pos.z) || null,
+  getView: () => gameState ? { ...gameState.explorationView(pos.x, pos.z),
+    economy: gameState.economyView(pos.x, pos.z) } : null,
+  extraTabs: [
+    { id: 'economy', label: '巡り・チャレンジ',
+      render: (body, view, refresh) => renderEconomyTab(body, view, refresh, {
+        onStartChallenge: (id) => startChallenge(id),
+        onCancelChallenge: () => { gameState?.cancelChallenge();
+          updateChallengeHud(); showToast('チャレンジを中止しました'); },
+        onDestination: (s) => { setDestination({ x: s.x, z: s.z, label: s.name });
+          explorePanel.close(); },
+      }) },
+    { id: 'history', label: '取引履歴',
+      render: (body, view) => renderHistoryTab(body, view) },
+  ],
   onDestination: (s) => setDestination({ x: s.x, z: s.z,
     label: s.discovered ? s.name : '未発見スポット' }),
   onToggleFavorite: (id) => gameState?.toggleSpotFavorite(id),
@@ -2254,13 +2270,76 @@ document.getElementById('exploreBtn')?.addEventListener('pointerdown', (e) => {
 });
 function checkDiscovery() {
   if (!gameState) return;
-  const found = gameState.checkDiscovery(pos.x, pos.z);
-  if (!found.length) return;
+  const { found, rewards } = gameState.checkDiscovery(pos.x, pos.z);
+  if (!found.length && rewards.total <= 0) return;
   const view = gameState.explorationView(pos.x, pos.z);
-  showToast(`★ 発見: ${found.map((s) => s.name).join('・')}`
-    + `（探索率 ${Math.round(view.rate * 100)}% ${view.found}/${view.total}）`);
+  const parts = [];
+  if (found.length)
+    parts.push(`★ 発見: ${found.map((s) => s.name).join('・')}`
+      + `（探索率 ${Math.round(view.rate * 100)}% ${view.found}/${view.total}）`);
+  for (const { tour, amount } of rewards.tours)
+    parts.push(`巡り制覇: ${tour.name} +${formatMoney(amount)}`);
+  if (rewards.total > 0 && !rewards.tours.length)
+    parts.push(`報酬 +${formatMoney(rewards.total)}`);
+  else if (rewards.total > 0)
+    parts.push(`報酬合計 +${formatMoney(rewards.total)}`);
+  showToast(parts.join('　'));
   minimap.refreshSpots();
+  refreshPlayerUI();
   gameState.saveNow();
+}
+// ---- Phase 7 チャレンジ計測 ----
+// 開始スポット半径内で開始し、到着スポット半径内でゴール。
+// 判定は発見と同じ0.5秒間引き。ワープ (瞬間移動) で中止になる。
+const challengeHud = document.createElement('div');
+challengeHud.id = 'challengeHud';
+challengeHud.style.cssText = 'position:fixed;z-index:15;'
+  + 'top:calc(env(safe-area-inset-top) + 64px);left:50%;'
+  + 'transform:translateX(-50%);background:rgba(160,20,40,.88);color:#fff;'
+  + 'font-size:14px;font-weight:700;padding:7px 16px;border-radius:999px;'
+  + 'pointer-events:none;display:none;white-space:nowrap';
+document.body.appendChild(challengeHud);
+function updateChallengeHud() {
+  const eco = gameState?.economyView(pos.x, pos.z);
+  const active = eco?.activeChallenge;
+  challengeHud.style.display = active ? 'block' : 'none';
+  if (active)
+    challengeHud.textContent = `⏱ ${active.name} ${formatTime(active.elapsedSec)}`
+      + `（ゴールまで直線${active.goalDist >= 1000
+        ? `${(active.goalDist / 1000).toFixed(1)}km`
+        : `${Math.round(active.goalDist)}m`}）`;
+}
+function startChallenge(id) {
+  if (!gameState) return;
+  const r = gameState.startChallenge(id, pos.x, pos.z);
+  if (!r.ok) { showToast('開始スポットの近くで開始してください'); return; }
+  const c = gameState.economyView(pos.x, pos.z).challenges
+    .find((x) => x.id === id);
+  setDestination({ x: c.to.x, z: c.to.z, label: c.to.name });
+  explorePanel.close();
+  updateChallengeHud();
+  showToast(`チャレンジ開始: ${c.name}（金 ${formatTime(c.targets.gold)}）`);
+}
+function updateChallenge() {
+  if (!gameState?.activeChallengeRun) return;
+  const r = gameState.updateChallenge(pos.x, pos.z);
+  updateChallengeHud();
+  if (!r || r.state === 'running') return;
+  if (r.state === 'cancelled') {
+    showToast(r.reason === 'teleport'
+      ? 'ワープしたためチャレンジを中止しました'
+      : 'チャレンジを中止しました');
+    return;
+  }
+  const res = r.result;
+  if (res?.ok) {
+    showToast(`ゴール! ${r.challenge.name} ${formatTime(r.timeSec)}`
+      + (res.medal ? `（${MEDAL_LABELS[res.medal]}）` : '')
+      + (res.isBest ? ' 自己ベスト更新' : '')
+      + (res.amount > 0 ? ` 報酬 +${formatMoney(res.amount)}` : ''));
+    refreshPlayerUI();
+    gameState.saveNow();
+  }
 }
 // ---- 濡れ路面 ----
 let wetness = weatherPreset === 'rain' ? 0.6 : 0, wetApplied = -1;
@@ -2497,7 +2576,7 @@ app.on('update', (dt) => {
     }
   }
   placeTimer += rawDt;
-  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); updateFacilityHud(); checkDiscovery(); }
+  if (placeTimer > 0.5) { placeTimer = 0; updatePlace(); updateFacilityHud(); checkDiscovery(); updateChallenge(); }
 
   // 疾走感: 低いチェイス視点。高速ほど後方へ下がりFOVが開く（65→85度）。
   // カメラの向きは車体より遅れて追い、リーンに合わせてロールする

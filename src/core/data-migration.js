@@ -1,11 +1,12 @@
 // セーブデータの検証・バージョン移行・破損時処理 (Phase 1)。
 // 読込んだ生データは必ずここを通し、壊れていれば null を返して
 // save-manager が初期データで起動する (元データは退避する)。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase3';
-import { createInitialPlayerData } from './player-data.js?v=phase6';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase7';
+import { createInitialPlayerData } from './player-data.js?v=phase7';
 import { isKnownModel } from '../vehicles/vehicle-registry.js?v=vehadd1';
 import { normalizeCustom } from '../custom/custom-catalog.js?v=phase4';
 import { normalizeExploration } from '../explore/exploration.js?v=phase6';
+import { normalizeChallenges } from '../economy/challenges.js?v=phase7';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -68,6 +69,8 @@ function sanitize(player) {
     ? Math.floor(player.driveRewardKm) : 0;
   // Phase 6: 探索状態 (旧セーブは未発見で補完、不明IDは落とす)
   player.exploration = normalizeExploration(player.exploration);
+  // Phase 7: チャレンジ状態 (旧セーブは未達成で補完)
+  player.challenges = normalizeChallenges(player.challenges);
   if (!Array.isArray(player.transactions)) player.transactions = [];
   player.transactions = player.transactions.filter((t) => t && typeof t.id === 'string');
   if (!player.save || typeof player.save !== 'object') player.save = base.save;

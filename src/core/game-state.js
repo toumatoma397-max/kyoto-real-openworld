@@ -1,9 +1,9 @@
 // ゲーム状態の窓口 (Phase 1)。プレイヤーデータ・経済・所有・統計・
 // セーブを束ね、main.js / catalog.js はここ経由で触る。
 // 物理・操作・カメラには関与しない。
-import { GAME_CONFIG } from '../config/game-config.js?v=phase4';
-import { createSaveManager } from './save-manager.js?v=phase6';
-import { recordDriving } from './player-data.js?v=phase6';
+import { GAME_CONFIG } from '../config/game-config.js?v=phase7';
+import { createSaveManager } from './save-manager.js?v=phase7';
+import { recordDriving } from './player-data.js?v=phase7';
 import { earnMoney, spendMoney } from '../economy/money-manager.js?v=phase3';
 import { addOwnedVehicle, removeOwnedVehicle, findOwnedByModel,
   isModelOwned, ownedCount } from '../vehicles/vehicle-ownership.js?v=phase3';
@@ -14,6 +14,10 @@ import { discoverSpot, toggleSpotFavorite, spotsInRange,
   discoveredCount, explorationRate, regionProgress, spotListView,
   spotMarkers, HINT_MODES } from '../explore/exploration.js?v=phase6';
 import { SPOTS } from '../explore/spots.js?v=phase6';
+import { claimExplorationRewards, TOURS, tourProgress }
+  from '../economy/rewards.js?v=phase7';
+import { challengeById, startRun, updateRun, finishChallenge,
+  challengeView } from '../economy/challenges.js?v=phase7';
 
 export const formatMoney = (yen) => `¥${Math.round(yen).toLocaleString('ja-JP')}`;
 
@@ -171,16 +175,24 @@ export async function createGameState(opts = {}) {
       return { ok: true, vehicle: v, custom: plan.custom,
         cost: plan.cost, balance: player.money };
     },
-    // Phase 6 京都探索: 現在位置の発見判定。新たに発見したスポット
-    // 一覧を返す (通知は main 側)。報酬は Phase 7 で接続する。
+    // Phase 6 京都探索 + Phase 7 報酬: 現在位置の発見判定。
+    // 新たに発見したスポットと、支払った報酬 (発見+巡り) を返す。
     checkDiscovery(x, z, now = Date.now()) {
       const found = [];
       for (const { spot } of spotsInRange(player.exploration, x, z)) {
         const s = discoverSpot(player.exploration, spot.id, now);
         if (s) found.push(s);
       }
-      if (found.length) dirty = true;
-      return found;
+      const rewards = claimExplorationRewards(player, now);
+      if (found.length || rewards.total > 0) dirty = true;
+      return { found, rewards };
+    },
+    // Phase 7: 未受取報酬の受取 (Phase 6発見分の遡及・巡り制覇分)。
+    // 起動時に main が1回呼ぶ。
+    claimRewards(now = Date.now()) {
+      const rewards = claimExplorationRewards(player, now);
+      if (rewards.total > 0) dirty = true;
+      return rewards;
     },
     explorationView(x = 0, z = 0) {
       const ex = player.exploration;
@@ -204,6 +216,53 @@ export async function createGameState(opts = {}) {
       player.exploration.hintMode = mode;
       dirty = true;
       return true;
+    },
+    // Phase 7 チャレンジ: 開始・計測更新・ゴール確定。
+    // ラン状態はセーブしない (中断したら最初から)。
+    _challengeRun: null,
+    startChallenge(id, x, z, nowMs = Date.now()) {
+      const challenge = challengeById(id);
+      if (!challenge) return { ok: false, reason: 'unknown-challenge' };
+      const r = startRun(challenge, x, z, nowMs);
+      if (r.ok) this._challengeRun = r.run;
+      return r;
+    },
+    cancelChallenge() {
+      const had = !!this._challengeRun;
+      this._challengeRun = null;
+      return had;
+    },
+    get activeChallengeRun() { return this._challengeRun; },
+    updateChallenge(x, z, nowMs = Date.now()) {
+      if (!this._challengeRun) return null;
+      const r = updateRun(this._challengeRun, x, z, nowMs);
+      if (r.state === 'finished') {
+        this._challengeRun = null;
+        const result = finishChallenge(player, r.challenge, r.timeSec, nowMs);
+        if (result.ok) dirty = true;
+        return { ...r, result };
+      }
+      if (r.state === 'cancelled') this._challengeRun = null;
+      return r;
+    },
+    economyView(x = 0, z = 0, nowMs = Date.now()) {
+      const run = this._challengeRun;
+      const active = run ? challengeById(run.challengeId) : null;
+      return {
+        money: player.money,
+        driveRewardPerKm: GAME_CONFIG.driveRewardPerKm,
+        driveRewardKm: player.driveRewardKm || 0,
+        totalDistanceM: player.stats.totalDistanceM,
+        tours: TOURS.map((t) => ({ id: t.id, name: t.name,
+          reward: t.reward, ...tourProgress(player, t) })),
+        challenges: challengeView(player, x, z),
+        activeChallenge: active ? {
+          id: active.id, name: active.name,
+          elapsedSec: (nowMs - run.startedAtMs) / 1000,
+          goalDist: Math.hypot(active.to.x - x, active.to.z - z),
+        } : null,
+        transactions: [...player.transactions].reverse().slice(0, 50),
+      };
     },
     recordDriving(sample) {
       recordDriving(player, sample);
