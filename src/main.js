@@ -36,12 +36,12 @@ import { updateSnowCover, snowMaterialParams, snowFrictionScale, snowNoiseTextur
   createGroundAO } from './snow.js?v=bikefix2'; // みんなで走る試作（既定OFF） // GT-R運転物理・乗り換え
 import { GARAGE_LOT, GARAGE_BAYS, bayFor, nearestBay, displayBays, summonPose, buildGarage } from './garage.js?v=vehadd1';
 import { paginateOwned, assignBays, garageCapacityInfo } from './garage/garage-system.js?v=phase3';
-import { createGarageUI } from './garage/garage-ui.js?v=phase4';
+import { createGarageUI } from './garage/garage-ui.js?v=devunlock1';
 import { CREDIT_GROUPS } from './credits.js?v=walkfix1';
 import { planKawaramachi, buildKawaramachi } from './kawaramachi.js?v=takase1';
 import { planTakase, buildTakase } from './takase.js?v=catalog1';
 import { buildSakyo } from './sakyo.js?v=catalog1';
-import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=phase4';
+import { createVehicleCatalog, formatSpecs, disposePreviewEntity } from './catalog.js?v=devunlock1';
 import { createGameState, formatMoney } from './core/game-state.js?v=phase7';
 import { MODEL_LRU_CAPS, lruTouch, lruEvict as lruEvictPure,
   createDisposeQueue } from './core/model-lru.js?v=openworldlife1';
@@ -56,8 +56,9 @@ import { createExplorePanel } from './explore/explore-ui.js?v=phase6';
 import { renderEconomyTab, renderHistoryTab }
   from './economy/challenge-ui.js?v=phase7';
 import { formatTime, MEDAL_LABELS } from './economy/challenges.js?v=phase7';
-import { canUseVehicle, accessDeniedMessage, firstOwnedModel }
-  from './vehicles/vehicle-access.js?v=phase3';
+import { canUseVehicle, accessDeniedMessage, firstOwnedModel,
+  DEV_UNLOCK_KEY, resolveDevUnlock, devGarageVehicles, isDevVehicleUid }
+  from './vehicles/vehicle-access.js?v=devunlock1';
 import { VEHICLE_SPECS, BIKE_SPECS, deriveCarParams, deriveBikeParams } from './vehicle-specs.js?v=vehadd1';
 import { createPerf } from './perf.js?v=stage6q';
 import { createFx } from './fx.js?v=bldg1';
@@ -135,9 +136,31 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 4200);
 }
+// 開発用全車解放 (devunlock1): ?dev=1 で有効化・?dev=0 で解除でき、
+// 状態は端末保存される。所有・所持金等のセーブには触れず判定だけ緩める。
+let devUnlock = false;
+try {
+  devUnlock = resolveDevUnlock(location.search,
+    localStorage.getItem(DEV_UNLOCK_KEY));
+  if (new URLSearchParams(location.search).has('dev'))
+    localStorage.setItem(DEV_UNLOCK_KEY, devUnlock ? 'on' : 'off');
+} catch { /* 保存できなくてもURL指定は効く */ }
+const devBadgeEl = document.createElement('div');
+devBadgeEl.id = 'devBadge';
+devBadgeEl.style.cssText = 'position:fixed;z-index:14;top:calc(env(safe-area-inset-top) + 92px);'
+  + 'right:calc(env(safe-area-inset-right) + 12px);background:#7a4d00cc;color:#ffe9b0;'
+  + 'font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;pointer-events:none;'
+  + 'white-space:nowrap;display:none';
+devBadgeEl.textContent = '開発：全車解放中';
+document.body.appendChild(devBadgeEl);
+function refreshDevBadge() {
+  devBadgeEl.style.display = devUnlock ? 'block' : 'none';
+}
+refreshDevBadge();
 // 未所有ゲーティングの入口判定。不可なら理由と価格を出して false。
+// 開発モード中は未所有でも許可する (セーブの所有状態は不変)。
 function gateVehicle(modelId) {
-  const r = canUseVehicle(gameState?.player || null, modelId);
+  const r = canUseVehicle(gameState?.player || null, modelId, { devUnlock });
   if (!r.ok) showToast(accessDeniedMessage(modelId));
   return r.ok;
 }
@@ -915,15 +938,19 @@ let garageTimer = 0;
 let garagePage = 0; // 表示中ページ (マイガレージUIと連動)
 let currentGarageBays = []; // 現在ページの区画割り当て (assignBays結果)
 refreshGarageOccupants = () => {
-  // 読込前は初期所有GT-Rだけを暫定表示 (読込後に所有一覧へ差し替え)
-  const owned = gameState ? gameState.ownedVehicles()
+  // 読込前は初期所有GT-Rだけを暫定表示 (読込後に所有一覧へ差し替え)。
+  // 開発モード中は全車種を並べる (未所有は疑似レコード・セーブ不変)。
+  const owned = gameState
+    ? (devUnlock ? devGarageVehicles(gameState.player)
+      : gameState.ownedVehicles())
     : [{ uid: 'provisional-gtr', modelId: 'gtr-ciasny', owned: true, acquiredAt: 0 }];
   const page = paginateOwned(owned, garagePage, GARAGE_BAYS.length);
   garagePage = page.page;
   currentGarageBays = assignBays(page.items, GARAGE_BAYS, {
     currentVehicleUid: gameState?.player.currentVehicleUid
       || (gameState ? null : 'provisional-gtr'),
-  });
+  }).map((bay) => (isDevVehicleUid(bay.uid)
+    ? { ...bay, label: `${bay.label}（開発）` } : bay));
   garage.setOccupants(currentGarageBays);
 };
 refreshGarageOccupants();
@@ -1470,6 +1497,8 @@ const vehicleCatalog = createVehicleCatalog({
   carSpecs: VEHICLE_SPECS, bikeSpecs: BIKE_SPECS,
   // phase1: 所有/未所有と所持金 (読込前は表示なし)
   getOwnership: (kind, id) => (gameState ? gameState.isOwned(id) : null),
+  // 開発用全車解放: 未所有でも乗車可能 (所有表示は残す)
+  getDevUnlock: () => devUnlock,
   getWallet: () => (gameState
     ? `所持金 ${formatMoney(gameState.money)}・所有${gameState.ownedCount}台` : null),
   // Phase 3販売店 (カタログ内ショップ): 価格は推定。購入後は所有登録+
@@ -1565,26 +1594,37 @@ const vehicleCatalog = createVehicleCatalog({
 const garageUI = createGarageUI({
   getView() {
     if (!gameState) return null;
-    const page = paginateOwned(gameState.ownedVehicles(), garagePage, GARAGE_BAYS.length);
+    const list = devUnlock ? devGarageVehicles(gameState.player)
+      : gameState.ownedVehicles();
+    const page = paginateOwned(list, garagePage, GARAGE_BAYS.length);
     const cap = garageCapacityInfo(gameState.player);
     return {
       ...page,
       capacity: cap.capacity,
+      summaryText: devUnlock
+        ? `全${page.total}台（所有${gameState.ownedCount}台・開発解放中）`
+          + ` / 容量 ${cap.capacity}台・所持金 ${formatMoney(gameState.money)}`
+        : null,
       moneyText: `所持金 ${formatMoney(gameState.money)}`,
       items: page.items.map((v) => {
         const kind = v.category === 'MOTORCYCLE' ? 'bike' : 'car';
         const spec = (kind === 'car' ? VEHICLE_SPECS : BIKE_SPECS)[v.modelId];
         return {
           uid: v.uid, id: v.modelId, kind,
-          label: garageLabels[v.modelId] || v.modelId,
+          label: (garageLabels[v.modelId] || v.modelId)
+            + (v.devUnlocked ? '（開発解放）' : ''),
+          devUnlocked: v.devUnlocked === true,
           favorite: v.favorite === true,
           current: v.uid === gameState.player.currentVehicleUid,
           detailRows: [
             ...formatSpecs(kind, spec),
-            ['保管先', 'ワールドタワー駐車場（マイガレージ）'],
-            ['取得日', v.acquiredAt
-              ? new Date(v.acquiredAt).toLocaleDateString('ja-JP') : '不明'],
-            ['カスタム', customSummary(v.custom)],
+            v.devUnlocked
+              ? ['状態', '開発解放（未所有・セーブには保存されません）']
+              : ['保管先', 'ワールドタワー駐車場（マイガレージ）'],
+            ['取得日', v.devUnlocked ? '—'
+              : v.acquiredAt
+                ? new Date(v.acquiredAt).toLocaleDateString('ja-JP') : '不明'],
+            ['カスタム', v.devUnlocked ? 'なし（未所有）' : customSummary(v.custom)],
           ],
         };
       }),
@@ -1682,6 +1722,21 @@ const customUI = createCustomUI({
   });
   mkBtn('選択中の車を呼び出す', () => { summonCar(); });
   mkBtn('選択中のバイクを呼び出す', () => { summonBike(); });
+  // 開発用全車解放トグル (?dev=1/0 でも切替可。セーブは不変)
+  const devBtn = mkBtn('', () => {
+    devUnlock = !devUnlock;
+    try { localStorage.setItem(DEV_UNLOCK_KEY, devUnlock ? 'on' : 'off'); }
+    catch { /* 保存できなくても切替は効く */ }
+    refreshDevBadge();
+    refreshGarageOccupants();
+    vehicleCatalog.refresh();
+    garageUI.refresh();
+    refresh();
+    if (!devUnlock) applyOwnershipStart(); // 未所有に乗っていたら是正
+    showToast(devUnlock
+      ? '開発用：全車解放を有効にしました（セーブの所有状態は不変）'
+      : '開発用：全車解放を解除しました');
+  });
   // phase1: プレイヤー情報 (所持金・所有台数・走行統計) と手動セーブ
   const playerInfo = document.createElement('div');
   playerInfo.style.cssText = 'color:#fffc;font-size:12px;padding:0 6px;line-height:1.7';
@@ -1695,10 +1750,13 @@ const customUI = createCustomUI({
   });
   const refresh = () => {
     catalogBtn.textContent = `車両カタログ・販売店を開く（車：${carLabel(carId)} / バイク：${BIKE_OPTIONS.find((o) => o.id === bikeId)?.label || ''}）`;
+    devBtn.textContent = `開発用：全車解放 ${devUnlock ? '入' : '切'}`;
     if (gameState) {
       const s = gameState.player.stats;
-      walletEl.textContent = `所持金 ${formatMoney(gameState.money)}・所有${gameState.ownedCount}台`;
+      walletEl.textContent = `所持金 ${formatMoney(gameState.money)}・所有${gameState.ownedCount}台`
+        + (devUnlock ? '・開発解放中' : '');
       playerInfo.textContent = `所持金 ${formatMoney(gameState.money)} / 所有 ${gameState.ownedCount}台`
+        + (devUnlock ? '（開発解放中）' : '')
         + ` / 総走行 ${(s.totalDistanceM / 1000).toFixed(1)}km`
         + ` / 最高速 ${Math.round(s.topSpeedKmh)}km/h`
         + ` / 走行時間 ${Math.floor(s.driveTimeSec / 60)}分`;
@@ -2076,7 +2134,7 @@ window.__ride = { ride, carPhys, boardCar, alightCar, get mode() { return ride.s
 // セーブ読込時とワールド読込時の両方から呼んでよい (冪等)。
 let pendingOwnedSummon = false;
 function applyOwnershipStart() {
-  if (!gameState) return;
+  if (!gameState || devUnlock) return; // 開発モード中は未所有でも是正しない
   try {
     const ownedCar = firstOwnedModel(gameState.player, 'CAR');
     const ownedBike = firstOwnedModel(gameState.player, 'MOTORCYCLE');

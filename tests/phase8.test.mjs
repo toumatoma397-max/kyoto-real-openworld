@@ -157,7 +157,7 @@ assert.deepEqual(MODEL_LRU_CAPS, { car: 4, kmbBike: 2, garage: 6 });
 }
 
 // main統合: LRUモジュール・マップキャッシュ上限・間引き・版数
-assert.ok(index.includes('main.js?v=paint1'), 'cache bust phase8');
+assert.ok(index.includes('main.js?v=devunlock1'), 'cache bust phase8');
 assert.ok(main.includes("from './core/model-lru.js?v=openworldlife1'"));
 assert.ok(main.includes('createDisposeQueue'), 'dispose queue');
 assert.ok(main.includes('lruEvict(carModels'), 'car LRU kept');

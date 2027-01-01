@@ -2,6 +2,8 @@
 // 乗り換え・ページ切替を出すパネル。実在駐車場 (ワールドタワー
 // 駐車場) の区画表示とページが連動する (main.js が両方を更新)。
 // 未所有車両はここに出ない (購入はカタログ/販売店、Phase 3)。
+// 開発用全車解放 (devunlock1) 中は未所有も「開発解放」表示で並び、
+// 乗り換えできる (お気に入り・カスタムは所有車両のみ)。
 export function createGarageUI({ getView, onPage, onRide, onToggleFavorite, onWarp,
   onCustom = null }) {
   // Phase 4: 所有車両ごとに「カスタム」ボタン (onCustom指定時)
@@ -36,7 +38,9 @@ export function createGarageUI({ getView, onPage, onRide, onToggleFavorite, onWa
   function refresh() {
     const view = getView();
     q('[data-role="summary"]').textContent = view
-      ? `所有 ${view.total}台 / 容量 ${view.capacity}台・${view.moneyText || ''}` : '読み込み中…';
+      ? (view.summaryText
+        || `所有 ${view.total}台 / 容量 ${view.capacity}台・${view.moneyText || ''}`)
+      : '読み込み中…';
     q('[data-role="page"]').textContent = view
       ? `${view.page + 1} / ${view.pageCount} ページ` : '';
     q('[data-act="prev"]').style.opacity = view && view.page > 0 ? '1' : '0.4';
@@ -69,10 +73,11 @@ export function createGarageUI({ getView, onPage, onRide, onToggleFavorite, onWa
       const ride = document.createElement('button');
       ride.style.cssText = btnCss
         + ';background:#c8102e;padding:6px 18px;font-size:14px;min-height:36px';
-      ride.textContent = '乗り換える';
+      ride.textContent = item.devUnlocked ? '乗り換える（開発解放）' : '乗り換える';
       ride.addEventListener('click', () => { close(); onRide(item); });
-      head.append(name, kind, fav);
-      if (onCustom) {
+      head.append(name, kind);
+      if (!item.devUnlocked) head.appendChild(fav);
+      if (onCustom && !item.devUnlocked) {
         const custom = document.createElement('button');
         custom.style.cssText = btnCss
           + ';background:#2e7dc8;padding:6px 14px;font-size:13px;min-height:36px';

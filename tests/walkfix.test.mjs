@@ -22,7 +22,7 @@ assert.ok(PERSON_GROUND_OFFSET > 0 && PERSON_GROUND_OFFSET < 0.1, 'person ground
 assert.ok(person.includes('y + PERSON_GROUND_OFFSET'), 'person lifted');
 assert.ok(npc.includes('npc.y + NPC_GROUND_OFFSET'), 'npc lifted');
 // 版数・写真機能なし
-assert.ok(index.includes('main.js?v=paint1'), 'cache bust');
+assert.ok(index.includes('main.js?v=devunlock1'), 'cache bust');
 assert.ok(!index.includes('photoBtn') && !main.includes('photo-mode'), 'photo stays deleted');
 console.log('walkfix.test.mjs OK');
 // NPC腰埋没: モデル原点保持ホルダー + 会話パネルは画面半分以下

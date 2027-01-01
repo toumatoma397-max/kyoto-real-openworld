@@ -6,6 +6,7 @@
 // Phase 3: カタログ内ショップ (販売店)。実在販売店の位置データが
 // 施設データに無いため、購入・売却はここで行う。価格は実車相場参考の
 // 推定。未所有はプレビュー/詳細/購入のみで乗車不可 (ゲーティング)。
+// 開発用全車解放 (devunlock1) 中は未所有でも乗車でき、購入も併用できる。
 
 export const CATALOG_STAGE = { x: 0, y: 0, z: 10000 };
 
@@ -72,7 +73,8 @@ function loadFavorites() {
 export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
   carSpecs, bikeSpecs, createPreview, getCurrent, onRide,
   getOwnership = () => null, getWallet = () => null,
-  getPrice = () => null, onBuy = null, onSell = null, onCustom = null }) {
+  getPrice = () => null, onBuy = null, onSell = null, onCustom = null,
+  getDevUnlock = () => false }) {
   // Phase 4: 所有車両だけ「カスタム」ボタンが出る (未所有はプレビューのみ)
   // phase3: 所有/未所有・価格 (推定)・所持金の表示と購入/売却。
   // 未所有は購入するまで乗車できない。購入/売却は2回タップ確認で
@@ -161,7 +163,7 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
         <button data-act="prev" style="${btnCss}">◀</button>
         <button data-act="detail" style="${btnCss}">詳細・360度</button>
         <button data-act="ride" style="${btnCss};background:#c8102e;font-size:17px;padding:11px 26px">乗車</button>
-        <button data-act="sell" style="${btnCss};display:none">売却</button>
+        <button data-role="sell" data-act="sell" style="${btnCss};display:none">売却</button>
         <button data-act="custom" style="${btnCss};display:none;background:#2e7dc8">カスタム</button>
         <button data-act="next" style="${btnCss}">▶</button>
       </div>
@@ -199,24 +201,35 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
     q('[data-act="fav"]').textContent = favorites.has(`${kind}:${o.id}`) ? '★ お気に入り' : '☆ お気に入り';
     const owned = getOwnership(kind, o.id);
     const price = getPrice(kind, o.id);
-    walletEl.textContent = getWallet() || '';
+    const dev = getDevUnlock() === true;
+    walletEl.textContent = (getWallet() || '')
+      + (dev ? '・開発解放中' : '');
     nameEl.textContent = `${favorites.has(`${kind}:${o.id}`) ? '★ ' : ''}${o.label}`
-      + (owned === true ? '（所有）' : owned === false ? '（未所有）' : '');
+      + (owned === true ? '（所有）'
+        : owned === false ? (dev ? '（未所有・開発解放）' : '（未所有）') : '');
     gradeEl.textContent = (spec?.grade || '')
       + (price && owned === false ? `　価格 ${yen(price.price)}（推定）` : '')
       + (price && owned === true ? `　売却 ${yen(price.sellPrice)}（推定）` : '');
     const rideBtn = q('[data-act="ride"]');
-    if (owned === false && price) {
+    if (owned === false && price && !dev) {
       rideBtn.textContent = confirmAction === 'buy'
         ? `本当に購入する？ ${yen(price.price)}`
         : `購入 ${yen(price.price)}（推定）`;
       rideBtn.style.background = price.canAfford ? '#c8102e' : '#666';
     } else {
-      rideBtn.textContent = '乗車';
+      rideBtn.textContent = owned === false && dev ? '乗車（開発解放）' : '乗車';
       rideBtn.style.background = '#c8102e';
     }
-    const sellBtn = q('[data-act="sell"]');
-    if (owned === true && price && onSell) {
+    const sellBtn = q('[data-role="sell"]');
+    if (owned === false && dev && price && onBuy) {
+      // 開発解放中も購入は通常どおり可能 (乗車ボタンと分ける)
+      sellBtn.style.display = '';
+      sellBtn.dataset.act = 'buy';
+      sellBtn.textContent = confirmAction === 'buy'
+        ? `本当に購入する？ ${yen(price.price)}`
+        : `購入 ${yen(price.price)}（推定）`;
+    } else if (owned === true && price && onSell) {
+      sellBtn.dataset.act = 'sell';
       sellBtn.style.display = '';
       sellBtn.textContent = confirmAction === 'sell'
         ? `本当に売却する？ ${yen(price.sellPrice)}`
@@ -237,7 +250,8 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
       const pr = getPrice(kind, opt.id);
       b.textContent = `${favorites.has(`${kind}:${opt.id}`) ? '★' : ''}${opt.label}`
         + (own === true ? '・所有'
-          : own === false && pr ? `・${yen(pr.price)}` : '');
+          : own === false && dev ? '・開発解放'
+            : own === false && pr ? `・${yen(pr.price)}` : '');
       b.style.cssText = btnCss + `;white-space:nowrap;font-size:13px;padding:7px 12px;min-height:36px;`
         + (i === index ? 'background:#c8102e' : '');
       b.addEventListener('click', () => {
@@ -290,9 +304,15 @@ export function createVehicleCatalog({ pc, app, camera, carOptions, bikeOptions,
       if (favorites.has(key)) favorites.delete(key); else favorites.add(key);
       try { localStorage.setItem(FAV_KEY, JSON.stringify([...favorites])); } catch { /* 保存できなくても切替は効く */ }
       refresh(false);
-    } else if (act === 'ride') {
+    } else if (act === 'ride' || act === 'buy') {
       const o = current();
       const owned = getOwnership(kind, o.id);
+      // 開発解放中の乗車は購入を経由しない (購入は act='buy')
+      if (act === 'ride' && owned === false && getDevUnlock() === true) {
+        close();
+        onRide(kind, o.id);
+        return;
+      }
       if (owned === false && onBuy) { // 未所有: 購入 (2回タップ確認)
         if (confirmAction !== 'buy') {
           confirmAction = 'buy';
